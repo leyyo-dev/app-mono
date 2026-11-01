@@ -1,0 +1,192 @@
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { DeveloperError } from '@leyyo/core';
+import {
+  config,
+  ConflictError,
+  Field,
+  Input,
+  Output,
+  packageGuard,
+  provider,
+  type ConfigSource,
+  type HandlerContext,
+} from '@leyyo/core';
+import { Get, Header, Path, Post } from '@leyyo/common-http';
+import { Controller, HTTP_REQUEST, httpServer, MemoryHttpProvider } from '@leyyo/server';
+import type { BulkResponseBody } from '@leyyo/app-types';
+import { BulkController } from '@leyyo/app-bulk';
+
+class OrderIdDto {
+  @Path() @Field('integer') orderId!: number;
+}
+
+class OrderDto {
+  @Field('integer') id!: number;
+  @Field('text') title!: string;
+}
+
+class NewOrderDto {
+  @Field('text') title!: string;
+  @Header('Accept-Language') @Field('text | undefined') language?: string;
+}
+
+let running = 0;
+let mostRunning = 0;
+
+@Controller({ path: '/orders' })
+class OrderController {
+  @Get('/:orderId')
+  @Input(OrderIdDto)
+  @Output(OrderDto)
+  async one(input: OrderIdDto, ctx?: HandlerContext): Promise<OrderDto> {
+    running += 1;
+    mostRunning = Math.max(mostRunning, running);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    running -= 1;
+    if (input.orderId === 13) {
+      throw new ConflictError('Order is locked', { orderId: 13 });
+    }
+    const limit = ctx?.find(HTTP_REQUEST)?.query['limit'];
+    return Object.assign(new OrderDto(), { id: input.orderId, title: `limit ${String(limit)}` });
+  }
+
+  @Post()
+  @Input(NewOrderDto)
+  @Output(OrderDto)
+  create(input: NewOrderDto): Promise<OrderDto> {
+    return Promise.resolve(
+      Object.assign(new OrderDto(), { id: 9, title: `${input.title} ${input.language ?? '-'}` }),
+    );
+  }
+}
+
+let memory: MemoryHttpProvider;
+
+function load(values: Record<string, unknown> = {}): void {
+  const source: ConfigSource = {
+    name: 'test',
+    keys: () => Object.keys(values),
+    get: (key) => values[key],
+  };
+  config.load({ sources: [source] });
+}
+
+const bulk = (body: unknown, headers: Record<string, string> = {}) =>
+  memory.inject({ method: 'POST', path: '/orders-api/bulk', body, headers });
+
+beforeAll(() => {
+  memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
+  httpServer.mount({ controllers: [OrderController, BulkController] });
+});
+
+afterEach(() => {
+  config.$testReset();
+});
+
+afterAll(() => {
+  httpServer.$testReset();
+  provider.$testClear('http-server');
+});
+
+describe('[1.1] bulk requests', () => {
+  it('[1.1.1] runs the entries through the routes; results come by the same keys', async () => {
+    load();
+    const reply = await bulk(
+      {
+        one: { method: 'GET', path: '/orders/7', query: { limit: [5] } },
+        created: {
+          method: 'POST',
+          path: '/orders',
+          headers: { 'Accept-Language': 'tr' },
+          body: { title: 'new' },
+        },
+      },
+      { 'correlation-id': 'bulk-1', 'accept-language': 'en', 'content-type': 'application/json' },
+    );
+    expect(reply.status).toBe(200);
+    const results = reply.body as BulkResponseBody;
+    expect(Object.keys(results)).toEqual(['one', 'created']);
+    expect(results['one']).toMatchObject({
+      status: 200,
+      statusMessage: 'OK',
+      body: { id: 7, title: 'limit 5' },
+    });
+    expect(results['one']?.headers['Correlation-Id']).toBe('bulk-1');
+    expect(results['created']).toMatchObject({
+      status: 201,
+      statusMessage: 'Created',
+      body: { id: 9, title: 'new tr' },
+    });
+  });
+
+  it('[1.1.2] an entry fails alone: handler errors, unknown routes, a nested bulk', async () => {
+    load();
+    const results = (
+      await bulk({
+        locked: { method: 'GET', path: '/orders/13' },
+        missing: { method: 'GET', path: '/nothing' },
+        nested: { method: 'POST', path: '/Bulk/', body: {} },
+        ok: { method: 'GET', path: '/orders/1' },
+      })
+    ).body as BulkResponseBody;
+    expect(results['locked']).toMatchObject({ status: 409, body: { name: 'ConflictError' } });
+    expect(results['missing']).toMatchObject({ status: 404, body: { name: 'RouteNotFoundError' } });
+    expect(results['nested']).toMatchObject({ status: 400, body: { name: 'NestedBulkError' } });
+    expect(results['ok']?.status).toBe(200);
+  });
+
+  it('[1.1.3] a body that is not entries by key is 400, too many entries 413', async () => {
+    load({ BULK_MAX_ENTRIES: '2' });
+    const invalid = await bulk([{ method: 'GET', path: '/orders/1' }]);
+    expect(invalid.status).toBe(400);
+    expect(invalid.body).toMatchObject({ name: 'BulkBodyInvalidError' });
+    const wrongMethod = await bulk({ a: { method: 'HEAD', path: '/orders/1' } });
+    expect(wrongMethod.body).toMatchObject({
+      name: 'BulkBodyInvalidError',
+      params: { key: 'a', field: 'method' },
+    });
+    const wrongPath = await bulk({ a: { method: 'GET', path: '/orders/1?limit=5' } });
+    expect(wrongPath.body).toMatchObject({ params: { key: 'a', field: 'path' } });
+    const many = await bulk({
+      a: { method: 'GET', path: '/orders/1' },
+      b: { method: 'GET', path: '/orders/2' },
+      c: { method: 'GET', path: '/orders/3' },
+    });
+    expect(many.status).toBe(413);
+    expect(many.body).toMatchObject({ name: 'BulkTooLargeError' });
+  });
+
+  it('[1.1.4] at most BULK_CONCURRENCY entries run at the same time', async () => {
+    load({ BULK_CONCURRENCY: '2' });
+    mostRunning = 0;
+    const entries = Object.fromEntries(
+      [1, 2, 3, 4, 5].map((id) => [
+        `o${String(id)}`,
+        { method: 'GET', path: `/orders/${String(id)}` },
+      ]),
+    );
+    const results = (await bulk(entries)).body as BulkResponseBody;
+    expect(Object.values(results).every((r) => r.status === 200)).toBe(true);
+    expect(mostRunning).toBe(2);
+  });
+});
+
+describe('[1.2] one copy per process', () => {
+  it('[1.2.1] the key is set on globalThis under the shared symbol', () => {
+    expect((globalThis as Record<symbol, unknown>)[Symbol.for('@leyyo/app-bulk/registry')]).toBe(
+      true,
+    );
+    expect(packageGuard.has('@leyyo/app-bulk')).toBe(true);
+  });
+
+  it('[1.2.2] importing the package again throws a duplicate-package error with its name', async () => {
+    vi.resetModules();
+    packageGuard.$testReset('@leyyo/core');
+    const error = await import('@leyyo/app-bulk').then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect((error as DeveloperError).code).toBe('leyyo.core.package.duplicate');
+    expect((error as DeveloperError).params['packageName']).toBe('@leyyo/app-bulk');
+  });
+});

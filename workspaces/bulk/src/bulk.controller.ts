@@ -1,0 +1,27 @@
+import type { BulkResponseBody } from '@leyyo/app-types';
+import { DeveloperError, type HandlerContext } from '@leyyo/core';
+import { Post, Status } from '@leyyo/common-http';
+import { Controller, HTTP_REQUEST } from '@leyyo/server';
+import { BULK_PATH, bulkRunner } from './bulk-runner.ts';
+
+/**
+ * `POST /{basic-name}/bulk`: several requests of the service in one, entries by key, answered
+ * with the results by the same keys (always 200; each result has its own status).
+ */
+@Controller({ path: BULK_PATH })
+export class BulkController {
+  /**
+   * Runs the entries of the body.
+   * @throws {BulkBodyInvalidError} when the body is not entries by key.
+   * @throws {BulkTooLargeError} when there are more than `BULK_MAX_ENTRIES` entries.
+   */
+  @Post()
+  @Status(200)
+  run(_input: unknown, ctx?: HandlerContext): Promise<BulkResponseBody> {
+    const request = ctx?.find(HTTP_REQUEST);
+    if (request === undefined) {
+      throw new DeveloperError('leyyo.bulk.no-request', { target: 'BulkController.run' });
+    }
+    return bulkRunner.run(request);
+  }
+}

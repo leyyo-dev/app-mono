@@ -1,0 +1,137 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { config, DeveloperError, type ConfigSource } from '@leyyo/core';
+import { HealthCheckTimeoutError, HealthService } from '@leyyo/app-infra';
+
+function load(values: Record<string, unknown> = {}): void {
+  const source: ConfigSource = {
+    name: 'test',
+    keys: () => Object.keys(values),
+    get: (key) => values[key],
+  };
+  config.load({ sources: [source] });
+}
+
+const codeOf = (fn: () => unknown): string | undefined => {
+  try {
+    fn();
+  } catch (e) {
+    return e instanceof DeveloperError ? e.code : `not-developer-error: ${String(e)}`;
+  }
+  return undefined;
+};
+
+afterEach(() => {
+  config.$testReset();
+});
+
+describe('[1.1] health checks', () => {
+  it('[1.1.1] all checks up is UP; a failing non-critical one is DEGRADED, a critical one DOWN', async () => {
+    load({ INFRA_CACHE_TTL_MS: '0' });
+    const health = new HealthService();
+    let isCacheUp = true;
+    let isDbUp = true;
+    health.register({
+      name: 'db',
+      check: () => (isDbUp ? Promise.resolve() : Promise.reject(new Error('no db'))),
+    });
+    health.register({
+      name: 'cache',
+      critical: false,
+      check: () =>
+        Promise.resolve(isCacheUp ? undefined : { status: 'DOWN' as const, details: { nodes: 0 } }),
+    });
+    const up = await health.check();
+    expect(up.status).toBe('UP');
+    expect(up.components['db']).toMatchObject({ status: 'UP', critical: true });
+    isCacheUp = false;
+    const degraded = await health.check();
+    expect(degraded.status).toBe('DEGRADED');
+    expect(degraded.components['cache']).toMatchObject({ status: 'DOWN', details: { nodes: 0 } });
+    isDbUp = false;
+    const down = await health.check();
+    expect(down.status).toBe('DOWN');
+    expect(down.components['db']).toMatchObject({ status: 'DOWN', error: 'no db' });
+  });
+
+  it('[1.1.2] a check that runs out of time is DOWN and its signal is aborted', async () => {
+    load({ INFRA_CACHE_TTL_MS: '0' });
+    const health = new HealthService();
+    let reason: unknown;
+    health.register({
+      name: 'slow',
+      timeoutMs: 10,
+      check: (signal) =>
+        new Promise<void>((resolve) => {
+          signal.addEventListener('abort', () => {
+            reason = signal.reason;
+            resolve();
+          });
+        }),
+    });
+    const report = await health.check();
+    expect(report.status).toBe('DOWN');
+    expect(report.components['slow']?.error).toContain('did not finish within 10 ms');
+    expect(reason).toBeInstanceOf(HealthCheckTimeoutError);
+  });
+
+  it('[1.1.3] reports are cached; concurrent calls share one run', async () => {
+    load({ INFRA_CACHE_TTL_MS: '60000' });
+    const health = new HealthService();
+    let runs = 0;
+    health.register({
+      name: 'db',
+      check: () => {
+        runs += 1;
+        return Promise.resolve();
+      },
+    });
+    await Promise.all([health.check(), health.check()]);
+    await health.check();
+    expect(runs).toBe(1);
+  });
+
+  it('[1.1.4] once shutting down every report is DOWN with the reason, without running checks', async () => {
+    load();
+    const health = new HealthService();
+    let runs = 0;
+    health.register({
+      name: 'db',
+      check: () => {
+        runs += 1;
+        return Promise.resolve();
+      },
+    });
+    health.markShuttingDown('received SIGTERM');
+    health.markShuttingDown('draining');
+    const report = await health.check();
+    expect(report).toMatchObject({ status: 'DOWN', reason: 'received SIGTERM', components: {} });
+    expect(health.isShuttingDown).toBe(true);
+    expect(runs).toBe(0);
+  });
+
+  it('[1.1.5] check names are kebab-case and registered once', () => {
+    const health = new HealthService();
+    const check = (): Promise<void> => Promise.resolve();
+    expect(
+      codeOf(() => {
+        health.register({ name: 'Redis_Main', check });
+      }),
+    ).toBe('leyyo.infra.health.invalid-check-name');
+    health.register({ name: 'redis', check });
+    expect(
+      codeOf(() => {
+        health.register({ name: 'redis', check });
+      }),
+    ).toBe('leyyo.infra.health.duplicate-check');
+  });
+
+  it('[1.1.6] the report carries the service info; the environment only when really set', async () => {
+    load({ DEPLOY_ENV: 'staging', REGION: 'eu-west-1' });
+    const report = await new HealthService().check();
+    expect(report.service).toMatchObject({ environment: 'staging', region: 'eu-west-1' });
+    expect(typeof report.service.hostname).toBe('string');
+    config.$testReset();
+    load();
+    expect((await new HealthService().check()).service.environment).toBeUndefined();
+  });
+});

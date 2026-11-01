@@ -1,0 +1,41 @@
+# Contributing
+
+Leyyo monorepo of the application-level packages: every package lives in `workspaces/{role}` and
+is published as `@leyyo/app-{role}` (`workspaces/infra` is `@leyyo/app-infra`). The root
+`workspaces` field lists them in build order. The developer tools (bump, commit, publish,
+banner) come from the global leyyo CLI (`npm i -g @leyyo/cli-runner`); nothing a CI runs needs it.
+
+`@leyyo/app-types` (`workspaces/types`) holds only the types shared with front ends: no runtime
+code, no Node.js or browser API (`"types": []`). With no code to load it has no package guard
+and does not depend on `@leyyo/core`, which is for Node.js only.
+
+## Dependencies
+
+- `@leyyo/core` (leyyo/common-mono) and `@leyyo/server` (leyyo/server-mono) come from the
+  registry. They are peer dependencies of every package, and dev dependencies for its own tests.
+- A library a package needs (prom-client) is installed by that package only and re-exported from
+  it.
+- Inside this repository packages resolve to their source through the `@leyyo/app-mono`
+  condition (tsconfig `customConditions`, Vitest `resolve.conditions`), in builds to `dist/`.
+  Every Leyyo monorepo has its own condition, so packages of another one resolve to their `dist/`.
+
+## Code
+
+The code rules of leyyo/common-mono's `CONTRIBUTING.md` apply here as they are: English, JSDoc on
+every export, `.ts` extensions in relative imports, `import type`, full strictness, no `any`,
+standard TC39 decorators, `@leyyo/core` imported first. A package guards itself in a module its
+entry point imports before any other code (`src/guard.ts`).
+
+## Tests
+
+- Vitest; tests live in each package's `test/` folder as `*.test.ts`, with hierarchical ids
+  (`[1.1.2] ...`).
+- Test runs are quiet: console output shows only for failing tests, and test workers write
+  nothing to stdout (`vitest.setup.ts`).
+
+## Before committing
+
+`npm run check` must pass. Every commit raises the version, the same in every workspace: `leyyo commit "<message>"` raises the build
+number when needed (`leyyo bump minor` and the like for a bigger step). The pre-commit hook
+(`leyyo guard`) refuses a commit whose version is not greater than the
+one in `HEAD`.

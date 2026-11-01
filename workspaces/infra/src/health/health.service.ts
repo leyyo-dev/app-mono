@@ -1,0 +1,214 @@
+import { performance } from 'node:perf_hooks';
+import { config, DeveloperError, systemInfo } from '@leyyo/core';
+import { InfraConfig } from '../config/infra.config.ts';
+import { ComponentStatusItems, type ComponentStatus } from './component-status.ts';
+import { HealthCheckTimeoutError } from './health-check-timeout.error.ts';
+import type { HealthStatus } from './health-status.ts';
+import { serviceInfoReader, type ServiceInfo } from './service-info.ts';
+
+/** What a health check may return; returning nothing means `UP`. */
+export interface CheckResult {
+  readonly status: ComponentStatus;
+  readonly details?: Readonly<Record<string, unknown>>;
+}
+
+/** A check of one dependency the service needs (a database, a cache, another service). */
+export interface HealthCheck {
+  /** Lowercase kebab-case, e.g. `couchbase`, `payment-service`. */
+  readonly name: string;
+  /** A failing critical component makes the service `DOWN`, a non-critical one `DEGRADED`. Default: `true`. */
+  readonly critical?: boolean;
+  /** Overrides `INFRA_CHECK_TIMEOUT_MS` for this check. */
+  readonly timeoutMs?: number;
+  /**
+   * Resolves with a {@link CheckResult}, or with anything else (nothing, `'PONG'`) for `UP`;
+   * throwing means `DOWN`. The signal is aborted when the check runs out of time.
+   */
+  check(signal: AbortSignal): Promise<unknown>;
+}
+
+/** The result of one check in the readiness report. */
+export interface ComponentReport {
+  status: ComponentStatus;
+  critical: boolean;
+  durationMs: number;
+  error?: string;
+  details?: Readonly<Record<string, unknown>>;
+}
+
+/** The readiness report. */
+export interface HealthReport {
+  status: HealthStatus;
+  /** ISO 8601 time the report was created. */
+  timestamp: string;
+  uptimeSeconds: number;
+  /** The version of the service's package.json. */
+  version?: string;
+  /** Why the service is `DOWN` regardless of its components, e.g. during shutdown. */
+  reason?: string;
+  components: Record<string, ComponentReport>;
+  service: ServiceInfo;
+}
+
+const CHECK_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+/**
+ * Runs the registered health checks and keeps the startup and shutdown state of the service.
+ * The infra endpoints and the lifecycle use the shared instance, `health`.
+ */
+export class HealthService {
+  readonly #checks = new Map<string, HealthCheck>();
+  #isStarted = false;
+  #shutdownReason: string | undefined;
+  #cached: { report: HealthReport; expiresAt: number } | undefined;
+  #pending: Promise<HealthReport> | undefined;
+
+  /** Whether the application has started (the startup probe). */
+  get isStarted(): boolean {
+    return this.#isStarted;
+  }
+
+  /** Whether the service is going down; every report is then `DOWN`. */
+  get isShuttingDown(): boolean {
+    return this.#shutdownReason !== undefined;
+  }
+
+  /**
+   * Adds a check.
+   * @throws {DeveloperError} `leyyo.infra.health.invalid-check-name`, `leyyo.infra.health.duplicate-check`.
+   */
+  register(check: HealthCheck): void {
+    if (!CHECK_NAME.test(check.name)) {
+      throw new DeveloperError('leyyo.infra.health.invalid-check-name', { name: check.name });
+    }
+    if (this.#checks.has(check.name)) {
+      throw new DeveloperError('leyyo.infra.health.duplicate-check', { name: check.name });
+    }
+    this.#checks.set(check.name, check);
+    this.#cached = undefined;
+  }
+
+  /** Marks the application as started; the lifecycle does it when it gets ready. */
+  markStarted(): void {
+    this.#isStarted = true;
+  }
+
+  /** From now on every report is `DOWN` with the given reason, without running the checks. */
+  markShuttingDown(reason: string): void {
+    this.#shutdownReason ??= reason;
+    this.#cached = undefined;
+  }
+
+  /** Returns the cached report, or runs all checks in parallel; concurrent calls share one run. */
+  async check(): Promise<HealthReport> {
+    if (this.#shutdownReason !== undefined) {
+      return this.#report('DOWN', {}, this.#shutdownReason);
+    }
+    if (this.#cached !== undefined && this.#cached.expiresAt > Date.now()) {
+      return this.#cached.report;
+    }
+    this.#pending ??= this.#runChecks().finally(() => {
+      this.#pending = undefined;
+    });
+    return this.#pending;
+  }
+
+  async #runChecks(): Promise<HealthReport> {
+    const { checkTimeoutMs, cacheTtlMs } = config.get(InfraConfig);
+    const checks = [...this.#checks.values()];
+    const results = await Promise.all(
+      checks.map(async (c) => [c.name, await this.#runCheck(c, checkTimeoutMs)] as const),
+    );
+    const components: Record<string, ComponentReport> = Object.fromEntries(results);
+    // A shutdown that started while the checks were running wins over their result.
+    if (this.#shutdownReason !== undefined) {
+      return this.#report('DOWN', {}, this.#shutdownReason);
+    }
+    const report = this.#report(this.#statusOf(Object.values(components)), components);
+    if (cacheTtlMs > 0) {
+      this.#cached = { report, expiresAt: Date.now() + cacheTtlMs };
+    }
+    return report;
+  }
+
+  async #runCheck(check: HealthCheck, defaultTimeoutMs: number): Promise<ComponentReport> {
+    const critical = check.critical ?? true;
+    const startedAt = performance.now();
+    let report: ComponentReport;
+    try {
+      const result = await this.#withTimeout(check, check.timeoutMs ?? defaultTimeoutMs);
+      report = { status: result?.status ?? 'UP', critical, durationMs: 0 };
+      if (result?.details !== undefined) {
+        report.details = result.details;
+      }
+    } catch (e) {
+      report = { status: 'DOWN', critical, durationMs: 0, error: this.#describe(e) };
+    }
+    report.durationMs = Math.round((performance.now() - startedAt) * 100) / 100;
+    return report;
+  }
+
+  #report(
+    status: HealthStatus,
+    components: Record<string, ComponentReport>,
+    reason?: string,
+  ): HealthReport {
+    const report: HealthReport = {
+      status,
+      timestamp: new Date().toISOString(),
+      uptimeSeconds: Math.round(process.uptime()),
+      components,
+      service: serviceInfoReader.read(),
+    };
+    if (systemInfo.version !== undefined) {
+      report.version = systemInfo.version;
+    }
+    if (reason !== undefined) {
+      report.reason = reason;
+    }
+    return report;
+  }
+
+  #statusOf(components: readonly ComponentReport[]): HealthStatus {
+    const failed = components.filter((c) => c.status === 'DOWN');
+    if (failed.some((c) => c.critical)) {
+      return 'DOWN';
+    }
+    return failed.length > 0 ? 'DEGRADED' : 'UP';
+  }
+
+  #withTimeout(check: HealthCheck, timeoutMs: number): Promise<CheckResult | undefined> {
+    const controller = new AbortController();
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        const error = new HealthCheckTimeoutError({ name: check.name, timeoutMs });
+        controller.abort(error);
+        reject(error);
+      }, timeoutMs);
+      // Starting the check inside `then` turns a synchronous throw into a rejection.
+      Promise.resolve()
+        .then(() => check.check(controller.signal))
+        .then((result) => {
+          resolve(this.#isResult(result) ? result : undefined);
+        }, reject)
+        .finally(() => {
+          clearTimeout(timer);
+        });
+    });
+  }
+
+  #isResult(value: unknown): value is CheckResult {
+    return (
+      typeof value === 'object' &&
+      value !== null &&
+      (ComponentStatusItems as readonly unknown[]).includes((value as { status?: unknown }).status)
+    );
+  }
+
+  #describe(e: unknown): string {
+    return e instanceof Error ? e.message : String(e);
+  }
+}
+
+/** The health of the process: register checks here, `health.register({ name, check })`. */
+export const health = new HealthService();

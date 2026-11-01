@@ -1,0 +1,50 @@
+import { Injectable, OnDrain, OnReady, OnShutdown } from '@leyyo/core';
+import { health } from './health/health.service.ts';
+import { metrics } from './metrics/metrics.service.ts';
+import { shutdown } from './shutdown.ts';
+
+/** The signals that start the graceful shutdown. */
+export const SHUTDOWN_SIGNALS: readonly NodeJS.Signals[] = ['SIGTERM', 'SIGINT'];
+
+/**
+ * Puts the infra into the lifecycle: when the application gets ready the metrics start, the
+ * startup probe turns `UP` and the shutdown signals are taken; when it drains the readiness probe
+ * fails. The signals are owned here; never install own `SIGTERM` / `SIGINT` handlers.
+ */
+@Injectable()
+export class InfraHost {
+  readonly #listeners = new Map<NodeJS.Signals, () => void>();
+
+  /** Starts the metrics, marks the service started and takes the shutdown signals. */
+  @OnReady()
+  start(): void {
+    metrics.start();
+    health.markStarted();
+    for (const signal of SHUTDOWN_SIGNALS) {
+      // A repeated signal must not start a second shutdown; the listener also keeps Node from exiting.
+      const listener = (): void => {
+        if (shutdown.isRunning) {
+          return;
+        }
+        void shutdown.run(`received ${signal}`).then((code) => process.exit(code));
+      };
+      this.#listeners.set(signal, listener);
+      process.on(signal, listener);
+    }
+  }
+
+  /** Fails the readiness probe; also when the application stops without a signal. */
+  @OnDrain()
+  drain(): void {
+    health.markShuttingDown('draining');
+  }
+
+  /** Lets the signals go. */
+  @OnShutdown()
+  stop(): void {
+    for (const [signal, listener] of this.#listeners) {
+      process.off(signal, listener);
+    }
+    this.#listeners.clear();
+  }
+}

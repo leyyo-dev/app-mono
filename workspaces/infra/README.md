@@ -1,0 +1,104 @@
+<!-- prettier-ignore-start -->
+<!-- banner:start -->
+```text
+                                     ░██             ░████
+                                                    ░██
+ ░██████  ░████████ ░████████        ░██░████████░████████░██░████░██████
+      ░██ ░██    ░██░██    ░██░██████░██░██    ░██  ░██   ░███         ░██
+ ░███████ ░██    ░██░██    ░██       ░██░██    ░██  ░██   ░██     ░███████
+░██   ░██ ░███   ░██░███   ░██       ░██░██    ░██  ░██   ░██    ░██   ░██
+ ░█████░██░██░█████ ░██░█████        ░██░██    ░██  ░██   ░██     ░█████░██
+          ░██       ░██
+          ░██       ░██
+```
+<!-- banner:end -->
+<!-- prettier-ignore-end -->
+
+🟩 leyyo
+🟩 health
+🟩 metrics
+🟩 prometheus
+🟩 shutdown
+
+🟦 typescript
+
+🟥 x-be-component
+🟥 x-mr-child
+
+# @leyyo/app-infra
+
+Health probes, Prometheus metrics and graceful shutdown of a Leyyo service. The endpoints are
+routes of `@leyyo/server`, so they work on every HTTP server provider (Node, Express, Fastify,
+...); startup, readiness and shutdown follow the lifecycle of `@leyyo/core`.
+
+```bash
+npm install @leyyo/app-infra @leyyo/core @leyyo/server
+```
+
+Importing the package is enough: `InfraController` and `InfraHost` join the application like any
+controller and injectable. Below the context path of the HTTP server:
+
+| Path                          | Used by                                                                |
+| ----------------------------- | ---------------------------------------------------------------------- |
+| `/{basic-name}/infra/live`    | Kubernetes `livenessProbe`; never checks a dependency                  |
+| `/{basic-name}/infra/startup` | Kubernetes `startupProbe`; `UP` once the application is ready          |
+| `/{basic-name}/infra/ready`   | Kubernetes `readinessProbe`; the report of the checks, 503 when `DOWN` |
+| `/{basic-name}/infra/metrics` | Prometheus; text, behind `INFRA_METRICS_TOKEN` when set                |
+
+Never expose them through the public gateway.
+
+## Health checks
+
+One check per dependency the service needs, registered once (e.g. in a `@OnBootstrap` hook):
+
+```ts
+import { health } from '@leyyo/app-infra';
+
+health.register({
+  name: 'redis',
+  critical: false,
+  timeoutMs: 500,
+  check: () => redis.ping(),
+});
+```
+
+A check that throws is `DOWN`; one that resolves is `UP`, or gives `{ status, details }`. A
+failing critical check (the default) makes the service `DOWN`, a non-critical one `DEGRADED`.
+Checks are cheap: a ping or a trivial query; they never log.
+
+## Metrics
+
+```ts
+import { metrics } from '@leyyo/app-infra';
+
+private readonly ordersCreated = metrics.createCounter({
+  name: 'orders_created_total',
+  help: 'Number of created orders',
+  labelNames: ['channel'],
+});
+```
+
+Every metric gets the `service` and `env` labels. prom-client itself is re-exported as
+`prometheus`; never install it in a service.
+
+## Shutdown
+
+On `SIGTERM` or `SIGINT` the readiness probe fails, the load balancer gets `INFRA_DRAIN_DELAY_MS`
+to notice it, then the lifecycle stops: the HTTP server closes when the application drains, and
+the services close their resources in `@OnDrain` / `@OnShutdown`. The process exits with 0, or 1
+when a hook failed or the shutdown took longer than `INFRA_FORCE_EXIT_AFTER_MS`. Never install
+own signal handlers.
+
+## Config
+
+| Key                             | Default | Meaning                                       |
+| ------------------------------- | ------- | --------------------------------------------- |
+| `INFRA_DRAIN_DELAY_MS`          | 5000    | time between failing readiness and stopping   |
+| `INFRA_FORCE_EXIT_AFTER_MS`     | 10000   | the longest shutdown                          |
+| `INFRA_CHECK_TIMEOUT_MS`        | 2000    | time limit of a check that sets none          |
+| `INFRA_CACHE_TTL_MS`            | 2000    | how long a readiness report is reused         |
+| `INFRA_METRICS_TOKEN`           | —       | bearer token of the metrics endpoint (secret) |
+| `INFRA_COLLECT_DEFAULT_METRICS` | true    | Node.js process metrics                       |
+
+The Kubernetes `terminationGracePeriodSeconds` must be above `INFRA_FORCE_EXIT_AFTER_MS`, and
+the readiness probe `timeoutSeconds` above `INFRA_CHECK_TIMEOUT_MS`.
