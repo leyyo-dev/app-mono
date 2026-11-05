@@ -1,0 +1,15 @@
+{
+  "leyyo.infra.HealthStatus": {
+    "UP": "Up",
+    "DOWN": "Down",
+    "DEGRADED": "Degraded"
+  },
+  "leyyo.infra.ComponentStatus": {
+    "UP": "Up",
+    "DOWN": "Down"
+  },
+  "leyyo.infra.error": {
+    "HealthCheckTimeoutError": "Health check {{name}} did not finish within {{timeoutMs}} ms",
+    "MetricsUnauthorizedError": "The metrics require a valid bearer token"
+  }
+}

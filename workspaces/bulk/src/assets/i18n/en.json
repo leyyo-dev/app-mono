@@ -1,0 +1,7 @@
+{
+  "leyyo.bulk.error": {
+    "BulkBodyInvalidError": "The bulk request is not valid: {{field}}",
+    "BulkTooLargeError": "The bulk request has {{entries}} entries, at most {{maxEntries}} are allowed",
+    "NestedBulkError": "A bulk entry cannot call the bulk endpoint"
+  }
+}
