@@ -134,4 +134,18 @@ describe('[1.1] health checks', () => {
     load();
     expect((await new HealthService().check()).service.environment).toBeUndefined();
   });
+
+  it('[1.1.7] $testReset forgets the checks, the cached report and the state', async () => {
+    load();
+    const service = new HealthService();
+    service.register({ name: 'db', check: () => Promise.resolve() });
+    service.markStarted();
+    await service.check();
+    service.markShuttingDown('test');
+    service.$testReset();
+    expect(service.isStarted).toBe(false);
+    expect(service.isShuttingDown).toBe(false);
+    expect((await service.check()).components).toEqual({});
+    service.register({ name: 'db', check: () => Promise.resolve() });
+  });
 });

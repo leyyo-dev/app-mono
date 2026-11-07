@@ -99,6 +99,18 @@ export class HealthService {
     this.#cached = undefined;
   }
 
+  /**
+   * Only for tests: forgets every check, the cached report and the startup and shutdown state,
+   * so a test of a library that registers on the shared `health` leaves nothing behind.
+   */
+  $testReset(): void {
+    this.#checks.clear();
+    this.#isStarted = false;
+    this.#shutdownReason = undefined;
+    this.#cached = undefined;
+    this.#pending = undefined;
+  }
+
   /** Returns the cached report, or runs all checks in parallel; concurrent calls share one run. */
   async check(): Promise<HealthReport> {
     if (this.#shutdownReason !== undefined) {
