@@ -48,13 +48,13 @@ class BulkRunner {
    */
   async run(request: HttpRequest): Promise<BulkResponseBody> {
     const { maxEntries, concurrency } = config.get(BulkConfig);
-    const entries = Object.entries(this.#read(request.body, maxEntries));
+    const entries = Object.entries(this._read(request.body, maxEntries));
     const results = new Map<string, BulkResult>();
     let next = 0;
     const worker = async (): Promise<void> => {
       for (let item = entries[next]; item !== undefined; item = entries[next]) {
         next += 1;
-        results.set(item[0], await this.#runOne(request, item[1]));
+        results.set(item[0], await this._runOne(request, item[1]));
       }
     };
     await Promise.all(Array.from({ length: Math.min(concurrency, entries.length) }, worker));
@@ -69,7 +69,7 @@ class BulkRunner {
     return answer;
   }
 
-  #read(body: unknown, maxEntries: number): BulkRequestBody {
+  private _read(body: unknown, maxEntries: number): BulkRequestBody {
     if (!isRecord(body)) {
       throw new BulkBodyInvalidError({ field: 'body' });
     }
@@ -78,7 +78,7 @@ class BulkRunner {
       throw new BulkTooLargeError({ entries: count, maxEntries });
     }
     for (const [key, entry] of Object.entries(body)) {
-      const field = this.#invalidField(entry);
+      const field = this._invalidField(entry);
       if (field !== undefined) {
         throw new BulkBodyInvalidError({ key, field });
       }
@@ -87,7 +87,7 @@ class BulkRunner {
   }
 
   /** The first field of an entry that is not valid, or `undefined`. */
-  #invalidField(entry: unknown): string | undefined {
+  private _invalidField(entry: unknown): string | undefined {
     if (!isRecord(entry)) {
       return 'entry';
     }
@@ -125,35 +125,35 @@ class BulkRunner {
     return undefined;
   }
 
-  async #runOne(bulk: HttpRequest, entry: BulkEntry): Promise<BulkResult> {
+  private async _runOne(bulk: HttpRequest, entry: BulkEntry): Promise<BulkResult> {
     // A bulk never runs another bulk (and through it a third, ...).
-    if (this.#isBulkPath(entry.path)) {
-      return this.#result(errorReply(new NestedBulkError({ path: entry.path })));
+    if (this._isBulkPath(entry.path)) {
+      return this._result(errorReply(new NestedBulkError({ path: entry.path })));
     }
     const contextPath = provider.find(HttpServerProvider)?.contextPath ?? '';
     try {
-      return this.#result(
+      return this._result(
         await httpServer.dispatch({
           method: entry.method,
           path: `${contextPath}${entry.path}`,
-          query: this.#query(entry),
-          headers: this.#headers(bulk, entry),
+          query: this._query(entry),
+          headers: this._headers(bulk, entry),
           body: entry.body,
           files: {},
           ...(bulk.ip === undefined ? {} : { ip: bulk.ip }),
         }),
       );
     } catch (e) {
-      return this.#result(errorReply(BaseError.cast(e)));
+      return this._result(errorReply(BaseError.cast(e)));
     }
   }
 
-  #isBulkPath(path: string): boolean {
+  private _isBulkPath(path: string): boolean {
     const trimmed = path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path;
     return trimmed.toLowerCase() === BULK_PATH;
   }
 
-  #headers(bulk: HttpRequest, entry: BulkEntry): Record<string, string> {
+  private _headers(bulk: HttpRequest, entry: BulkEntry): Record<string, string> {
     const headers: Record<string, string> = {};
     for (const [name, value] of Object.entries(bulk.headers)) {
       if (!NOT_INHERITED.has(name)) {
@@ -169,7 +169,7 @@ class BulkRunner {
     return headers;
   }
 
-  #query(entry: BulkEntry): Record<string, string | string[]> {
+  private _query(entry: BulkEntry): Record<string, string | string[]> {
     return Object.fromEntries(
       Object.entries(entry.query ?? {}).map(([name, values]) => {
         const texts = values.map(String);
@@ -178,7 +178,7 @@ class BulkRunner {
     );
   }
 
-  #result(reply: HttpReply): BulkResult {
+  private _result(reply: HttpReply): BulkResult {
     const headers = replyHeaders(reply);
     if (reply.contentType !== undefined) {
       headers['Content-Type'] = reply.contentType;

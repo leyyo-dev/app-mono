@@ -12,11 +12,11 @@ const log = logger.named('leyyo.infra.Shutdown');
  * shutdown longer than `INFRA_FORCE_EXIT_AFTER_MS` ends the process with 1.
  */
 export class Shutdown {
-  #running: Promise<number> | undefined;
+  private _running: Promise<number> | undefined;
 
   /** Whether a shutdown has started. */
   get isRunning(): boolean {
-    return this.#running !== undefined;
+    return this._running !== undefined;
   }
 
   /**
@@ -29,11 +29,11 @@ export class Shutdown {
     reason: string,
     stop: () => Promise<readonly HookReport[]> = () => lifecycle.stop(),
   ): Promise<number> {
-    this.#running ??= this.#run(reason, stop);
-    return this.#running;
+    this._running ??= this._run(reason, stop);
+    return this._running;
   }
 
-  async #run(reason: string, stop: () => Promise<readonly HookReport[]>): Promise<number> {
+  private async _run(reason: string, stop: () => Promise<readonly HookReport[]>): Promise<number> {
     const { drainDelayMs, forceExitAfterMs } = config.get(InfraConfig);
     health.markShuttingDown(reason);
     log.info('shutting down', { reason, drainDelayMs });

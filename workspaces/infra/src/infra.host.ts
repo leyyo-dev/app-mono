@@ -13,7 +13,7 @@ export const SHUTDOWN_SIGNALS: readonly NodeJS.Signals[] = ['SIGTERM', 'SIGINT']
  */
 @Injectable()
 export class InfraHost {
-  readonly #listeners = new Map<NodeJS.Signals, () => void>();
+  private readonly _listeners = new Map<NodeJS.Signals, () => void>();
 
   /** Starts the metrics, marks the service started and takes the shutdown signals. */
   @OnReady()
@@ -28,7 +28,7 @@ export class InfraHost {
         }
         void shutdown.run(`received ${signal}`).then((code) => process.exit(code));
       };
-      this.#listeners.set(signal, listener);
+      this._listeners.set(signal, listener);
       process.on(signal, listener);
     }
   }
@@ -42,9 +42,9 @@ export class InfraHost {
   /** Lets the signals go. */
   @OnShutdown()
   stop(): void {
-    for (const [signal, listener] of this.#listeners) {
+    for (const [signal, listener] of this._listeners) {
       process.off(signal, listener);
     }
-    this.#listeners.clear();
+    this._listeners.clear();
   }
 }

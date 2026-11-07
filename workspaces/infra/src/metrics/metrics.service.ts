@@ -18,7 +18,7 @@ import { InfraConfig } from '../config/infra.config.ts';
 export class MetricsService {
   /** The prom-client registry the metrics are kept in. */
   readonly registry = new Registry();
-  #isStarted = false;
+  private _isStarted = false;
 
   /** The media type of {@link MetricsService.render}. */
   get contentType(): string {
@@ -30,10 +30,10 @@ export class MetricsService {
    * is off, the Node.js process metrics. The lifecycle does it once the config is loaded.
    */
   start(): void {
-    if (this.#isStarted) {
+    if (this._isStarted) {
       return;
     }
-    this.#isStarted = true;
+    this._isStarted = true;
     this.registry.setDefaultLabels({
       env: config.get(CommonConfig).deployEnv,
       service: systemInfo.serviceName ?? 'unknown',
@@ -53,7 +53,7 @@ export class MetricsService {
    * @throws {DeveloperError} `leyyo.infra.metrics.duplicate` when the name is taken.
    */
   createCounter<T extends string>(config: Omit<CounterConfiguration<T>, 'registers'>): Counter<T> {
-    this.#claim(config.name);
+    this._claim(config.name);
     return new Counter<T>({ ...config, registers: [this.registry] });
   }
 
@@ -62,7 +62,7 @@ export class MetricsService {
    * @throws {DeveloperError} `leyyo.infra.metrics.duplicate` when the name is taken.
    */
   createGauge<T extends string>(config: Omit<GaugeConfiguration<T>, 'registers'>): Gauge<T> {
-    this.#claim(config.name);
+    this._claim(config.name);
     return new Gauge<T>({ ...config, registers: [this.registry] });
   }
 
@@ -73,11 +73,11 @@ export class MetricsService {
   createHistogram<T extends string>(
     config: Omit<HistogramConfiguration<T>, 'registers'>,
   ): Histogram<T> {
-    this.#claim(config.name);
+    this._claim(config.name);
     return new Histogram<T>({ ...config, registers: [this.registry] });
   }
 
-  #claim(name: string): void {
+  private _claim(name: string): void {
     if (this.registry.getSingleMetric(name) !== undefined) {
       throw new DeveloperError('leyyo.infra.metrics.duplicate', { name });
     }

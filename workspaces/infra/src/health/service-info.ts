@@ -29,19 +29,19 @@ class ServiceInfoReader {
       hostname: systemInfo.hostname,
       startedAt: systemInfo.startedAt.toISOString(),
     };
-    this.#assign(info, 'name', systemInfo.serviceName);
+    this._assign(info, 'name', systemInfo.serviceName);
     if (config.isLoaded) {
       const common = config.get(CommonConfig);
-      this.#assign(info, 'environment', this.#environment(common));
-      this.#assign(info, 'region', common.region);
-      this.#assign(info, 'gitCommit', common.gitCommit);
-      this.#assign(info, 'buildTime', common.buildTime?.toISOString());
+      this._assign(info, 'environment', this._environment(common));
+      this._assign(info, 'region', common.region);
+      this._assign(info, 'gitCommit', common.gitCommit);
+      this._assign(info, 'buildTime', common.buildTime?.toISOString());
     }
     return info;
   }
 
   // Both keys default to `development`; only a value that is really set counts.
-  #environment(common: CommonConfig): string | undefined {
+  private _environment(common: CommonConfig): string | undefined {
     const filled = new Set(
       config
         .report()
@@ -54,7 +54,7 @@ class ServiceInfoReader {
     return filled.has('NODE_ENV') ? common.nodeEnv : undefined;
   }
 
-  #assign<K extends keyof ServiceInfo>(
+  private _assign<K extends keyof ServiceInfo>(
     info: ServiceInfo,
     key: K,
     value: ServiceInfo[K] | undefined,

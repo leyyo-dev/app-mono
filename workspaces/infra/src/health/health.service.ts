@@ -57,20 +57,20 @@ const CHECK_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
  * The infra endpoints and the lifecycle use the shared instance, `health`.
  */
 export class HealthService {
-  readonly #checks = new Map<string, HealthCheck>();
-  #isStarted = false;
-  #shutdownReason: string | undefined;
-  #cached: { report: HealthReport; expiresAt: number } | undefined;
-  #pending: Promise<HealthReport> | undefined;
+  private readonly _checks = new Map<string, HealthCheck>();
+  private _isStarted = false;
+  private _shutdownReason: string | undefined;
+  private _cached: { report: HealthReport; expiresAt: number } | undefined;
+  private _pending: Promise<HealthReport> | undefined;
 
   /** Whether the application has started (the startup probe). */
   get isStarted(): boolean {
-    return this.#isStarted;
+    return this._isStarted;
   }
 
   /** Whether the service is going down; every report is then `DOWN`. */
   get isShuttingDown(): boolean {
-    return this.#shutdownReason !== undefined;
+    return this._shutdownReason !== undefined;
   }
 
   /**
@@ -81,22 +81,22 @@ export class HealthService {
     if (!CHECK_NAME.test(check.name)) {
       throw new DeveloperError('leyyo.infra.health.invalid-check-name', { name: check.name });
     }
-    if (this.#checks.has(check.name)) {
+    if (this._checks.has(check.name)) {
       throw new DeveloperError('leyyo.infra.health.duplicate-check', { name: check.name });
     }
-    this.#checks.set(check.name, check);
-    this.#cached = undefined;
+    this._checks.set(check.name, check);
+    this._cached = undefined;
   }
 
   /** Marks the application as started; the lifecycle does it when it gets ready. */
   markStarted(): void {
-    this.#isStarted = true;
+    this._isStarted = true;
   }
 
   /** From now on every report is `DOWN` with the given reason, without running the checks. */
   markShuttingDown(reason: string): void {
-    this.#shutdownReason ??= reason;
-    this.#cached = undefined;
+    this._shutdownReason ??= reason;
+    this._cached = undefined;
   }
 
   /**
@@ -104,63 +104,63 @@ export class HealthService {
    * so a test of a library that registers on the shared `health` leaves nothing behind.
    */
   $testReset(): void {
-    this.#checks.clear();
-    this.#isStarted = false;
-    this.#shutdownReason = undefined;
-    this.#cached = undefined;
-    this.#pending = undefined;
+    this._checks.clear();
+    this._isStarted = false;
+    this._shutdownReason = undefined;
+    this._cached = undefined;
+    this._pending = undefined;
   }
 
   /** Returns the cached report, or runs all checks in parallel; concurrent calls share one run. */
   async check(): Promise<HealthReport> {
-    if (this.#shutdownReason !== undefined) {
-      return this.#report('DOWN', {}, this.#shutdownReason);
+    if (this._shutdownReason !== undefined) {
+      return this._report('DOWN', {}, this._shutdownReason);
     }
-    if (this.#cached !== undefined && this.#cached.expiresAt > Date.now()) {
-      return this.#cached.report;
+    if (this._cached !== undefined && this._cached.expiresAt > Date.now()) {
+      return this._cached.report;
     }
-    this.#pending ??= this.#runChecks().finally(() => {
-      this.#pending = undefined;
+    this._pending ??= this._runChecks().finally(() => {
+      this._pending = undefined;
     });
-    return this.#pending;
+    return this._pending;
   }
 
-  async #runChecks(): Promise<HealthReport> {
+  private async _runChecks(): Promise<HealthReport> {
     const { checkTimeoutMs, cacheTtlMs } = config.get(InfraConfig);
-    const checks = [...this.#checks.values()];
+    const checks = [...this._checks.values()];
     const results = await Promise.all(
-      checks.map(async (c) => [c.name, await this.#runCheck(c, checkTimeoutMs)] as const),
+      checks.map(async (c) => [c.name, await this._runCheck(c, checkTimeoutMs)] as const),
     );
     const components: Record<string, ComponentReport> = Object.fromEntries(results);
     // A shutdown that started while the checks were running wins over their result.
-    if (this.#shutdownReason !== undefined) {
-      return this.#report('DOWN', {}, this.#shutdownReason);
+    if (this._shutdownReason !== undefined) {
+      return this._report('DOWN', {}, this._shutdownReason);
     }
-    const report = this.#report(this.#statusOf(Object.values(components)), components);
+    const report = this._report(this._statusOf(Object.values(components)), components);
     if (cacheTtlMs > 0) {
-      this.#cached = { report, expiresAt: Date.now() + cacheTtlMs };
+      this._cached = { report, expiresAt: Date.now() + cacheTtlMs };
     }
     return report;
   }
 
-  async #runCheck(check: HealthCheck, defaultTimeoutMs: number): Promise<ComponentReport> {
+  private async _runCheck(check: HealthCheck, defaultTimeoutMs: number): Promise<ComponentReport> {
     const critical = check.critical ?? true;
     const startedAt = performance.now();
     let report: ComponentReport;
     try {
-      const result = await this.#withTimeout(check, check.timeoutMs ?? defaultTimeoutMs);
+      const result = await this._withTimeout(check, check.timeoutMs ?? defaultTimeoutMs);
       report = { status: result?.status ?? 'UP', critical, durationMs: 0 };
       if (result?.details !== undefined) {
         report.details = result.details;
       }
     } catch (e) {
-      report = { status: 'DOWN', critical, durationMs: 0, error: this.#describe(e) };
+      report = { status: 'DOWN', critical, durationMs: 0, error: this._describe(e) };
     }
     report.durationMs = Math.round((performance.now() - startedAt) * 100) / 100;
     return report;
   }
 
-  #report(
+  private _report(
     status: HealthStatus,
     components: Record<string, ComponentReport>,
     reason?: string,
@@ -181,7 +181,7 @@ export class HealthService {
     return report;
   }
 
-  #statusOf(components: readonly ComponentReport[]): HealthStatus {
+  private _statusOf(components: readonly ComponentReport[]): HealthStatus {
     const failed = components.filter((c) => c.status === 'DOWN');
     if (failed.some((c) => c.critical)) {
       return 'DOWN';
@@ -189,7 +189,7 @@ export class HealthService {
     return failed.length > 0 ? 'DEGRADED' : 'UP';
   }
 
-  #withTimeout(check: HealthCheck, timeoutMs: number): Promise<CheckResult | undefined> {
+  private _withTimeout(check: HealthCheck, timeoutMs: number): Promise<CheckResult | undefined> {
     const controller = new AbortController();
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
@@ -201,7 +201,7 @@ export class HealthService {
       Promise.resolve()
         .then(() => check.check(controller.signal))
         .then((result) => {
-          resolve(this.#isResult(result) ? result : undefined);
+          resolve(this._isResult(result) ? result : undefined);
         }, reject)
         .finally(() => {
           clearTimeout(timer);
@@ -209,7 +209,7 @@ export class HealthService {
     });
   }
 
-  #isResult(value: unknown): value is CheckResult {
+  private _isResult(value: unknown): value is CheckResult {
     return (
       typeof value === 'object' &&
       value !== null &&
@@ -217,7 +217,7 @@ export class HealthService {
     );
   }
 
-  #describe(e: unknown): string {
+  private _describe(e: unknown): string {
     return e instanceof Error ? e.message : String(e);
   }
 }

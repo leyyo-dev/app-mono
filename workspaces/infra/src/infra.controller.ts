@@ -23,14 +23,14 @@ export class InfraController {
   /** Liveness: independent of every dependency, so an outage elsewhere never restarts the pod. */
   @Get('/live')
   live(_input: unknown, ctx?: HandlerContext): ProbeAnswer {
-    this.#noStore(ctx);
+    this._noStore(ctx);
     return { status: 'UP' };
   }
 
   /** Startup: `UP` once the application is ready, 503 before. */
   @Get('/startup')
   startup(_input: unknown, ctx?: HandlerContext): ProbeAnswer {
-    this.#noStore(ctx);
+    this._noStore(ctx);
     if (health.isStarted) {
       return { status: 'UP' };
     }
@@ -41,7 +41,7 @@ export class InfraController {
   /** Readiness: the report of the checks; 503 when `DOWN`. */
   @Get('/ready')
   async ready(_input: unknown, ctx?: HandlerContext): Promise<HealthReport> {
-    this.#noStore(ctx);
+    this._noStore(ctx);
     const report = await health.check();
     if (report.status === 'DOWN') {
       ctx?.find(HTTP_RESPONSE)?.setStatus(503);
@@ -56,9 +56,9 @@ export class InfraController {
   @Get('/metrics')
   async metrics(_input: unknown, ctx?: HandlerContext): Promise<string> {
     const response = ctx?.find(HTTP_RESPONSE);
-    this.#noStore(ctx);
+    this._noStore(ctx);
     const token = config.get(InfraConfig).metricsToken;
-    if (token !== undefined && !this.#isAuthorized(ctx, token)) {
+    if (token !== undefined && !this._isAuthorized(ctx, token)) {
       response?.setHeader('WWW-Authenticate', 'Bearer');
       throw new MetricsUnauthorizedError();
     }
@@ -66,18 +66,18 @@ export class InfraController {
     return metrics.render();
   }
 
-  #noStore(ctx: HandlerContext | undefined): void {
+  private _noStore(ctx: HandlerContext | undefined): void {
     ctx?.find(HTTP_RESPONSE)?.setHeader('Cache-Control', 'no-store');
   }
 
-  #isAuthorized(ctx: HandlerContext | undefined, token: string): boolean {
+  private _isAuthorized(ctx: HandlerContext | undefined, token: string): boolean {
     const header = ctx?.find(HTTP_REQUEST)?.headers['authorization'] ?? '';
     const given = /^Bearer\s+(.+)$/i.exec(header)?.[1];
     // Hashing both sides gives equal lengths, so the comparison takes constant time.
-    return given !== undefined && timingSafeEqual(this.#hash(given), this.#hash(token));
+    return given !== undefined && timingSafeEqual(this._hash(given), this._hash(token));
   }
 
-  #hash(value: string): Buffer {
+  private _hash(value: string): Buffer {
     return createHash('sha256').update(value).digest();
   }
 }
