@@ -1,5 +1,5 @@
 import { performance } from 'node:perf_hooks';
-import { config, DeveloperError, systemInfo } from '@leyyo/core';
+import { config, DeveloperError, systemInfo, testResets } from '@leyyo/core';
 import { InfraConfig } from '../config/infra.config.ts';
 import { ComponentStatusItems, type ComponentStatus } from './component-status.ts';
 import { HealthCheckTimeoutError } from './health-check-timeout.error.ts';
@@ -224,3 +224,8 @@ export class HealthService {
 
 /** The health of the process: register checks here, `health.register({ name, check })`. */
 export const health = new HealthService();
+
+// Back to the start in a test: testResets.$testRun() of @leyyo/core.
+testResets.register('leyyo.app-infra.health', () => {
+  health.$testReset();
+});
