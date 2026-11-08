@@ -16,6 +16,16 @@ export class InfraConfig {
   @Field('integer') cacheTtlMs = 2000;
   /** When set, the metrics endpoint requires `Authorization: Bearer <token>` (`INFRA_METRICS_TOKEN`). */
   @Field('text | undefined') @Secret() metricsToken: string | undefined;
+  /**
+   * The base path of the Kubernetes probes, below the context path: `{path}/live`, `/startup`,
+   * `/ready` (`INFRA_HEALTH_PATH`).
+   */
+  @Field('text') healthPath = 'infra';
+  /**
+   * The path of the metrics in the Prometheus text format, which Prometheus and the OpenTelemetry
+   * Collector scrape (`INFRA_METRICS_PATH`).
+   */
+  @Field('text') metricsPath = 'infra/metrics';
   /** Node.js process metrics (`INFRA_COLLECT_DEFAULT_METRICS`). */
   @Field('boolean') collectDefaultMetrics = true;
 }

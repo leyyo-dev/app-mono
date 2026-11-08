@@ -45,6 +45,11 @@ controller and injectable. Below the context path of the HTTP server:
 | `/{basic-name}/infra/ready`   | Kubernetes `readinessProbe`; the report of the checks, 503 when `DOWN` |
 | `/{basic-name}/infra/metrics` | Prometheus; text, behind `INFRA_METRICS_TOKEN` when set                |
 
+The paths are the defaults: `INFRA_HEALTH_PATH` (`infra`) moves the probes (`/{basic-name}/k8s/live`
+with `k8s`), `INFRA_METRICS_PATH` (`infra/metrics`) the metrics, which Prometheus and the
+OpenTelemetry Collector (its `prometheus` receiver) scrape. Change the probes and the scrape config
+with them.
+
 Never expose them through the public gateway.
 
 ## Health checks

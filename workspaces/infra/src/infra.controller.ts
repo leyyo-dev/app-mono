@@ -13,24 +13,34 @@ export interface ProbeAnswer {
   readonly status: HealthStatus;
 }
 
+/** A path of `InfraConfig`, read when the routes are mounted; its default before the config. */
+function infraPath(key: 'healthPath' | 'metricsPath'): string {
+  return config.isLoaded ? config.get(InfraConfig)[key] : new InfraConfig()[key];
+}
+
+/** Answers with `Cache-Control: no-store`: probes and metrics are never cached. */
+function noStore(ctx: HandlerContext | undefined): void {
+  ctx?.find(HTTP_RESPONSE)?.setHeader('Cache-Control', 'no-store');
+}
+
 /**
- * The infra endpoints, below the context path of the HTTP server: `/{basic-name}/infra/live`,
- * `/startup`, `/ready` (Kubernetes probes) and `/metrics` (Prometheus). Every answer is sent
- * with `Cache-Control: no-store`. Never expose them through the public gateway.
+ * The Kubernetes probes, below the context path of the HTTP server and `INFRA_HEALTH_PATH`
+ * (`infra` by default): `/{basic-name}/infra/live`, `/startup`, `/ready`. Never expose them
+ * through the public gateway.
  */
-@Controller({ path: '/infra' })
+@Controller({ path: () => infraPath('healthPath') })
 export class InfraController {
   /** Liveness: independent of every dependency, so an outage elsewhere never restarts the pod. */
   @Get('/live')
   live(_input: unknown, ctx?: HandlerContext): ProbeAnswer {
-    this._noStore(ctx);
+    noStore(ctx);
     return { status: 'UP' };
   }
 
   /** Startup: `UP` once the application is ready, 503 before. */
   @Get('/startup')
   startup(_input: unknown, ctx?: HandlerContext): ProbeAnswer {
-    this._noStore(ctx);
+    noStore(ctx);
     if (health.isStarted) {
       return { status: 'UP' };
     }
@@ -41,22 +51,30 @@ export class InfraController {
   /** Readiness: the report of the checks; 503 when `DOWN`. */
   @Get('/ready')
   async ready(_input: unknown, ctx?: HandlerContext): Promise<HealthReport> {
-    this._noStore(ctx);
+    noStore(ctx);
     const report = await health.check();
     if (report.status === 'DOWN') {
       ctx?.find(HTTP_RESPONSE)?.setStatus(503);
     }
     return report;
   }
+}
 
+/**
+ * The metrics in the Prometheus text format at `INFRA_METRICS_PATH` (`infra/metrics` by default),
+ * below the context path; Prometheus and the OpenTelemetry Collector scrape it. Never expose it
+ * through the public gateway.
+ */
+@Controller({ path: () => infraPath('metricsPath') })
+export class InfraMetricsController {
   /**
    * The metrics in the Prometheus text format.
    * @throws {MetricsUnauthorizedError} when `INFRA_METRICS_TOKEN` is set and not sent.
    */
-  @Get('/metrics')
+  @Get()
   async metrics(_input: unknown, ctx?: HandlerContext): Promise<string> {
     const response = ctx?.find(HTTP_RESPONSE);
-    this._noStore(ctx);
+    noStore(ctx);
     const token = config.get(InfraConfig).metricsToken;
     if (token !== undefined && !this._isAuthorized(ctx, token)) {
       response?.setHeader('WWW-Authenticate', 'Bearer');
@@ -64,10 +82,6 @@ export class InfraController {
     }
     response?.setContentType(metrics.contentType);
     return metrics.render();
-  }
-
-  private _noStore(ctx: HandlerContext | undefined): void {
-    ctx?.find(HTTP_RESPONSE)?.setHeader('Cache-Control', 'no-store');
   }
 
   private _isAuthorized(ctx: HandlerContext | undefined, token: string): boolean {
