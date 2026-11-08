@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/app-infra",
-  "version": "0.1.10",
+  "version": "0.1.11",
   "description": "Health probes, Prometheus metrics and graceful shutdown of a Leyyo service, served by @leyyo/server and tied to the lifecycle",
   "keywords": [
     "leyyo",
@@ -57,12 +57,12 @@
   },
   "peerDependencies": {
     "@leyyo/common-http": "^4.1.51",
-    "@leyyo/core": "^4.1.89",
+    "@leyyo/core": "^4.1.109",
     "@leyyo/server": "^4.1.26"
   },
   "devDependencies": {
     "@leyyo/common-http": "^4.1.51",
-    "@leyyo/core": "^4.1.89",
+    "@leyyo/core": "^4.1.109",
     "@leyyo/server": "^4.1.26"
   },
   "dependencies": {
