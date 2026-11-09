@@ -132,7 +132,7 @@ describe('[1.2] spans of the calls', () => {
     expect(span?.attributes).toMatchObject({
       'http.request.method': 'GET',
       'http.route': '/orders/:orderId',
-      'leyyo.call.kind': 'http',
+      'ctx.kind': 'http',
     });
     expect(span?.attributes['user.id']).toBeUndefined();
     expect(span?.resource.attributes['service.name']).toBeTypeOf('string');

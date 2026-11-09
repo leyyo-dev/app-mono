@@ -57,11 +57,12 @@ and the trace context still work; only the libraries loaded before the start are
 ## What is traced
 
 - **Every call.** `compileHandler` of `@leyyo/core` gives each handler call a span named after its
-  handler, or `GET /orders/:orderId` for an HTTP route. Its attributes are the call fields whose
-  rule names an OpenTelemetry `attribute` (`http.route`, `messaging.destination.name`,
-  `code.function.name`, `error.type`...), the context kind (`leyyo.call.kind`) and the correlation
-  id (`leyyo.correlation_id`); personal data never. The span of an HTTP server instrumentation
-  above it gets the route and the name too.
+  handler, or `GET /orders/:orderId` for an HTTP route. Its attributes are the call attributes of
+  the core (`callAttributes`): the call fields whose rule names an OpenTelemetry `attribute`
+  (`http.route`, `messaging.destination.name`, `code.function.name`, `error.type`...), never
+  personal data, with `ctx.kind` and `ctx.correlationId`. The log lines carry the same names, so a
+  value has one name in logs and traces. The span of an HTTP server instrumentation above it gets
+  the route and the name too.
 - **Errors.** A failed call records its error; only a failure (5xx) marks the span as an error, a
   refused call (4xx) does not.
 - **Across services.** `propagation` of the core writes the `traceparent` of the active span into
