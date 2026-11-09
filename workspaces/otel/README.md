@@ -1,0 +1,95 @@
+<!-- prettier-ignore-start -->
+<!-- banner:start -->
+```text
+                                                 ░██            ░██
+                                                 ░██            ░██
+ ░██████  ░████████ ░████████         ░███████░████████░███████ ░██
+      ░██ ░██    ░██░██    ░██░██████░██    ░██  ░██  ░██    ░██░██
+ ░███████ ░██    ░██░██    ░██       ░██    ░██  ░██  ░█████████░██
+░██   ░██ ░███   ░██░███   ░██       ░██    ░██  ░██  ░██       ░██
+ ░█████░██░██░█████ ░██░█████         ░███████    ░████░███████ ░██
+          ░██       ░██
+          ░██       ░██
+```
+<!-- banner:end -->
+<!-- prettier-ignore-end -->
+
+🟩 leyyo
+🟩 opentelemetry
+🟩 otel
+🟩 tracing
+
+🟦 typescript
+
+🟥 x-be-component
+🟥 x-mr-child
+
+# @leyyo/app-otel
+
+OpenTelemetry traces of a Leyyo service: a span per handler call (HTTP, GraphQL, gRPC, WebSocket,
+events, cron...), the W3C trace context across services, the instrumentations of the libraries
+below (HTTP clients, databases, caches, brokers) and the OTLP exporter to a Collector. Metrics
+stay with `@leyyo/app-infra`: the Collector scrapes its Prometheus endpoint.
+
+```bash
+npm install @leyyo/app-otel @leyyo/core
+```
+
+## Setup
+
+Start the process with the register entry, so the libraries are instrumented before the
+application loads them (ES modules need its loader hook), and import the package once in the
+entry point:
+
+```bash
+node --import @leyyo/app-otel/register dist/main.js
+```
+
+```ts
+import '@leyyo/app-otel';
+```
+
+`OtelHost` joins the application like any injectable: when the lifecycle starts it makes the
+tracer provider of OpenTelemetry the global one and plugs its tracer into `tracing` of
+`@leyyo/core`; when it stops, the spans left are sent. Without the register entry the call spans
+and the trace context still work; only the libraries loaded before the start are not instrumented.
+
+## What is traced
+
+- **Every call.** `compileHandler` of `@leyyo/core` gives each handler call a span named after its
+  handler, or `GET /orders/:orderId` for an HTTP route. Its attributes are the call fields whose
+  rule names an OpenTelemetry `attribute` (`http.route`, `messaging.destination.name`,
+  `code.function.name`, `error.type`...), the context kind (`leyyo.call.kind`) and the correlation
+  id (`leyyo.correlation_id`); personal data never. The span of an HTTP server instrumentation
+  above it gets the route and the name too.
+- **Errors.** A failed call records its error; only a failure (5xx) marks the span as an error, a
+  refused call (4xx) does not.
+- **Across services.** `propagation` of the core writes the `traceparent` of the active span into
+  outgoing HTTP calls, gRPC calls and produced messages, and reads the caller's, so a call continues
+  the caller's trace. The context fields keep travelling in `baggage`.
+- **Libraries.** The instrumentations of `@opentelemetry/auto-instrumentations-node` (`http`,
+  `undici`, `pg`, `mysql2`, `mongodb`, `ioredis`, `kafkajs`, `amqplib`, `@grpc/grpc-js`, the AWS
+  SDK...), except `fs`, `dns` and `net`. Their spans are children of the call's span.
+- **Logs.** Every line written in a span carries `traceId` and `spanId` in its context.
+
+## Settings
+
+`OtelConfig` reads the keys of the OpenTelemetry specification, so the Collector, the Kubernetes
+operator and the service agree:
+
+| Key                                  | Default                 | Meaning                                                    |
+| ------------------------------------ | ----------------------- | ---------------------------------------------------------- |
+| `OTEL_SDK_DISABLED`                  | `false`                 | no span is made or sent                                    |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`        | `http://localhost:4318` | the Collector (OTLP over HTTP); traces go to `/v1/traces`  |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` |                         | the full URL of the traces, over the endpoint              |
+| `OTEL_EXPORTER_OTLP_HEADERS`         |                         | `key=value,...` sent with every export; a secret           |
+| `OTEL_TRACES_SAMPLER`                | `parentbased_always_on` | `always_on`, `always_off`, `traceidratio`, `parentbased_*` |
+| `OTEL_TRACES_SAMPLER_ARG`            | `1`                     | the ratio of the `traceidratio` samplers                   |
+
+The resource is `service.name` and `service.version` of `systemInfo`, `deployment.environment.name`
+of `CommonConfig` (`deployEnv`), `host.name` and `service.instance.id`.
+
+## Tests
+
+`new OtelHost().open(new InMemorySpanExporter(), { isImmediate: true })` starts the traces with an
+exporter of the test; `await host.stop()` and `testResets.$testRun()` of `@leyyo/core` end them.

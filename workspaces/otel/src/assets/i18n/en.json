@@ -1,0 +1,10 @@
+{
+  "leyyo.otel.OtelSampler": {
+    "always_on": "Every call",
+    "always_off": "No call",
+    "traceidratio": "A ratio of the traces",
+    "parentbased_always_on": "As the caller decided, else every call",
+    "parentbased_always_off": "As the caller decided, else no call",
+    "parentbased_traceidratio": "As the caller decided, else a ratio of the traces"
+  }
+}

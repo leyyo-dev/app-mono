@@ -31,11 +31,12 @@ Application-level packages of the Leyyo platform for Node.js: what every service
 own code. The core (`@leyyo/core`) lives in leyyo/common-mono and the server (`@leyyo/server`) in
 leyyo/server-mono; both are installed from the registry. All workspaces share one version.
 
-| Workspace | Folder             | Package            | What it is                                                                 |
-| --------- | ------------------ | ------------------ | -------------------------------------------------------------------------- |
-| types     | `workspaces/types` | `@leyyo/app-types` | the types shared with front ends: the bulk request (`x-js-component`)      |
-| infra     | `workspaces/infra` | `@leyyo/app-infra` | health probes, Prometheus metrics and graceful shutdown (`x-be-component`) |
-| bulk      | `workspaces/bulk`  | `@leyyo/app-bulk`  | bulk requests through the routes of `@leyyo/server` (`x-be-component`)     |
+| Workspace | Folder             | Package            | What it is                                                                    |
+| --------- | ------------------ | ------------------ | ----------------------------------------------------------------------------- |
+| types     | `workspaces/types` | `@leyyo/app-types` | the types shared with front ends: the bulk request (`x-js-component`)         |
+| infra     | `workspaces/infra` | `@leyyo/app-infra` | health probes, Prometheus metrics and graceful shutdown (`x-be-component`)    |
+| otel      | `workspaces/otel`  | `@leyyo/app-otel`  | OpenTelemetry traces: a span per call, trace context, OTLP (`x-be-component`) |
+| bulk      | `workspaces/bulk`  | `@leyyo/app-bulk`  | bulk requests through the routes of `@leyyo/server` (`x-be-component`)        |
 
 ## Commands
 

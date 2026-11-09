@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/app-mono",
-  "description": "Application-level packages of the Leyyo platform for Node.js: health probes, metrics, graceful shutdown and bulk requests of a service",
+  "description": "Application-level packages of the Leyyo platform for Node.js: health probes, metrics, traces, graceful shutdown and bulk requests of a service",
   "private": true,
   "keywords": [
     "leyyo",
@@ -24,6 +24,7 @@
   "workspaces": [
     "workspaces/types",
     "workspaces/infra",
+    "workspaces/otel",
     "workspaces/bulk"
   ],
   "engines": {
