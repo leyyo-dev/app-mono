@@ -25,7 +25,9 @@
     "workspaces/types",
     "workspaces/infra",
     "workspaces/otel",
-    "workspaces/bulk"
+    "workspaces/bulk",
+    "workspaces/events",
+    "workspaces/hub"
   ],
   "engines": {
     "node": ">=26"
