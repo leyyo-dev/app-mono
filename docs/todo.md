@@ -8,3 +8,7 @@
   from outside whatever stands in front of the service. One port stays the default. Decide
   whether it belongs here or to `@leyyo/server` of leyyo/server-mono (a second listener of the
   HTTP server provider).
+- [3][mid] Make the auth of `/metrics` pluggable (the user, 2026-11-11): a hook decides whether the
+  call may read the metrics and gives the `WWW-Authenticate` answer; the check of
+  `INFRA_METRICS_TOKEN` (`Authorization: Bearer <token>`) stays its default, and an
+  authentication scheme (`api-key`, common-mono todo [38]) can take its place.
