@@ -13,6 +13,11 @@
     "ready": "Ready",
     "draining": "Draining"
   },
+  "leyyo.infra.InfoDependencies": {
+    "none": "None",
+    "declared": "As package.json declares them",
+    "resolved": "As the lock file resolved them"
+  },
   "leyyo.infra.error": {
     "HealthCheckTimeoutError": "Health check {{name}} did not finish within {{timeoutMs}} ms",
     "MetricsUnauthorizedError": "The metrics require a valid bearer token"

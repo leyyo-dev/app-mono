@@ -1,5 +1,5 @@
 import { performance } from 'node:perf_hooks';
-import { config, DeveloperError, testResets } from '@leyyo/core';
+import { config, DeveloperError, testResets, type Connection } from '@leyyo/core';
 import { InfraConfig } from '../config/infra.config.ts';
 import { ComponentStatusItems, type ComponentStatus } from './component-status.ts';
 import { HealthCheckTimeoutError } from './health-check-timeout.error.ts';
@@ -20,6 +20,11 @@ export interface HealthCheck {
   /** Overrides `INFRA_CHECK_TIMEOUT_MS` for this check. */
   readonly timeoutMs?: number;
   /**
+   * The connection it checks (`connections` of `@leyyo/core`): the report shows whether it is
+   * required and what uses it, and `INFRA_CRITICAL_REQUIRED` makes a required one critical.
+   */
+  readonly connection?: Connection;
+  /**
    * Resolves with a {@link CheckResult}, or with anything else (nothing, `'PONG'`) for `UP`;
    * throwing means `DOWN`. The signal is aborted when the check runs out of time.
    */
@@ -33,6 +38,10 @@ export interface ComponentReport {
   durationMs: number;
   error?: string;
   details?: Readonly<Record<string, unknown>>;
+  /** For a connection: whether the application needs it to start (not `.optional()`). */
+  required?: boolean;
+  /** For a connection: what uses it (`OrderRepo`, `OrderListener`), when anything told it. */
+  usedBy?: readonly string[];
 }
 
 /** The readiness report. */
@@ -129,10 +138,12 @@ export class HealthService {
   }
 
   private async _runChecks(): Promise<HealthReport> {
-    const { checkTimeoutMs, cacheTtlMs } = config.get(InfraConfig);
+    const { checkTimeoutMs, cacheTtlMs, criticalRequired } = config.get(InfraConfig);
     const checks = [...this._checks.values()];
     const results = await Promise.all(
-      checks.map(async (c) => [c.name, await this._runCheck(c, checkTimeoutMs)] as const),
+      checks.map(
+        async (c) => [c.name, await this._runCheck(c, checkTimeoutMs, criticalRequired)] as const,
+      ),
     );
     const components: Record<string, ComponentReport> = Object.fromEntries(results);
     // A shutdown that started while the checks were running wins over their result.
@@ -146,8 +157,14 @@ export class HealthService {
     return report;
   }
 
-  private async _runCheck(check: HealthCheck, defaultTimeoutMs: number): Promise<ComponentReport> {
-    const critical = check.critical ?? true;
+  private async _runCheck(
+    check: HealthCheck,
+    defaultTimeoutMs: number,
+    isRequiredCritical: boolean,
+  ): Promise<ComponentReport> {
+    const connection = check.connection;
+    const critical =
+      (isRequiredCritical && connection?.isRequired === true) || (check.critical ?? true);
     const startedAt = performance.now();
     let report: ComponentReport;
     try {
@@ -160,6 +177,12 @@ export class HealthService {
       report = { status: 'DOWN', critical, durationMs: 0, error: this._describe(e) };
     }
     report.durationMs = Math.round((performance.now() - startedAt) * 100) / 100;
+    if (connection !== undefined) {
+      report.required = connection.isRequired;
+      if (connection.users.length > 0) {
+        report.usedBy = [...connection.users];
+      }
+    }
     return report;
   }
 

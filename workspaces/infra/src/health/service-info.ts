@@ -1,5 +1,7 @@
 import { CommonConfig, config, DeveloperError, logger, systemInfo, testResets } from '@leyyo/core';
+import { InfraConfig } from '../config/infra.config.ts';
 import { health } from './health.service.ts';
+import { serviceDependencies } from './service-dependencies.ts';
 import type { ServiceStage } from './service-stage.ts';
 
 /**
@@ -33,6 +35,11 @@ export interface ServiceInfo {
   startedAt: string;
   uptimeSeconds: number;
   stage: ServiceStage;
+  /**
+   * The runtime dependencies of the application by name: the ranges of package.json, or the
+   * resolved versions (`INFRA_INFO_DEPENDENCIES`); left out with `none`.
+   */
+  dependencies?: Readonly<Record<string, string>>;
   /** The parts packages added (`serviceInfoReader.addPart`), by name. */
   parts?: Record<string, Readonly<Record<string, unknown>>>;
 }
@@ -101,6 +108,11 @@ class ServiceInfoReader {
       this._assign(info, 'node', common.nodeName);
       this._assign(info, 'namespace', common.podNamespace);
       this._assign(info, 'podIp', common.podIp);
+      this._assign(
+        info,
+        'dependencies',
+        serviceDependencies.read(config.get(InfraConfig).infoDependencies),
+      );
     }
     const parts = this._readParts();
     if (parts !== undefined) {
@@ -156,4 +168,5 @@ export const serviceInfoReader = new ServiceInfoReader();
 // Back to the start in a test: testResets.$testRun() of @leyyo/core.
 testResets.register('leyyo.infra.service-info', () => {
   serviceInfoReader.$testReset();
+  serviceDependencies.$testReset();
 });

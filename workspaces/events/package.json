@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/app-events",
-  "version": "0.1.24",
+  "version": "0.1.25",
   "description": "In-process events of the Leyyo platform: defineLocalEvent, localEvents and @OnLocalEvent listeners attached by the lifecycle",
   "keywords": [
     "leyyo",
@@ -55,9 +55,9 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/core": "^4.1.179"
+    "@leyyo/core": "^4.1.188"
   },
   "devDependencies": {
-    "@leyyo/core": "^4.1.179"
+    "@leyyo/core": "^4.1.188"
   }
 }

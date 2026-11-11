@@ -5,6 +5,8 @@ export { InfraConfig } from './config/infra.config.ts';
 export { ComponentStatusItems, type ComponentStatus } from './health/component-status.ts';
 export { HealthCheckTimeoutError } from './health/health-check-timeout.error.ts';
 export { HealthStatusItems, type HealthStatus } from './health/health-status.ts';
+export { InfoDependenciesItems, type InfoDependencies } from './health/info-dependencies.ts';
+export { serviceDependencies, type ServiceDependencies } from './health/service-dependencies.ts';
 export {
   health,
   HealthService,

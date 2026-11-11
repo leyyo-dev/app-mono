@@ -1,4 +1,5 @@
 import { Config, Field, Secret } from '@leyyo/core';
+import type { InfoDependencies } from '../health/info-dependencies.ts';
 
 /**
  * Settings of the health probes, the metrics and the graceful shutdown (`INFRA_*`). Every value
@@ -26,6 +27,17 @@ export class InfraConfig {
    * Collector scrape (`INFRA_METRICS_PATH`).
    */
   @Field('text') metricsPath = 'infra/metrics';
+  /**
+   * The runtime dependencies `/infra/info` lists (`INFRA_INFO_DEPENDENCIES`): `declared`, the
+   * ranges of package.json (the default); `resolved`, the versions the lock file resolved; `none`.
+   */
+  @Field('leyyo.infra.InfoDependencies') infoDependencies: InfoDependencies = 'declared';
+  /**
+   * Makes the checks of the required connections critical, so one that is down takes the pod out
+   * of the service (`INFRA_CRITICAL_REQUIRED`). Off by default: a shared dependency that is down
+   * must not take every pod out at once; the monitoring reads `required` instead.
+   */
+  @Field('boolean') criticalRequired = false;
   /** Node.js process metrics (`INFRA_COLLECT_DEFAULT_METRICS`). */
   @Field('boolean') collectDefaultMetrics = true;
 }

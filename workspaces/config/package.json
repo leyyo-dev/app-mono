@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/app-config",
-  "version": "0.1.24",
+  "version": "0.1.25",
   "description": "Changes of config and settings while running for the Leyyo platform: applies pushed values to the fields that listen (onChange), checks them, runs the listeners, rolls back, rotates secrets, keeps an audit, loads remote sources and watches the settings files",
   "keywords": [
     "leyyo",
@@ -55,9 +55,9 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/core": "^4.1.182"
+    "@leyyo/core": "^4.1.188"
   },
   "devDependencies": {
-    "@leyyo/core": "^4.1.182"
+    "@leyyo/core": "^4.1.188"
   }
 }

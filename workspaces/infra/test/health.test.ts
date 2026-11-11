@@ -1,6 +1,21 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { config, DeveloperError, systemInfo, type ConfigSource } from '@leyyo/core';
-import { HealthCheckTimeoutError, HealthService, serviceInfoReader } from '@leyyo/app-infra';
+import {
+  config,
+  connections,
+  DeveloperError,
+  ServiceUnavailableError,
+  systemInfo,
+  type ConfigSource,
+} from '@leyyo/core';
+import {
+  HealthCheckTimeoutError,
+  HealthService,
+  serviceDependencies,
+  serviceInfoReader,
+} from '@leyyo/app-infra';
 
 function load(values: Record<string, unknown> = {}): void {
   const source: ConfigSource = {
@@ -185,5 +200,82 @@ describe('[1.1] health checks', () => {
     ).toBe('leyyo.infra.info.invalid-part-name');
     serviceInfoReader.$testReset();
     expect(serviceInfoReader.read().parts).toBeUndefined();
+  });
+
+  it('[1.1.9] the dependencies are declared by default, resolved or none on demand', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'leyyo-info-'));
+    const write = (file: string, json: unknown): void => {
+      fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
+      fs.writeFileSync(path.join(root, file), JSON.stringify(json));
+    };
+    write('package.json', {
+      name: '@acme/orders',
+      dependencies: { '@leyyo/core': '^4.1.0', zod: '^4.0.0' },
+      devDependencies: { vitest: '^5.0.0' },
+    });
+    write('package-lock.json', {
+      packages: { 'node_modules/@leyyo/core': { version: '4.1.184' } },
+    });
+    write('node_modules/zod/package.json', { name: 'zod', version: '4.1.2' });
+    serviceDependencies.$testReset(path.join(root, 'dist', 'main.js'));
+    load();
+    expect(serviceInfoReader.read().dependencies).toEqual({
+      '@leyyo/core': '^4.1.0',
+      zod: '^4.0.0',
+    });
+    config.$testReset();
+    load({ INFRA_INFO_DEPENDENCIES: 'resolved' });
+    expect(serviceInfoReader.read().dependencies).toEqual({
+      '@leyyo/core': '4.1.184',
+      zod: '4.1.2',
+    });
+    config.$testReset();
+    load({ INFRA_INFO_DEPENDENCIES: 'none' });
+    expect(serviceInfoReader.read()).not.toHaveProperty('dependencies');
+    serviceDependencies.$testReset();
+  });
+
+  it('[1.1.10] a connection check shows required and its users; required ones critical on demand', async () => {
+    load({ INFRA_CACHE_TTL_MS: '0' });
+    const unavailable = (): Error => new ServiceUnavailableError();
+    connections.markOptional('test-area', 'cache');
+    const cache = await connections.open({
+      area: 'test-area',
+      name: 'cache',
+      open: () => Promise.resolve(),
+      unavailable,
+    });
+    const db = await connections.open({
+      area: 'test-area',
+      name: 'main',
+      open: () => Promise.resolve(),
+      unavailable,
+    });
+    db.use('OrderRepo');
+    const service = new HealthService();
+    service.register({
+      name: 'cache',
+      critical: false,
+      connection: cache,
+      check: () => Promise.resolve(),
+    });
+    service.register({
+      name: 'db',
+      critical: false,
+      connection: db,
+      check: () => Promise.reject(new Error('down')),
+    });
+    const report = await service.check();
+    expect(report.status).toBe('DEGRADED');
+    expect(report.components['cache']).toMatchObject({ required: false, critical: false });
+    expect(report.components['cache']).not.toHaveProperty('usedBy');
+    expect(report.components['db']).toMatchObject({ required: true, usedBy: ['OrderRepo'] });
+    config.$testReset();
+    load({ INFRA_CACHE_TTL_MS: '0', INFRA_CRITICAL_REQUIRED: 'true' });
+    const strict = await service.check();
+    expect(strict.status).toBe('DOWN');
+    expect(strict.components['db']?.critical).toBe(true);
+    expect(strict.components['cache']?.critical).toBe(false);
+    connections.$testReset();
   });
 });

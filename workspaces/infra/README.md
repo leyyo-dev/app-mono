@@ -64,6 +64,11 @@ the Downward API in the Deployment), the start, the uptime and the stage (`start
 `draining`). The readiness report holds only the status, the time and the checks. The Node.js
 version, the platform and the pid are left out on purpose.
 
+`dependencies` lists the runtime dependencies of the application (`dependencies` of its
+package.json, never the dev ones), as `INFRA_INFO_DEPENDENCIES` says: `declared`, the ranges
+package.json names (the default); `resolved`, the versions the lock file resolved, or
+`node_modules` when the image has no lock file; `none` leaves them out. They are read once.
+
 A package adds a part of its own (its connections, its jobs) under its name, only when the
 application has imported `@leyyo/app-infra`: `serviceInfoReader.addPart('scheduler', () => ({ jobs
 }))`. A part is metadata, never counts or durations; one that throws is logged and left out.
@@ -86,6 +91,12 @@ health.register({
 A check that throws is `DOWN`; one that resolves is `UP`, or gives `{ status, details }`. A
 failing critical check (the default) makes the service `DOWN`, a non-critical one `DEGRADED`.
 Checks are cheap: a ping or a trivial query; they never log.
+
+The data-source packages register a non-critical check per connection with its `connection`
+(`connections` of `@leyyo/core`): the report then shows `required` (false when its setup said
+`.optional()`) and `usedBy`, what took it from the pool (a repository, a listener, a job).
+`INFRA_CRITICAL_REQUIRED=true` makes the checks of the required ones critical; it is off, so a
+shared dependency that is down does not take every pod out of the service at once.
 
 ## Metrics
 
@@ -112,14 +123,16 @@ own signal handlers.
 
 ## Config
 
-| Key                             | Default | Meaning                                       |
-| ------------------------------- | ------- | --------------------------------------------- |
-| `INFRA_DRAIN_DELAY_MS`          | 5000    | time between failing readiness and stopping   |
-| `INFRA_FORCE_EXIT_AFTER_MS`     | 10000   | the longest shutdown                          |
-| `INFRA_CHECK_TIMEOUT_MS`        | 2000    | time limit of a check that sets none          |
-| `INFRA_CACHE_TTL_MS`            | 2000    | how long a readiness report is reused         |
-| `INFRA_METRICS_TOKEN`           | —       | bearer token of the metrics endpoint (secret) |
-| `INFRA_COLLECT_DEFAULT_METRICS` | true    | Node.js process metrics                       |
+| Key                             | Default  | Meaning                                                             |
+| ------------------------------- | -------- | ------------------------------------------------------------------- |
+| `INFRA_DRAIN_DELAY_MS`          | 5000     | time between failing readiness and stopping                         |
+| `INFRA_FORCE_EXIT_AFTER_MS`     | 10000    | the longest shutdown                                                |
+| `INFRA_CHECK_TIMEOUT_MS`        | 2000     | time limit of a check that sets none                                |
+| `INFRA_CACHE_TTL_MS`            | 2000     | how long a readiness report is reused                               |
+| `INFRA_METRICS_TOKEN`           | —        | bearer token of the metrics endpoint (secret)                       |
+| `INFRA_COLLECT_DEFAULT_METRICS` | true     | Node.js process metrics                                             |
+| `INFRA_CRITICAL_REQUIRED`       | false    | the checks of required connections are critical                     |
+| `INFRA_INFO_DEPENDENCIES`       | declared | `declared`, `resolved` or `none`: the dependencies of `/infra/info` |
 
 The Kubernetes `terminationGracePeriodSeconds` must be above `INFRA_FORCE_EXIT_AFTER_MS`, and
 the readiness probe `timeoutSeconds` above `INFRA_CHECK_TIMEOUT_MS`.
