@@ -1,4 +1,14 @@
 import './guard.ts';
+import { testResets } from '@leyyo/core';
+import { hubAreas } from './hub-areas.ts';
 
-export { ErrorWatchConfig } from './config.ts';
-export { errorHub, type ErrorHub, type ErrorRaised, type ErrorWatch } from './error-hub.ts';
+export { HubErrorsConfig } from './errors/config.ts';
+export { errorHub, type ErrorHub, type ErrorRaised, type ErrorWatch } from './errors/error-hub.ts';
+export { HubLoggerConfig } from './logger/config.ts';
+export { LoggerArea, type LoggerLevelsTarget } from './logger/logger-area.ts';
+export { hubAreas, type HubAreas } from './hub-areas.ts';
+
+// Back to the start in a test: testResets.$testRun().
+testResets.register('leyyo.hub.areas', () => {
+  hubAreas.$testReset();
+});

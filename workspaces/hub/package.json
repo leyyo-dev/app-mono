@@ -1,7 +1,7 @@
 {
   "name": "@leyyo/app-hub",
-  "version": "0.1.21",
-  "description": "The hub areas of the Leyyo platform beyond the core: errors the central application watches",
+  "version": "0.1.22",
+  "description": "The hub areas of the Leyyo platform beyond the core: the errors the central application watches and the logger levels it sets",
   "keywords": [
     "leyyo",
     "app",
@@ -58,6 +58,7 @@
     "@leyyo/core": "^4.1.179"
   },
   "devDependencies": {
-    "@leyyo/core": "^4.1.179"
+    "@leyyo/core": "^4.1.179",
+    "@leyyo/log-levels": "^4.1.20"
   }
 }

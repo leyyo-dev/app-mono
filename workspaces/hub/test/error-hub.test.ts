@@ -8,7 +8,9 @@ import {
   type ConfigSource,
   type HookTransport,
 } from '@leyyo/core';
-import { errorHub } from '@leyyo/app-hub';
+import { errorHub, hubAreas } from '@leyyo/app-hub';
+
+hubAreas.errors();
 
 const source = (values: Record<string, string>): ConfigSource => ({
   name: 'test',

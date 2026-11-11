@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/app-types",
-  "version": "0.1.21",
+  "version": "0.1.22",
   "description": "Types of the Leyyo application packages, shared with front ends: the bulk request and its results",
   "keywords": [
     "leyyo",

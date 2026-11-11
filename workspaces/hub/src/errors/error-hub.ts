@@ -8,8 +8,9 @@ import {
   systemInfo,
   testResets,
   type BaseError,
+  type HubArea,
 } from '@leyyo/core';
-import { ErrorWatchConfig } from './config.ts';
+import { HubErrorsConfig } from './config.ts';
 
 /**
  * The errors the central application watches, sent down on `errors.watch-changed`: names to turn
@@ -192,9 +193,11 @@ const errorHubImpl = new ErrorHubImpl();
 /** Tells the central application of the errors it watches (`docs/hooks.md`, section 6.8). */
 export const errorHub: ErrorHub = errorHubImpl;
 
-// The area of the errors on the hub: the central application names the errors it wants to hear
-// of (to send a message, open a ticket, ...), and the service tells of each one it creates.
-hub.area({
+/**
+ * The area of the errors on the hub: the central application names the errors it wants to hear
+ * of (to send a message, open a ticket, ...), and the service tells of each one it creates.
+ */
+export const errorsArea: HubArea = {
   name: 'errors',
   channels: [
     {
@@ -207,15 +210,24 @@ hub.area({
   ],
   resync: {
     channel: 'errors.watched',
-    isOn: () => config.get(ErrorWatchConfig).shouldFetchOnStart,
+    /**
+     *
+     */
+    isOn: () => config.get(HubErrorsConfig).shouldFetchOnStart,
+    /**
+     *
+     */
     request: () => ({
       ...(systemInfo.serviceName === undefined ? {} : { service: systemInfo.serviceName }),
     }),
+    /**
+     *
+     */
     apply: (answer) => {
       errorHubImpl.apply(answer, true);
     },
   },
-});
+};
 
 // Back to the start in a test: testResets.$testRun().
 testResets.register('leyyo.hub.error-hub', () => {
