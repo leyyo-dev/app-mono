@@ -129,9 +129,18 @@ describe('[1.1] bulk requests', () => {
         ok: { method: 'GET', path: '/orders/1' },
       })
     ).body as BulkResponseBody;
-    expect(results['locked']).toMatchObject({ status: 409, body: { name: 'ConflictError' } });
-    expect(results['missing']).toMatchObject({ status: 404, body: { name: 'RouteNotFoundError' } });
-    expect(results['nested']).toMatchObject({ status: 400, body: { name: 'NestedBulkError' } });
+    expect(results['locked']).toMatchObject({
+      status: 409,
+      body: { name: 'leyyo.core.ConflictError' },
+    });
+    expect(results['missing']).toMatchObject({
+      status: 404,
+      body: { name: 'leyyo.http.RouteNotFoundError' },
+    });
+    expect(results['nested']).toMatchObject({
+      status: 400,
+      body: { name: 'leyyo.bulk.NestedBulkError' },
+    });
     expect(results['ok']?.status).toBe(200);
   });
 
@@ -139,10 +148,10 @@ describe('[1.1] bulk requests', () => {
     load({ BULK_MAX_ENTRIES: '2' });
     const invalid = await bulk([{ method: 'GET', path: '/orders/1' }]);
     expect(invalid.status).toBe(400);
-    expect(invalid.body).toMatchObject({ name: 'BulkBodyInvalidError' });
+    expect(invalid.body).toMatchObject({ name: 'leyyo.bulk.BulkBodyInvalidError' });
     const wrongMethod = await bulk({ a: { method: 'HEAD', path: '/orders/1' } });
     expect(wrongMethod.body).toMatchObject({
-      name: 'BulkBodyInvalidError',
+      name: 'leyyo.bulk.BulkBodyInvalidError',
       params: { key: 'a', field: 'method' },
     });
     const wrongPath = await bulk({ a: { method: 'GET', path: '/orders/1?limit=5' } });
@@ -153,7 +162,7 @@ describe('[1.1] bulk requests', () => {
       c: { method: 'GET', path: '/orders/3' },
     });
     expect(many.status).toBe(413);
-    expect(many.body).toMatchObject({ name: 'BulkTooLargeError' });
+    expect(many.body).toMatchObject({ name: 'leyyo.bulk.BulkTooLargeError' });
   });
 
   it('[1.1.4] at most BULK_CONCURRENCY entries run at the same time', async () => {

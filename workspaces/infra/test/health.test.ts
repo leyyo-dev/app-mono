@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { config, DeveloperError, type ConfigSource } from '@leyyo/core';
-import { HealthCheckTimeoutError, HealthService } from '@leyyo/app-infra';
+import { config, DeveloperError, systemInfo, type ConfigSource } from '@leyyo/core';
+import { HealthCheckTimeoutError, HealthService, serviceInfoReader } from '@leyyo/app-infra';
 
 function load(values: Record<string, unknown> = {}): void {
   const source: ConfigSource = {
@@ -125,14 +125,32 @@ describe('[1.1] health checks', () => {
     ).toBe('leyyo.infra.health.duplicate-check');
   });
 
-  it('[1.1.6] the report carries the service info; the environment only when really set', async () => {
-    load({ DEPLOY_ENV: 'staging', REGION: 'eu-west-1' });
-    const report = await new HealthService().check();
-    expect(report.service).toMatchObject({ environment: 'staging', region: 'eu-west-1' });
-    expect(typeof report.service.hostname).toBe('string');
+  it('[1.1.6] the service info is its own; the report has only the checks', async () => {
+    load({
+      DEPLOY_ENV: 'staging',
+      REGION: 'eu-west-1',
+      NODE_NAME: 'node-1',
+      POD_NAMESPACE: 'orders',
+      POD_IP: '10.0.0.7',
+    });
+    expect(serviceInfoReader.read()).toMatchObject({
+      environment: 'staging',
+      region: 'eu-west-1',
+      node: 'node-1',
+      namespace: 'orders',
+      podIp: '10.0.0.7',
+      coreVersion: systemInfo.coreVersion,
+      stage: 'starting',
+    });
+    expect(typeof serviceInfoReader.read().uptimeSeconds).toBe('number');
+    expect(Object.keys(await new HealthService().check()).sort()).toEqual([
+      'components',
+      'status',
+      'timestamp',
+    ]);
     config.$testReset();
     load();
-    expect((await new HealthService().check()).service.environment).toBeUndefined();
+    expect(serviceInfoReader.read().environment).toBeUndefined();
   });
 
   it('[1.1.7] $testReset forgets the checks, the cached report and the state', async () => {

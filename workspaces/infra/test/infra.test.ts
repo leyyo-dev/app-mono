@@ -65,6 +65,10 @@ describe('[4.1] infra endpoints', () => {
     const ready = await get('/ready');
     expect(ready.status).toBe(200);
     expect(ready.body).toMatchObject({ status: 'UP', components: { db: { status: 'UP' } } });
+    const info = await get('/info');
+    expect(info.headers['Cache-Control']).toBe('no-store');
+    expect(info.body).toMatchObject({ stage: 'ready' });
+    expect(typeof (info.body as { hostname: unknown }).hostname).toBe('string');
   });
 
   it('[4.1.2] metrics are text, behind the bearer token', async () => {
@@ -72,7 +76,7 @@ describe('[4.1] infra endpoints', () => {
     const denied = await get('/metrics');
     expect(denied.status).toBe(401);
     expect(denied.headers['WWW-Authenticate']).toBe('Bearer');
-    expect(denied.body).toMatchObject({ name: 'MetricsUnauthorizedError' });
+    expect(denied.body).toMatchObject({ name: 'leyyo.infra.MetricsUnauthorizedError' });
     expect((await get('/metrics', { Authorization: 'Bearer wrong' })).status).toBe(401);
     const allowed = await get('/metrics', { Authorization: `Bearer ${TOKEN}` });
     expect(allowed.status).toBe(200);

@@ -7,6 +7,7 @@ import { health, type HealthReport } from './health/health.service.ts';
 import type { HealthStatus } from './health/health-status.ts';
 import { MetricsUnauthorizedError } from './metrics/metrics-unauthorized.error.ts';
 import { metrics } from './metrics/metrics.service.ts';
+import { serviceInfoReader, type ServiceInfo } from './health/service-info.ts';
 
 /** The answer of the liveness and startup probes. */
 export interface ProbeAnswer {
@@ -25,8 +26,8 @@ function noStore(ctx: HandlerContext | undefined): void {
 
 /**
  * The Kubernetes probes, below the context path of the HTTP server and `INFRA_HEALTH_PATH`
- * (`infra` by default): `/{basic-name}/infra/live`, `/startup`, `/ready`. Never expose them
- * through the public gateway.
+ * (`infra` by default): `/{basic-name}/infra/live`, `/startup`, `/ready`, and `/info`, who the
+ * service is. Never expose them outside the cluster.
  */
 @Controller({ path: () => infraPath('healthPath') })
 export class InfraController {
@@ -57,6 +58,13 @@ export class InfraController {
       ctx?.find(HTTP_RESPONSE)?.setStatus(503);
     }
     return report;
+  }
+
+  /** Who the service is and how long it has been up; never cached. */
+  @Get('/info')
+  info(_input: unknown, ctx?: HandlerContext): ServiceInfo {
+    noStore(ctx);
+    return serviceInfoReader.read();
   }
 }
 

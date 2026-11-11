@@ -43,6 +43,7 @@ controller and injectable. Below the context path of the HTTP server:
 | `/{basic-name}/infra/live`    | Kubernetes `livenessProbe`; never checks a dependency                  |
 | `/{basic-name}/infra/startup` | Kubernetes `startupProbe`; `UP` once the application is ready          |
 | `/{basic-name}/infra/ready`   | Kubernetes `readinessProbe`; the report of the checks, 503 when `DOWN` |
+| `/{basic-name}/infra/info`    | People and tools: who the service is and how long it has been up       |
 | `/{basic-name}/infra/metrics` | Prometheus; text, behind `INFRA_METRICS_TOKEN` when set                |
 
 The paths are the defaults: `INFRA_HEALTH_PATH` (`infra`) moves the probes (`/{basic-name}/k8s/live`
@@ -51,6 +52,13 @@ OpenTelemetry Collector (its `prometheus` receiver) scrape. Change the probes an
 with them.
 
 Never expose them through the public gateway.
+
+`/infra/info` answers `ServiceInfo` (`serviceInfoReader.read()`): the name and version of the
+service, the version of `@leyyo/core`, the environment, the region, the commit and the build
+time, the pod, its node, namespace and address (`NODE_NAME`, `POD_NAMESPACE`, `POD_IP`, given by
+the Downward API in the Deployment), the start, the uptime and the stage (`starting`, `ready`,
+`draining`). The readiness report holds only the status, the time and the checks. The Node.js
+version, the platform and the pid are left out on purpose.
 
 ## Health checks
 

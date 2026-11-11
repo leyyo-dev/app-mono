@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/app-bulk",
-  "version": "0.1.16",
+  "version": "0.1.17",
   "description": "Bulk requests of a Leyyo service: one POST runs several requests through the routes of @leyyo/server, each answered on its own",
   "keywords": [
     "leyyo",
@@ -55,14 +55,14 @@
   },
   "peerDependencies": {
     "@leyyo/app-types": "*",
-    "@leyyo/common-http": "^4.1.127",
-    "@leyyo/core": "^4.1.127",
-    "@leyyo/server": "^4.1.43"
+    "@leyyo/common-http": "^4.1.167",
+    "@leyyo/core": "^4.1.167",
+    "@leyyo/server": "^4.1.47"
   },
   "devDependencies": {
     "@leyyo/app-types": "*",
-    "@leyyo/common-http": "^4.1.127",
-    "@leyyo/core": "^4.1.127",
-    "@leyyo/server": "^4.1.43"
+    "@leyyo/common-http": "^4.1.167",
+    "@leyyo/core": "^4.1.167",
+    "@leyyo/server": "^4.1.47"
   }
 }

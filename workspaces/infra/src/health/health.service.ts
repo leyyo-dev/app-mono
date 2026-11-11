@@ -1,10 +1,9 @@
 import { performance } from 'node:perf_hooks';
-import { config, DeveloperError, systemInfo, testResets } from '@leyyo/core';
+import { config, DeveloperError, testResets } from '@leyyo/core';
 import { InfraConfig } from '../config/infra.config.ts';
 import { ComponentStatusItems, type ComponentStatus } from './component-status.ts';
 import { HealthCheckTimeoutError } from './health-check-timeout.error.ts';
 import type { HealthStatus } from './health-status.ts';
-import { serviceInfoReader, type ServiceInfo } from './service-info.ts';
 
 /** What a health check may return; returning nothing means `UP`. */
 export interface CheckResult {
@@ -41,13 +40,9 @@ export interface HealthReport {
   status: HealthStatus;
   /** ISO 8601 time the report was created. */
   timestamp: string;
-  uptimeSeconds: number;
-  /** The version of the service's package.json. */
-  version?: string;
   /** Why the service is `DOWN` regardless of its components, e.g. during shutdown. */
   reason?: string;
   components: Record<string, ComponentReport>;
-  service: ServiceInfo;
 }
 
 const CHECK_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -176,13 +171,8 @@ export class HealthService {
     const report: HealthReport = {
       status,
       timestamp: new Date().toISOString(),
-      uptimeSeconds: Math.round(process.uptime()),
       components,
-      service: serviceInfoReader.read(),
     };
-    if (systemInfo.version !== undefined) {
-      report.version = systemInfo.version;
-    }
     if (reason !== undefined) {
       report.reason = reason;
     }
