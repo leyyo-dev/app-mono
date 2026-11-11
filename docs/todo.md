@@ -21,5 +21,6 @@
 
 ## Config
 
-- [4][mid] Build the settings server as the config server, on `@leyyo/app-config` (decided on 2026-11-06): one remote
-  source for config and settings. The `k8s` rule already mounts the settings (`k8s.8`).
+- [4][mid] Build the settings server as the config server, on `@leyyo/app-config` (decided on
+  2026-11-06): one remote source for config and settings. The design proposed on 2026-11-12 is
+  section 1 of `docs/design.md`; decide its open points (1.6) first.
