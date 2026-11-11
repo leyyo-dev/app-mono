@@ -1,4 +1,5 @@
 import { hub } from '@leyyo/core';
+import { ConfigArea, type ConfigChangesTarget } from './config/config-area.ts';
 import { errorsArea } from './errors/error-hub.ts';
 import { LoggerArea, type LoggerLevelsTarget } from './logger/logger-area.ts';
 
@@ -20,6 +21,13 @@ export interface HubAreas {
    * @throws {DeveloperError} `leyyo.core.hub.area-taken` when another package has the area.
    */
   logger(target: LoggerLevelsTarget): void;
+  /**
+   * Registers the config area: it declares the schemas of the service and feeds the values the
+   * central application changes into `configTarget` (`configChanges` of `@leyyo/app-config`) and
+   * `settingsTarget` (`settingsChanges`), when given.
+   * @throws {DeveloperError} `leyyo.core.hub.area-taken` when another package has the area.
+   */
+  config(configTarget: ConfigChangesTarget, settingsTarget?: ConfigChangesTarget): void;
   /** Forgets the versions the areas applied; the areas stay registered. Only for tests. */
   $testReset(): void;
 }
@@ -27,6 +35,7 @@ export interface HubAreas {
 class HubAreasImpl implements HubAreas {
   private _isErrors = false;
   private _logger: LoggerArea | undefined;
+  private _config: ConfigArea | undefined;
 
   errors(): void {
     if (!this._isErrors) {
@@ -42,8 +51,16 @@ class HubAreasImpl implements HubAreas {
     }
   }
 
+  config(configTarget: ConfigChangesTarget, settingsTarget?: ConfigChangesTarget): void {
+    if (this._config === undefined) {
+      this._config = new ConfigArea(configTarget, settingsTarget);
+      hub.area(this._config.area());
+    }
+  }
+
   $testReset(): void {
     this._logger?.$testReset();
+    this._config?.$testReset();
   }
 }
 

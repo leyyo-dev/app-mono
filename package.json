@@ -27,6 +27,7 @@
     "workspaces/otel",
     "workspaces/bulk",
     "workspaces/events",
+    "workspaces/config",
     "workspaces/hub"
   ],
   "engines": {

@@ -2,6 +2,8 @@ import './guard.ts';
 import { testResets } from '@leyyo/core';
 import { hubAreas } from './hub-areas.ts';
 
+export { ConfigArea, type ConfigChangesTarget } from './config/config-area.ts';
+export { HubConfigConfig } from './config/config.ts';
 export { HubErrorsConfig } from './errors/config.ts';
 export { errorHub, type ErrorHub, type ErrorRaised, type ErrorWatch } from './errors/error-hub.ts';
 export { HubLoggerConfig } from './logger/config.ts';

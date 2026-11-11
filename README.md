@@ -31,14 +31,15 @@ Application-level packages of the Leyyo platform for Node.js: what every service
 own code. The core (`@leyyo/core`) lives in leyyo/common-mono and the server (`@leyyo/server`) in
 leyyo/server-mono; both are installed from the registry. All workspaces share one version.
 
-| Workspace | Folder              | Package             | What it is                                                                    |
-| --------- | ------------------- | ------------------- | ----------------------------------------------------------------------------- |
-| types     | `workspaces/types`  | `@leyyo/app-types`  | the types shared with front ends: the bulk request (`x-js-component`)         |
-| infra     | `workspaces/infra`  | `@leyyo/app-infra`  | health probes, Prometheus metrics and graceful shutdown (`x-be-component`)    |
-| otel      | `workspaces/otel`   | `@leyyo/app-otel`   | OpenTelemetry traces: a span per call, trace context, OTLP (`x-be-component`) |
-| bulk      | `workspaces/bulk`   | `@leyyo/app-bulk`   | bulk requests through the routes of `@leyyo/server` (`x-be-component`)        |
-| events    | `workspaces/events` | `@leyyo/app-events` | in-process events and `@OnLocalEvent` listeners (`x-be-component`)            |
-| hub       | `workspaces/hub`    | `@leyyo/app-hub`    | hub areas beyond the core: watched errors (`x-be-component`)                  |
+| Workspace | Folder              | Package             | What it is                                                                                 |
+| --------- | ------------------- | ------------------- | ------------------------------------------------------------------------------------------ |
+| types     | `workspaces/types`  | `@leyyo/app-types`  | the types shared with front ends: the bulk request (`x-js-component`)                      |
+| infra     | `workspaces/infra`  | `@leyyo/app-infra`  | health probes, Prometheus metrics and graceful shutdown (`x-be-component`)                 |
+| otel      | `workspaces/otel`   | `@leyyo/app-otel`   | OpenTelemetry traces: a span per call, trace context, OTLP (`x-be-component`)              |
+| bulk      | `workspaces/bulk`   | `@leyyo/app-bulk`   | bulk requests through the routes of `@leyyo/server` (`x-be-component`)                     |
+| events    | `workspaces/events` | `@leyyo/app-events` | in-process events and `@OnLocalEvent` listeners (`x-be-component`)                         |
+| config    | `workspaces/config` | `@leyyo/app-config` | changes of config and settings while running, remote sources (`x-be-component`)            |
+| hub       | `workspaces/hub`    | `@leyyo/app-hub`    | hub areas beyond the core: watched errors, logger levels, config values (`x-be-component`) |
 
 ## Commands
 
