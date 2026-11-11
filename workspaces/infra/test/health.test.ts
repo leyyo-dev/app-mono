@@ -166,4 +166,24 @@ describe('[1.1] health checks', () => {
     expect((await service.check()).components).toEqual({});
     service.register({ name: 'db', check: () => Promise.resolve() });
   });
+
+  it('[1.1.8] packages add parts to the service info; a failing part is left out', () => {
+    serviceInfoReader.addPart('scheduler', () => ({ jobs: ['nightly-report'] }));
+    serviceInfoReader.addPart('broken', () => {
+      throw new DeveloperError('test.broken-part');
+    });
+    expect(serviceInfoReader.read().parts).toEqual({ scheduler: { jobs: ['nightly-report'] } });
+    expect(
+      codeOf(() => {
+        serviceInfoReader.addPart('scheduler', () => ({}));
+      }),
+    ).toBe('leyyo.infra.info.duplicate-part');
+    expect(
+      codeOf(() => {
+        serviceInfoReader.addPart('Bad Name', () => ({}));
+      }),
+    ).toBe('leyyo.infra.info.invalid-part-name');
+    serviceInfoReader.$testReset();
+    expect(serviceInfoReader.read().parts).toBeUndefined();
+  });
 });

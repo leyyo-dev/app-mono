@@ -13,7 +13,11 @@ export {
   type HealthCheck,
   type HealthReport,
 } from './health/health.service.ts';
-export { serviceInfoReader, type ServiceInfo } from './health/service-info.ts';
+export {
+  serviceInfoReader,
+  type ServiceInfo,
+  type ServiceInfoPart,
+} from './health/service-info.ts';
 export { ServiceStageItems, type ServiceStage } from './health/service-stage.ts';
 export { InfraController, InfraMetricsController, type ProbeAnswer } from './infra.controller.ts';
 export { InfraHost, SHUTDOWN_SIGNALS } from './infra.host.ts';

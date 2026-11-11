@@ -64,6 +64,10 @@ the Downward API in the Deployment), the start, the uptime and the stage (`start
 `draining`). The readiness report holds only the status, the time and the checks. The Node.js
 version, the platform and the pid are left out on purpose.
 
+A package adds a part of its own (its connections, its jobs) under its name, only when the
+application has imported `@leyyo/app-infra`: `serviceInfoReader.addPart('scheduler', () => ({ jobs
+}))`. A part is metadata, never counts or durations; one that throws is logged and left out.
+
 ## Health checks
 
 One check per dependency the service needs, registered once (e.g. in a `@OnBootstrap` hook):

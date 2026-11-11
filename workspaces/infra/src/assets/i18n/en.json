@@ -8,6 +8,11 @@
     "UP": "Up",
     "DOWN": "Down"
   },
+  "leyyo.infra.ServiceStage": {
+    "starting": "Starting",
+    "ready": "Ready",
+    "draining": "Draining"
+  },
   "leyyo.infra.error": {
     "HealthCheckTimeoutError": "Health check {{name}} did not finish within {{timeoutMs}} ms",
     "MetricsUnauthorizedError": "The metrics require a valid bearer token"

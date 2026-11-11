@@ -1,4 +1,4 @@
-import { CommonConfig, config, systemInfo } from '@leyyo/core';
+import { CommonConfig, config, DeveloperError, logger, systemInfo, testResets } from '@leyyo/core';
 import { health } from './health.service.ts';
 import type { ServiceStage } from './service-stage.ts';
 
@@ -33,10 +33,54 @@ export interface ServiceInfo {
   startedAt: string;
   uptimeSeconds: number;
   stage: ServiceStage;
+  /** The parts packages added (`serviceInfoReader.addPart`), by name. */
+  parts?: Record<string, Readonly<Record<string, unknown>>>;
 }
+
+/**
+ * A part of `/infra/info` a package adds: what it has and how it is set up (its connections, its
+ * jobs), read on every request. Metadata only: never counts, durations or other measurements,
+ * which are the metrics' (leyyo/common-mono `docs/hooks.md`, section 1).
+ */
+export type ServiceInfoPart = () => Readonly<Record<string, unknown>>;
+
+const PART_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+const log = logger.named('leyyo.infra.ServiceInfo');
 
 /** Reads the {@link ServiceInfo} of the running service. */
 class ServiceInfoReader {
+  private readonly _parts = new Map<string, ServiceInfoPart>();
+
+  /**
+   * Adds a part of a package under its name (`scheduler`, `graphdb`), read on every request of
+   * `/infra/info`; a part that throws is logged and left out. A package adds it only when the
+   * application has imported `@leyyo/app-infra` (`packageGuard.has('@leyyo/app-infra')`).
+   * @throws {DeveloperError} `leyyo.infra.info.invalid-part-name`, `leyyo.infra.info.duplicate-part`.
+   */
+  addPart(name: string, part: ServiceInfoPart): void {
+    if (!PART_NAME.test(name)) {
+      throw new DeveloperError('leyyo.infra.info.invalid-part-name', {
+        name,
+        hint: 'A part is a key of the answer of /infra/info; its names are lowercase kebab-case, like the names of the health checks.',
+        fix: "Name the part in lowercase kebab-case: serviceInfoReader.addPart('scheduler', () => ({ jobs })).",
+      });
+    }
+    if (this._parts.has(name)) {
+      throw new DeveloperError('leyyo.infra.info.duplicate-part', {
+        name,
+        hint: 'The answer of /infra/info has one entry per part name; a second part of the same name would hide the first.',
+        fix: `Add "${name}" once (e.g. in one @OnBootstrap hook), or give the second part another name.`,
+      });
+    }
+    this._parts.set(name, part);
+  }
+
+  /** Forgets the parts. Only for tests. */
+  $testReset(): void {
+    this._parts.clear();
+  }
+
   /** The values that are set; the config values only once the config is loaded. */
   read(): ServiceInfo {
     const info: ServiceInfo = {
@@ -58,7 +102,27 @@ class ServiceInfoReader {
       this._assign(info, 'namespace', common.podNamespace);
       this._assign(info, 'podIp', common.podIp);
     }
+    const parts = this._readParts();
+    if (parts !== undefined) {
+      info.parts = parts;
+    }
     return info;
+  }
+
+  private _readParts(): Record<string, Readonly<Record<string, unknown>>> | undefined {
+    if (this._parts.size === 0) {
+      return undefined;
+    }
+    const parts: Record<string, Readonly<Record<string, unknown>>> = {};
+    for (const [name, part] of this._parts) {
+      try {
+        parts[name] = part();
+      } catch (e) {
+        // Never in the way: the rest of the answer still comes.
+        log.warn('a part of the service info failed and is left out', { part: name, cause: e });
+      }
+    }
+    return parts;
   }
 
   // Both keys default to `development`; only a value that is really set counts.
@@ -88,3 +152,8 @@ class ServiceInfoReader {
 
 /** Reads the service info of the process. */
 export const serviceInfoReader = new ServiceInfoReader();
+
+// Back to the start in a test: testResets.$testRun() of @leyyo/core.
+testResets.register('leyyo.infra.service-info', () => {
+  serviceInfoReader.$testReset();
+});
