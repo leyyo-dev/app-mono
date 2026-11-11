@@ -53,6 +53,10 @@ with them.
 
 Never expose them through the public gateway.
 
+The metrics include the HTTP requests the service answered, measured by `@leyyo/server` itself
+(`http_server_requests_total{method, route, status}`, `http_server_request_duration_seconds`):
+`InfraHost` attaches them when the application gets ready.
+
 `/infra/info` answers `ServiceInfo` (`serviceInfoReader.read()`): the name and version of the
 service, the version of `@leyyo/core`, the environment, the region, the commit and the build
 time, the pod, its node, namespace and address (`NODE_NAME`, `POD_NAMESPACE`, `POD_IP`, given by

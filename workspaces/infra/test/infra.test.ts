@@ -82,6 +82,10 @@ describe('[4.1] infra endpoints', () => {
     expect(allowed.status).toBe(200);
     expect(allowed.contentType).toContain('text/plain');
     expect(allowed.body).toContain('infra_test_total{');
+    // The requests the server answered, by route template: the probes above.
+    expect(allowed.body).toContain(
+      'http_server_requests_total{method="GET",route="/orders-api/infra/live",status="200",',
+    );
   });
 
   it('[4.1.3] draining fails the readiness; the signals are let go at shutdown', async () => {

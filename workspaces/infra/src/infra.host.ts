@@ -1,4 +1,5 @@
 import { Injectable, OnDrain, OnReady, OnShutdown } from '@leyyo/core';
+import { httpServerMetrics } from '@leyyo/server';
 import { health } from './health/health.service.ts';
 import { metrics } from './metrics/metrics.service.ts';
 import { shutdown } from './shutdown.ts';
@@ -15,10 +16,14 @@ export const SHUTDOWN_SIGNALS: readonly NodeJS.Signals[] = ['SIGTERM', 'SIGINT']
 export class InfraHost {
   private readonly _listeners = new Map<NodeJS.Signals, () => void>();
 
-  /** Starts the metrics, marks the service started and takes the shutdown signals. */
+  /**
+   * Starts the metrics (the HTTP server's request metrics with them), marks the service started
+   * and takes the shutdown signals.
+   */
   @OnReady()
   start(): void {
     metrics.start();
+    httpServerMetrics.attach(metrics);
     health.markStarted();
     for (const signal of SHUTDOWN_SIGNALS) {
       // A repeated signal must not start a second shutdown; the listener also keeps Node from exiting.
