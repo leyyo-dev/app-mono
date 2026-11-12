@@ -1,10 +1,10 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
 import { config, type HandlerContext } from '@leyyo/core';
 import { Get } from '@leyyo/common-http';
 import { Controller, HTTP_REQUEST, HTTP_RESPONSE } from '@leyyo/server';
 import { InfraConfig } from './config/infra.config.ts';
 import { health, type HealthReport } from './health/health.service.ts';
 import type { HealthStatus } from './health/health-status.ts';
+import { metricsAccess } from './metrics/metrics-access.ts';
 import { MetricsUnauthorizedError } from './metrics/metrics-unauthorized.error.ts';
 import { metrics } from './metrics/metrics.service.ts';
 import { serviceInfoReader, type ServiceInfo } from './health/service-info.ts';
@@ -76,30 +76,21 @@ export class InfraController {
 @Controller({ path: () => infraPath('metricsPath') })
 export class InfraMetricsController {
   /**
-   * The metrics in the Prometheus text format.
-   * @throws {MetricsUnauthorizedError} when `INFRA_METRICS_TOKEN` is set and not sent.
+   * The metrics in the Prometheus text format, when `metricsAccess` allows the call (the bearer
+   * token of `INFRA_METRICS_TOKEN` by default).
+   * @throws {MetricsUnauthorizedError} when it refuses, with its challenge in `WWW-Authenticate`.
    */
   @Get()
   async metrics(_input: unknown, ctx?: HandlerContext): Promise<string> {
     const response = ctx?.find(HTTP_RESPONSE);
     noStore(ctx);
-    const token = config.get(InfraConfig).metricsToken;
-    if (token !== undefined && !this._isAuthorized(ctx, token)) {
-      response?.setHeader('WWW-Authenticate', 'Bearer');
+    const headers = ctx?.find(HTTP_REQUEST)?.headers ?? {};
+    const answer = await metricsAccess.check({ headers });
+    if (!answer.isAllowed) {
+      response?.setHeader('WWW-Authenticate', answer.challenge);
       throw new MetricsUnauthorizedError();
     }
     response?.setContentType(metrics.contentType);
     return metrics.render();
-  }
-
-  private _isAuthorized(ctx: HandlerContext | undefined, token: string): boolean {
-    const header = ctx?.find(HTTP_REQUEST)?.headers['authorization'] ?? '';
-    const given = /^Bearer\s+(.+)$/i.exec(header)?.[1];
-    // Hashing both sides gives equal lengths, so the comparison takes constant time.
-    return given !== undefined && timingSafeEqual(this._hash(given), this._hash(token));
-  }
-
-  private _hash(value: string): Buffer {
-    return createHash('sha256').update(value).digest();
   }
 }

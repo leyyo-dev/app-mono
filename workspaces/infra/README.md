@@ -44,7 +44,7 @@ controller and injectable. Below the context path of the HTTP server:
 | `/{basic-name}/infra/startup` | Kubernetes `startupProbe`; `UP` once the application is ready          |
 | `/{basic-name}/infra/ready`   | Kubernetes `readinessProbe`; the report of the checks, 503 when `DOWN` |
 | `/{basic-name}/infra/info`    | People and tools: who the service is and how long it has been up       |
-| `/{basic-name}/infra/metrics` | Prometheus; text, behind `INFRA_METRICS_TOKEN` when set                |
+| `/{basic-name}/infra/metrics` | Prometheus; text, behind `metricsAccess` (`INFRA_METRICS_TOKEN`)       |
 
 The paths are the defaults: `INFRA_HEALTH_PATH` (`infra`) moves the probes (`/{basic-name}/k8s/live`
 with `k8s`), `INFRA_METRICS_PATH` (`infra/metrics`) the metrics, which Prometheus and the
@@ -52,6 +52,20 @@ OpenTelemetry Collector (its `prometheus` receiver) scrape. Change the probes an
 with them.
 
 Never expose them through the public gateway.
+
+Who may read the metrics is `metricsAccess`: by default the bearer token of `INFRA_METRICS_TOKEN`
+(`Authorization: Bearer <token>`, every call when it is not set). `metricsAccess.use(check)` puts
+another check in its place, e.g. an API key: it gets the headers of the call and answers
+`{ isAllowed: true }` or `{ isAllowed: false, challenge: 'ApiKey' }`; a refusal is
+`MetricsUnauthorizedError` (401) with the challenge in `WWW-Authenticate`.
+
+```ts
+metricsAccess.use(async ({ headers }) =>
+  (await apiKeys.isValid(headers['api-key']))
+    ? { isAllowed: true }
+    : { isAllowed: false, challenge: 'ApiKey' },
+);
+```
 
 The metrics include the HTTP requests the service answered, measured by `@leyyo/server` itself
 (`http_server_requests_total{method, route, status}`, `http_server_request_duration_seconds`):

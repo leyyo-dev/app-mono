@@ -23,6 +23,13 @@ export {
 export { ServiceStageItems, type ServiceStage } from './health/service-stage.ts';
 export { InfraController, InfraMetricsController, type ProbeAnswer } from './infra.controller.ts';
 export { InfraHost, SHUTDOWN_SIGNALS } from './infra.host.ts';
+export {
+  metricsAccess,
+  type MetricsAccess,
+  type MetricsAccessAnswer,
+  type MetricsAccessCheck,
+  type MetricsAccessRequest,
+} from './metrics/metrics-access.ts';
 export { MetricsUnauthorizedError } from './metrics/metrics-unauthorized.error.ts';
 export { metrics, MetricsService } from './metrics/metrics.service.ts';
 export { prometheus } from './prometheus.ts';

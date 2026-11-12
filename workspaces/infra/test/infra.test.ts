@@ -10,7 +10,14 @@ import {
   type ConfigSource,
 } from '@leyyo/core';
 import { httpServer, HttpServerHost, MemoryHttpProvider } from '@leyyo/server';
-import { health, InfraController, InfraHost, metrics, SHUTDOWN_SIGNALS } from '@leyyo/app-infra';
+import {
+  health,
+  InfraController,
+  InfraHost,
+  metrics,
+  metricsAccess,
+  SHUTDOWN_SIGNALS,
+} from '@leyyo/app-infra';
 
 const TOKEN = 'metrics-token';
 
@@ -97,6 +104,29 @@ describe('[4.1] infra endpoints', () => {
     expect(SHUTDOWN_SIGNALS.map((s) => process.listenerCount(s))).toEqual(
       listeners.map((n) => n - 1),
     );
+  });
+
+  it('[4.1.4] metricsAccess puts another check in the place of the token, with its own challenge', async () => {
+    const seen: (string | undefined)[] = [];
+    metricsAccess.use(({ headers }) => {
+      seen.push(headers['api-key']);
+      return Promise.resolve(
+        headers['api-key'] === 'k1'
+          ? { isAllowed: true }
+          : { isAllowed: false, challenge: 'ApiKey' },
+      );
+    });
+    try {
+      const denied = await get('/metrics', { Authorization: `Bearer ${TOKEN}` });
+      expect(denied.status).toBe(401);
+      expect(denied.headers['WWW-Authenticate']).toBe('ApiKey');
+      expect((await get('/metrics', { 'Api-Key': 'k1' })).status).toBe(200);
+      expect(seen).toEqual([undefined, 'k1']);
+    } finally {
+      metricsAccess.$testReset();
+    }
+    // The token check again.
+    expect((await get('/metrics', { Authorization: `Bearer ${TOKEN}` })).status).toBe(200);
   });
 });
 
