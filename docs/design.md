@@ -3,14 +3,16 @@
 ## 1. Settings and config server (todo [4])
 
 Proposed on 2026-11-12, after the decision of 2026-11-06 that the settings server is the config
-server: one remote source for config (`@Config`) and settings (`@Settings`). Nothing of it is
-built yet; section 1.6 lists what is still to decide.
+server: one remote source for config (`@Config`) and settings (`@Settings`). The leyyo side is
+built (2026-11-13): the client `@leyyo/app-config-client` with its memory server, the contract in
+`@leyyo/app-types`, the hub channels of `@leyyo/app-hub`. The server is an application of
+impala-rd, built later (1.6).
 
 ### 1.1 Parts
 
 | Part        | Where                                                                             | Does                                                                    |
 | ----------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Client      | `@leyyo/app-config` (this repository)                                             | loads the values at start, applies pushed changes, publishes the schema |
+| Client      | `@leyyo/app-config-client` on `@leyyo/app-config` (this repository)               | loads the values at start, applies pushed changes, publishes the schema |
 | Hub channel | `@leyyo/app-hub` (config area, `hubAreas.config(configChanges, settingsChanges)`) | carries the changes to the pods and the schema to the server            |
 | Server      | an application, not a library (1.6)                                               | keeps the values per service and environment, the history, the rollback |
 
@@ -62,10 +64,24 @@ never typed into the server.
 - Writes the values a deploy needs into the ConfigMap's `settings.json` (`k8s.8`) on request, so
   the mounted copy of 1.2.3 stays close to the server.
 
-### 1.6 Open
+### 1.6 Decided (2026-11-13)
 
-- Where the server lives: a reference application in leyyo/playbook-mono, or an application of
-  impala-rd (like the text server, which moved to impala-rd on 2026-11-10).
-- How a service and the server prove who they are to each other (tokens between services).
-- Whether the order of 1.2.1 is right, in particular the server above the mounted file.
-- Whether a refused change on some pods should be rolled back on the others.
+- The server is an application of impala-rd, like the text server; leyyo ships the client, the
+  contract (`ConfigServerValues`, `ConfigResultsReport` of `@leyyo/app-types`), the hub channels
+  and `ConfigServerMemory` for tests. It is built with the other impala-rd work, at the end.
+- How a service and the server prove who they are waits for that work too. Until then the client
+  calls through the HTTP client the application attached (`configServer.use({ client })`), with
+  the authorization of that client; the changes come on the hub, which is trusted already.
+- The order of 1.2.1 stands: the server above the mounted file, which is the last copy the
+  deploy wrote.
+- A change refused or rolled back on some pods is not rolled back on the others: every pod tells
+  its results on `config.results` and the server shows them; a rollback is a new change.
+
+### 1.7 The contract
+
+| Where                                                            | Data                                                                     |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `GET /services/{service}/values?environment=...`                 | `ConfigServerValues`: `{ version, config?, settings?, actor?, reason? }` |
+| hub `config.values-changed` (broadcast), `config.values` (start) | `ConfigServerValues` with `service`                                      |
+| hub `config.results` (upstream)                                  | `ConfigResultsReport`: `{ service, pod, version, results }`              |
+| hub `config.declared`                                            | the schema of 1.2.4                                                      |

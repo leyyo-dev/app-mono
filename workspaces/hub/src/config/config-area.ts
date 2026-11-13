@@ -1,4 +1,9 @@
-import { config, logger, systemInfo, type HubArea } from '@leyyo/core';
+import { config, hub, logger, systemInfo, type HubArea } from '@leyyo/core';
+import type {
+  ConfigResultsReport,
+  ConfigSectionResult,
+  ConfigServerValues,
+} from '@leyyo/app-types';
 import { HubConfigConfig } from './config.ts';
 
 /** Values by section name and key: `{ "mrp.work-orders": { "timeout": 40 } }`. */
@@ -19,23 +24,15 @@ export interface ConfigChangesTarget {
 }
 
 /** The values the central application sets: a change, or the whole state at start. */
-interface ValuesData {
-  /** The service it is for; every service without it. */
-  readonly service?: string;
-  /** Raised by the central application with every change; an older one is skipped. */
-  readonly version: number;
-  /** Values of config sections, by path and key. */
-  readonly config?: SectionValues;
-  /** Values of settings, by FQN and field. */
-  readonly settings?: SectionValues;
-  readonly reason?: string;
-}
+type ValuesData = Readonly<ConfigServerValues>;
 
 /**
  * The config area of the hub (`docs/hooks.md` of leyyo/common-mono, section 6): it declares the
  * schemas of the service (sealed and secret fields marked, so the config server never offers
- * them), takes the values the central application changes, and their state at start. Secrets
- * never come this way: a change of the hub is no rotation.
+ * them), takes the values the central application changes, and their state at start, and tells
+ * it the result of every section on `config.results` (`ConfigResultsReport` of `@leyyo/app-types`),
+ * so the server shows them per pod. Secrets never come this way: a change of the hub is no
+ * rotation.
  */
 export class ConfigArea {
   private readonly _config: ConfigChangesTarget;
@@ -99,15 +96,63 @@ export class ConfigArea {
   private async _apply(values: ValuesData): Promise<void> {
     this._applied = values.version;
     const options = {
-      actor: 'hub',
+      actor: values.actor ?? 'hub',
       ...(values.reason === undefined ? {} : { reason: values.reason }),
     };
+    const results: ConfigSectionResult[] = [];
     if (values.config !== undefined) {
-      await this._config.apply(values.config, options);
+      results.push(...this._resultsOf('config', await this._config.apply(values.config, options)));
     }
     if (values.settings !== undefined && this._settings !== undefined) {
-      await this._settings.apply(values.settings, options);
+      results.push(
+        ...this._resultsOf('settings', await this._settings.apply(values.settings, options)),
+      );
     }
+    const transport = hub.transportOf('config');
+    if (transport === undefined || results.length === 0) {
+      return;
+    }
+    const report: ConfigResultsReport = {
+      service: systemInfo.serviceName ?? 'unknown',
+      pod: systemInfo.hostname,
+      version: values.version,
+      results,
+    };
+    // Never in the way: the values are applied whether the report goes or not.
+    await transport.send('config.results', report).catch((e: unknown) => {
+      logger
+        .named('leyyo.hub.ConfigArea')
+        .warn('the results of a change could not be told', { version: values.version, cause: e });
+    });
+  }
+
+  /** The results an applier answered (`ChangeResult` of `@leyyo/app-config`), as the report has them. */
+  private _resultsOf(kind: 'config' | 'settings', answer: unknown): ConfigSectionResult[] {
+    if (!Array.isArray(answer)) {
+      return [];
+    }
+    return answer.flatMap((r: unknown) => {
+      if (typeof r !== 'object' || r === null) {
+        return [];
+      }
+      const { section, outcome, error } = r as {
+        section?: unknown;
+        outcome?: unknown;
+        error?: { name?: unknown; message?: unknown };
+      };
+      if (typeof section !== 'string' || typeof outcome !== 'string') {
+        return [];
+      }
+      return [
+        {
+          kind,
+          section,
+          outcome,
+          ...(typeof error?.name === 'string' ? { error: error.name } : {}),
+          ...(typeof error?.message === 'string' ? { message: error.message } : {}),
+        },
+      ];
+    });
   }
 
   /** The data, when it has the shape of values; `undefined` otherwise (it comes from outside). */
@@ -122,8 +167,11 @@ export class ConfigArea {
       (typeof v === 'object' &&
         v !== null &&
         Object.values(v).every((s) => typeof s === 'object' && s !== null && !Array.isArray(s)));
+    const isText = (v: unknown): boolean => v === undefined || typeof v === 'string';
     return typeof value['version'] === 'number' &&
-      (value['service'] === undefined || typeof value['service'] === 'string') &&
+      isText(value['service']) &&
+      isText(value['actor']) &&
+      isText(value['reason']) &&
       isSections(value['config']) &&
       isSections(value['settings'])
       ? (value as unknown as ValuesData)

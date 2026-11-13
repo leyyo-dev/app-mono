@@ -15,6 +15,7 @@ import {
 } from '@leyyo/core';
 import { configChanges } from '@leyyo/app-config';
 import { hubAreas } from '@leyyo/app-hub';
+import type { ConfigResultsReport } from '@leyyo/app-types';
 
 const source = (values: Record<string, string>): ConfigSource => ({
   name: 'test',
@@ -122,6 +123,40 @@ describe('[3.1] the config area of the hub', () => {
     const lifecycle = lifecycleOf();
     await lifecycle.start();
     expect(transport.asked.filter((c) => c.startsWith('config.'))).toEqual([]);
+    await lifecycle.stop();
+  });
+
+  it('[3.1.3] a change carries who made it; every pod tells the result of every section', async () => {
+    config.load({ sources: [source({})] });
+    config.onChange(OrdersConfig, 'pageSize');
+    const transport = new FakeTransport();
+    transport.answer = { version: 1 };
+    hub.use(transport);
+    const lifecycle = lifecycleOf();
+    await lifecycle.start();
+    const changed = transport.handlers.get('config.values-changed');
+    await changed?.({
+      version: 2,
+      actor: 'ada',
+      reason: 'more rows',
+      config: { 'test.hub.orders': { pageSize: 50 }, 'test.hub.none': { x: 1 } },
+    });
+    expect(configChanges.audit.at(-1)).toMatchObject({ actor: 'ada', reason: 'more rows' });
+    const report = transport.sent.find((s) => s.channel === 'config.results')?.data as
+      ConfigResultsReport | undefined;
+    expect(report).toMatchObject({ version: 2, pod: systemInfo.hostname });
+    expect(report?.results).toEqual([
+      { kind: 'config', section: 'test.hub.orders', outcome: 'applied' },
+      {
+        kind: 'config',
+        section: 'test.hub.none',
+        outcome: 'refused',
+        error: 'ConfigChangeRefusedError',
+        message: expect.any(String) as string,
+      },
+    ]);
+    await changed?.({ version: 3, actor: 7, config: {} });
+    expect(transport.sent.filter((s) => s.channel === 'config.results')).toHaveLength(1);
     await lifecycle.stop();
   });
 });

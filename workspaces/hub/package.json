@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/app-hub",
-  "version": "0.1.30",
+  "version": "0.1.31",
   "description": "The hub areas of the Leyyo platform beyond the core: the errors the central application watches, the logger levels and the config values it sets",
   "keywords": [
     "leyyo",
@@ -56,11 +56,13 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/core": "^4.1.201"
+    "@leyyo/core": "^4.1.201",
+    "@leyyo/app-types": "*"
   },
   "devDependencies": {
     "@leyyo/core": "^4.1.201",
     "@leyyo/log-levels": "^4.1.20",
-    "@leyyo/app-config": "^0.1.22"
+    "@leyyo/app-config": "^0.1.22",
+    "@leyyo/app-types": "*"
   }
 }
