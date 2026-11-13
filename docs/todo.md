@@ -18,7 +18,7 @@
 
 ## CQRS
 
-- [8] Send a command to another service (`@leyyo/app-cqrs`, 2026-11-13): asynchronously through
+- [8][low] Send a command to another service (`@leyyo/app-cqrs`, 2026-11-13): asynchronously through
   a queue of leyyo/queue-mono (the command class as the job data, its handler run by a worker of
   the other service) and synchronously over HTTP through a remote of leyyo/http-mono (the result
   comes back); `commands.send` stays the one call, the route of a command is set by the

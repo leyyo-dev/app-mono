@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/app-cqrs",
-  "version": "0.1.32",
+  "version": "0.1.33",
   "description": "Commands and queries of the Leyyo platform: @Command and @Query DTOs, one @CommandHandler or @QueryHandler each, commands.send and queries.ask with validation, a log line, metrics and a trace span",
   "keywords": [
     "leyyo",
