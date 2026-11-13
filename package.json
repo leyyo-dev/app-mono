@@ -29,7 +29,8 @@
     "workspaces/events",
     "workspaces/config",
     "workspaces/hub",
-    "workspaces/config-client"
+    "workspaces/config-client",
+    "workspaces/cqrs"
   ],
   "engines": {
     "node": ">=26"

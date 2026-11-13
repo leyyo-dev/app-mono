@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/app-config-client",
-  "version": "0.1.31",
+  "version": "0.1.32",
   "description": "The client of the config server: the values of the service at start (one HTTP call through @leyyo/http), the start without the server and its return in the background; a memory server for tests",
   "keywords": [
     "leyyo",
