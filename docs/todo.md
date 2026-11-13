@@ -9,12 +9,6 @@
   whether it belongs here or to `@leyyo/server` of leyyo/server-mono (a second listener of the
   HTTP server provider).
 
-## Hub
-
-- [5][low] Answer a `@Render` route that is off for maintenance with an HTML body (the user,
-  2026-11-10): 503 with the page the command brings, or the application's maintenance template;
-  after common-mono todo [27] (`@Render` of leyyo/server-mono).
-
 ## Config
 
 - [4][mid] Build the settings server as the config server, on `@leyyo/app-config` (decided on
