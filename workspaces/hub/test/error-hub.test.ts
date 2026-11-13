@@ -4,11 +4,12 @@ import {
   config,
   ErrorDef,
   hub,
+  MultipleError,
   testResets,
   type ConfigSource,
   type HookTransport,
 } from '@leyyo/core';
-import { errorHub, hubAreas } from '@leyyo/app-hub';
+import { errorHub, hubAreas, type ErrorRaised } from '@leyyo/app-hub';
 
 hubAreas.errors();
 
@@ -115,5 +116,30 @@ describe('[1.1] watched errors', () => {
       'com.acme.product.ProductMissingError',
     ]);
     expect([again, deeper, cast, fresh].length).toBe(4);
+  });
+
+  it('[1.1.3] an error goes up as it leaves the service, with the items of a multiple error', async () => {
+    config.load({ sources: [source({})] });
+    const central = new FakeTransport();
+    central.answer = { on: ['*'], off: [] };
+    hub.use(central);
+    await hub.start();
+    const multiple = MultipleError.of([
+      new InvoiceLockedError({ invoiceId: 1 }),
+      new ProductMissingError({ sku: 'a' }),
+    ]);
+    const sent = central.sent
+      .filter((s) => s.channel === 'errors.raised')
+      .map((s) => s.data as ErrorRaised);
+    const told = sent.find((r) => r.items !== undefined);
+    expect(told?.items?.map((i) => [i.name, i.params])).toEqual([
+      ['com.acme.invoice.InvoiceLockedError', { invoiceId: 1 }],
+      ['com.acme.product.ProductMissingError', { sku: 'a' }],
+    ]);
+    expect(told).toMatchObject({
+      pod: expect.any(String) as string,
+      at: expect.any(String) as string,
+    });
+    expect(multiple.name).toBeDefined();
   });
 });

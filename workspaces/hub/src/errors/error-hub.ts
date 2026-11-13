@@ -9,6 +9,7 @@ import {
   testResets,
   type BaseError,
   type HubArea,
+  type PublicError,
 } from '@leyyo/core';
 import { HubErrorsConfig } from './config.ts';
 
@@ -28,15 +29,16 @@ export interface ErrorWatch {
   readonly off?: readonly string[];
 }
 
-/** An error the application created, sent up on `errors.raised` while it is watched. */
-export interface ErrorRaised {
+/**
+ * An error the application created, sent up on `errors.raised` while it is watched: the error as
+ * it leaves the service (`PublicError` of `toPublicJSON`: its name, message, params and the items
+ * of a `MultipleError`; its sensitive values never), with where and when it was made. Unlike the
+ * body of an error answer (`ErrorResponse`), its message is in the service's own language, and
+ * its fields follow the events of the platform (`correlationId`, `at`).
+ */
+export interface ErrorRaised extends PublicError {
   readonly service: string;
   readonly pod: string;
-  /** The error's FQN, or its class name without one. */
-  readonly name: string;
-  readonly message: string;
-  /** Its params, as they leave the service (`toPublicJSON`); its sensitive values never. */
-  readonly params: Readonly<Record<string, unknown>>;
   /** The correlation id of the context it was created in. */
   readonly correlationId?: string;
   /** When it was created, ISO 8601. */
@@ -146,9 +148,8 @@ class ErrorHubImpl implements ErrorHub {
     const raised: ErrorRaised = {
       service: systemInfo.serviceName ?? 'unknown',
       pod: systemInfo.hostname,
+      ...error.toPublicJSON(),
       name,
-      message: error.message,
-      params: error.toPublicJSON().params,
       ...(correlationId === undefined ? {} : { correlationId }),
       at: new Date().toISOString(),
     };
