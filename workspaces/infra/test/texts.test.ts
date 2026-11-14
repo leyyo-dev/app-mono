@@ -3,7 +3,9 @@ import {
   ComponentStatusItems,
   HealthCheckTimeoutError,
   HealthStatusItems,
+  InfoDependenciesItems,
   MetricsUnauthorizedError,
+  ServiceStageItems,
 } from '@leyyo/app-infra';
 import en from '../src/assets/i18n/en.json' with { type: 'json' };
 
@@ -15,6 +17,8 @@ describe('[5.1] en texts', () => {
     for (const [fqn, items] of [
       ['leyyo.infra.HealthStatus', HealthStatusItems],
       ['leyyo.infra.ComponentStatus', ComponentStatusItems],
+      ['leyyo.infra.InfoDependencies', InfoDependenciesItems],
+      ['leyyo.infra.ServiceStage', ServiceStageItems],
     ] as const) {
       for (const value of items) {
         expect(texts[fqn]?.[value], `${fqn}.${value}`).toBeTypeOf('string');

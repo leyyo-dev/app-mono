@@ -1,52 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import {
-  BaseError,
-  config,
-  ErrorDef,
-  hub,
-  MultipleError,
-  testResets,
-  type ConfigSource,
-  type HookTransport,
-} from '@leyyo/core';
+import { BaseError, config, ErrorDef, hub, MultipleError, testResets } from '@leyyo/core';
 import { errorHub, hubAreas, type ErrorRaised } from '@leyyo/app-hub';
+import { FakeTransport, source } from './support.ts';
 
 hubAreas.errors();
-
-const source = (values: Record<string, string>): ConfigSource => ({
-  name: 'test',
-  keys: () => Object.keys(values),
-  get: (key) => values[key],
-});
-
-/** A transport in memory: what was sent, what was asked, and the channels listened to. */
-class FakeTransport implements HookTransport {
-  readonly sent: { channel: string; data: object }[] = [];
-  readonly asked: string[] = [];
-  readonly handlers = new Map<string, (data: unknown) => Promise<void>>();
-  answer: unknown = undefined;
-
-  send(channel: string, data: object): Promise<void> {
-    this.sent.push({ channel, data });
-    return Promise.resolve();
-  }
-
-  request<R>(channel: string): Promise<R> {
-    this.asked.push(channel);
-    return Promise.resolve(this.answer as R);
-  }
-
-  consume(
-    channel: string,
-    handler: (data: unknown) => Promise<void>,
-  ): Promise<() => Promise<void>> {
-    this.handlers.set(channel, handler);
-    return Promise.resolve(() => {
-      this.handlers.delete(channel);
-      return Promise.resolve();
-    });
-  }
-}
 
 afterEach(async () => {
   await hub.stop();
@@ -141,5 +98,38 @@ describe('[1.1] watched errors', () => {
       at: expect.any(String) as string,
     });
     expect(multiple.name).toBeDefined();
+  });
+
+  it('[1.1.4] errors the transport creates while telling one are not watched: no loop', async () => {
+    config.load({ sources: [source({})] });
+    const central = new FakeTransport();
+    central.answer = { on: ['com.acme.*'], off: [] };
+    hub.use(central);
+    await hub.start();
+    let sends = 0;
+    const made: BaseError[] = [];
+    const send = central.send.bind(central);
+    central.send = (channel: string, data: object): Promise<void> => {
+      if (channel !== 'errors.raised') {
+        return send(channel, data);
+      }
+      sends += 1;
+      // The library of the transport fails at once and later, with errors of the same kind.
+      made.push(new InvoiceLockedError({ during: 'send' }));
+      return new Promise<void>((_resolve, reject) => {
+        setTimeout(() => {
+          reject(new ProductMissingError({ during: 'flush' }));
+        }, 1);
+      });
+    };
+    const error = new InvoiceLockedError({ invoiceId: 7 });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(sends).toBe(1);
+    expect(error.params).toMatchObject({ invoiceId: 7 });
+    // Outside a send the watcher hears again.
+    made.push(new ProductMissingError());
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(sends).toBe(2);
+    expect(made.length).toBe(3);
   });
 });

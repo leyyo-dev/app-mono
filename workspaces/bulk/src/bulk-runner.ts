@@ -1,12 +1,22 @@
 import { STATUS_CODES } from 'node:http';
 import type { BulkEntry, BulkRequestBody, BulkResponseBody, BulkResult } from '@leyyo/app-types';
 import type { HttpMethod } from '@leyyo/common-http';
-import { BaseError, config, provider } from '@leyyo/core';
+import {
+  BaseError,
+  config,
+  getFqn,
+  provider,
+  registry,
+  stereotypes,
+  type AnyClass,
+} from '@leyyo/core';
 import {
   errorReply,
   httpServer,
   HttpServerProvider,
   replyHeaders,
+  RouteNotFoundError,
+  type ControllerOptions,
   type HttpReply,
   type HttpRequest,
 } from '@leyyo/server';
@@ -17,6 +27,15 @@ import { NestedBulkError } from './errors/nested-bulk.error.ts';
 
 /** The path of the bulk endpoint, below the context path. */
 export const BULK_PATH = '/bulk';
+
+/** The prefix of Leyyo's own endpoints below the context path (docs, hooks, CQRS, ...). */
+const RESERVED_PREFIX = '/leyyo';
+
+/** The FQN of the `@Controller` decorator of `@leyyo/server`. */
+const CONTROLLER_FQN = 'leyyo.http.Controller';
+
+/** The FQN prefix of Leyyo's own classes; a controller in it is internal. */
+const LEYYO_FQN = 'leyyo.';
 
 const METHODS: readonly HttpMethod[] = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
 
@@ -130,6 +149,13 @@ class BulkRunner {
     if (this._isBulkPath(entry.path)) {
       return this._result(errorReply(new NestedBulkError({ path: entry.path })));
     }
+    // Leyyo's own endpoints (probes, info, metrics, docs, ...) are never reached through a bulk;
+    // the entry is answered as if there were no such route.
+    if (this._isInternalPath(entry.path)) {
+      return this._result(
+        errorReply(new RouteNotFoundError({ method: entry.method, path: entry.path })),
+      );
+    }
     const contextPath = provider.find(HttpServerProvider)?.contextPath ?? '';
     try {
       return this._result(
@@ -151,6 +177,49 @@ class BulkRunner {
   private _isBulkPath(path: string): boolean {
     const trimmed = path.length > 1 && path.endsWith('/') ? path.slice(0, -1) : path;
     return trimmed.toLowerCase() === BULK_PATH;
+  }
+
+  /**
+   * Whether the path (below the context path) is one of Leyyo's own: under `/leyyo/`, or under the
+   * base path of a controller whose FQN starts with `leyyo.` (`/infra/...` of `@leyyo/app-infra`,
+   * wherever its config puts it). Compared without case, repeated or trailing slashes, so a
+   * spelling the router may still match never slips through.
+   */
+  private _isInternalPath(path: string): boolean {
+    const below = this._normalize(path);
+    return [RESERVED_PREFIX, ...this._leyyoBasePaths()].some(
+      (base) => below === base || below.startsWith(`${base}/`),
+    );
+  }
+
+  /** The base paths of Leyyo's own controllers, normalized; a controller at the root is skipped. */
+  private _leyyoBasePaths(): string[] {
+    const bases: string[] = [];
+    for (const { target } of stereotypes.list('controller')) {
+      if (typeof target !== 'function') {
+        continue;
+      }
+      const cls = target as AnyClass;
+      if (getFqn(cls)?.startsWith(LEYYO_FQN) !== true) {
+        continue;
+      }
+      const host = registry
+        .decoratorsOf(cls)
+        .find((d) => d.def.fqn === CONTROLLER_FQN && d.member === undefined);
+      const given = (host?.options as ControllerOptions | undefined)?.path ?? '';
+      const read = typeof given === 'function' ? given() : given;
+      const base = this._normalize(read.startsWith('/') ? read : `/${read}`);
+      if (base !== '/') {
+        bases.push(base);
+      }
+    }
+    return bases;
+  }
+
+  /** The path in lower case, repeated slashes joined and a trailing slash removed. */
+  private _normalize(path: string): string {
+    const joined = path.replaceAll(/\/{2,}/g, '/').toLowerCase();
+    return joined.length > 1 && joined.endsWith('/') ? joined.slice(0, -1) : joined;
   }
 
   private _headers(bulk: HttpRequest, entry: BulkEntry): Record<string, string> {

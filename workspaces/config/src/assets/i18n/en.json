@@ -1,0 +1,12 @@
+{
+  "leyyo.config.ChangeOutcome": {
+    "applied": "Applied",
+    "unchanged": "Unchanged",
+    "refused": "Refused",
+    "rolled-back": "Rolled back"
+  },
+  "leyyo.config.error": {
+    "ConfigChangeRefusedError": "Change of {{section}} was refused: {{reason}}",
+    "ConfigChangeRolledBackError": "Change of {{section}} was rolled back: a listener failed"
+  }
+}

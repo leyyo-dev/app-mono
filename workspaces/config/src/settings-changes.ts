@@ -20,18 +20,6 @@ export interface SettingsChangeApplier extends ChangeApplier {
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v) && !(v instanceof Date);
 
-/** Objects are merged key by key; anything else (lists too) replaces. */
-function merge(base: unknown, over: unknown): unknown {
-  if (!isObject(base) || !isObject(over)) {
-    return over;
-  }
-  const out: Record<string, unknown> = { ...base };
-  for (const [k, v] of Object.entries(over)) {
-    out[k] = merge(out[k], v);
-  }
-  return out;
-}
-
 class SettingsChangeApplierImpl extends ChangeApplierImpl implements SettingsChangeApplier {
   constructor() {
     super(() => settings.$leyyo.useChanges(), 'settings');
@@ -70,9 +58,21 @@ class SettingsChangeApplierImpl extends ChangeApplierImpl implements SettingsCha
   private _readFiles(): SettingsValues {
     let merged: unknown = {};
     for (const file of packageAssets.read('settings', 'default.json')) {
-      merged = merge(merged, file.value);
+      merged = this._merge(merged, file.value);
     }
     return isObject(merged) ? (merged as SettingsValues) : {};
+  }
+
+  /** Objects are merged key by key; anything else (lists too) replaces. */
+  private _merge(base: unknown, over: unknown): unknown {
+    if (!isObject(base) || !isObject(over)) {
+      return over;
+    }
+    const out: Record<string, unknown> = { ...base };
+    for (const [k, v] of Object.entries(over)) {
+      out[k] = this._merge(out[k], v);
+    }
+    return out;
   }
 }
 

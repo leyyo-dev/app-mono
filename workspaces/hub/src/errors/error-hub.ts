@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import {
   asl,
   config,
@@ -11,6 +12,7 @@ import {
   type HubArea,
   type PublicError,
 } from '@leyyo/core';
+import { hubData } from '../hub-data.ts';
 import { HubErrorsConfig } from './config.ts';
 
 /**
@@ -67,6 +69,11 @@ class ErrorHubImpl implements ErrorHub {
   /** The errors told of, and those made from them, so one error goes up once. */
   private readonly _told = new WeakSet<Error>();
   private _version = -1;
+  /**
+   * Set while an error is being told (the send and the work it starts), so an error the transport
+   * creates is never heard again: it would be told, fail again and loop.
+   */
+  private readonly _sending = new AsyncLocalStorage<true>();
 
   get watched(): readonly string[] {
     return [...this._names].sort();
@@ -124,6 +131,11 @@ class ErrorHubImpl implements ErrorHub {
   }
 
   private _hear(error: BaseError): void {
+    // An error made while one is being told (by the transport, its library, its logger) is not
+    // watched: telling it would feed the watcher with itself.
+    if (this._sending.getStore() === true) {
+      return;
+    }
     const cls = error.constructor;
     let isWatched = this._byClass.get(cls);
     const name = getFqn(cls) ?? error.name;
@@ -154,9 +166,14 @@ class ErrorHubImpl implements ErrorHub {
       at: new Date().toISOString(),
     };
     // Never in the way: the error goes on whether this is sent or not.
-    transport.send('errors.raised', raised).catch((e: unknown) => {
+    const fail = (e: unknown): void => {
       log.warn('a watched error could not be told', { name, cause: e });
-    });
+    };
+    try {
+      this._sending.run(true, () => transport.send('errors.raised', raised)).catch(fail);
+    } catch (e) {
+      fail(e);
+    }
   }
 
   /** Whether a name is watched: the name itself, a `prefix.*` over whole parts, or `*`. */
@@ -174,15 +191,13 @@ class ErrorHubImpl implements ErrorHub {
 
   /** The watch, when it has the shape of one; `undefined` otherwise (it comes from outside). */
   private _watchOf(data: unknown): ErrorWatch | undefined {
-    if (typeof data !== 'object' || data === null) {
-      return undefined;
-    }
-    const value = data as Readonly<Record<string, unknown>>;
+    const value = hubData.recordOf(data);
     const isList = (list: unknown): boolean =>
       list === undefined || (Array.isArray(list) && list.every((i) => typeof i === 'string'));
-    return isList(value['on']) &&
+    return value !== undefined &&
+      isList(value['on']) &&
       isList(value['off']) &&
-      (value['service'] === undefined || typeof value['service'] === 'string') &&
+      hubData.hasTexts(value, ['service']) &&
       (value['version'] === undefined || typeof value['version'] === 'number')
       ? value
       : undefined;
@@ -218,9 +233,7 @@ export const errorsArea: HubArea = {
     /**
      *
      */
-    request: () => ({
-      ...(systemInfo.serviceName === undefined ? {} : { service: systemInfo.serviceName }),
-    }),
+    request: () => hubData.request(),
     /**
      *
      */

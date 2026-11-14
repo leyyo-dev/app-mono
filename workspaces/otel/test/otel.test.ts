@@ -4,6 +4,7 @@ import {
   BaseError,
   compileHandler,
   config,
+  ConfigValueError,
   Container,
   defineAslRules,
   defineEndpoint,
@@ -28,7 +29,8 @@ const Route = routeDef.factory((path: string) => routeDef.decorate(path));
 const call = defineAslRules<{ method: string; route: string; userId: string }>('otel-test.Call', {
   method: { type: 'text', attribute: 'http.request.method' },
   route: { type: 'text', attribute: 'http.route' },
-  userId: { type: 'text', attribute: 'user.id', pii: true },
+  // Personal data is never a span attribute; @leyyo/core refuses pii with attribute.
+  userId: { type: 'text', pii: true },
 });
 
 const outgoing: Record<string, string>[] = [];
@@ -200,5 +202,22 @@ describe('[1.3] lifecycle', () => {
     await lifecycle.start();
     expect(tracing.isOn).toBe(true);
     await lifecycle.stop();
+  });
+  it('[1.3.3] a broken header value is a ConfigValueError naming the key, never the value', () => {
+    load({ OTEL_EXPORTER_OTLP_HEADERS: 'api-key=vendor-secret%ZZ' });
+    let error: unknown;
+    try {
+      new OtelHost().start();
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(ConfigValueError);
+    expect((error as ConfigValueError).params).toMatchObject({
+      key: 'OTEL_EXPORTER_OTLP_HEADERS',
+      header: 'api-key',
+    });
+    expect(JSON.stringify((error as ConfigValueError).params)).not.toContain('vendor-secret');
+    expect((error as ConfigValueError).message).not.toContain('vendor-secret');
+    expect(tracing.isOn).toBe(false);
   });
 });

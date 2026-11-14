@@ -1,5 +1,5 @@
 import { performance } from 'node:perf_hooks';
-import { config, DeveloperError, testResets, type Connection } from '@leyyo/core';
+import { config, DeveloperError, logger, testResets, type Connection } from '@leyyo/core';
 import { InfraConfig } from '../config/infra.config.ts';
 import { ComponentStatusItems, type ComponentStatus } from './component-status.ts';
 import { HealthCheckTimeoutError } from './health-check-timeout.error.ts';
@@ -26,7 +26,7 @@ export interface HealthCheck {
   readonly connection?: Connection;
   /**
    * Resolves with a {@link CheckResult}, or with anything else (nothing, `'PONG'`) for `UP`;
-   * throwing means `DOWN`. The signal is aborted when the check runs out of time.
+   * throwing means `DOWN`; the error is logged, never put in the report. The signal is aborted when the check runs out of time.
    */
   check(signal: AbortSignal): Promise<unknown>;
 }
@@ -36,7 +36,6 @@ export interface ComponentReport {
   status: ComponentStatus;
   critical: boolean;
   durationMs: number;
-  error?: string;
   details?: Readonly<Record<string, unknown>>;
   /** For a connection: whether the application needs it to start (not `.optional()`). */
   required?: boolean;
@@ -53,6 +52,8 @@ export interface HealthReport {
   reason?: string;
   components: Record<string, ComponentReport>;
 }
+
+const log = logger.named('leyyo.infra.HealthService');
 
 const CHECK_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
@@ -174,7 +175,10 @@ export class HealthService {
         report.details = result.details;
       }
     } catch (e) {
-      report = { status: 'DOWN', critical, durationMs: 0, error: this._describe(e) };
+      // The report is public (`/infra/ready`); the error of a driver may name hosts, users or
+      // queries, so it goes to the log only.
+      log.warn('a health check failed', { check: check.name, cause: e });
+      report = { status: 'DOWN', critical, durationMs: 0 };
     }
     report.durationMs = Math.round((performance.now() - startedAt) * 100) / 100;
     if (connection !== undefined) {
@@ -236,10 +240,6 @@ export class HealthService {
       value !== null &&
       (ComponentStatusItems as readonly unknown[]).includes((value as { status?: unknown }).status)
     );
-  }
-
-  private _describe(e: unknown): string {
-    return e instanceof Error ? e.message : String(e);
   }
 }
 

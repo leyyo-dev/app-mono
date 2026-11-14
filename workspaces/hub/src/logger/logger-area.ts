@@ -1,4 +1,5 @@
 import { config, logger, systemInfo, type HubArea, type LogLevel } from '@leyyo/core';
+import { hubData, type VersionedData } from '../hub-data.ts';
 import { HubLoggerConfig } from './config.ts';
 
 /** A level patch: a level sets a rule, `null` removes it. */
@@ -21,11 +22,7 @@ export interface LoggerLevelsTarget {
 }
 
 /** The levels the central application sets: a change, or the whole state at start. */
-interface LevelsData {
-  /** The service it is for; every service without it. */
-  readonly service?: string;
-  /** Raised by the central application with every change; an older one is skipped. */
-  readonly version: number;
+interface LevelsData extends VersionedData {
   readonly levels: LevelPatch;
   readonly reason?: string;
 }
@@ -61,7 +58,7 @@ export class LoggerArea {
               log.warn('levels of the hub with a wrong shape are skipped');
               return;
             }
-            if (!this._isForMe(levels)) {
+            if (!hubData.isForMe(levels, this._applied)) {
               return;
             }
             this._applied = levels.version;
@@ -75,12 +72,10 @@ export class LoggerArea {
       resync: {
         channel: 'logger.levels',
         isOn: () => config.get(HubLoggerConfig).shouldFetchOnStart,
-        request: () => ({
-          ...(systemInfo.serviceName === undefined ? {} : { service: systemInfo.serviceName }),
-        }),
+        request: () => hubData.request(),
         apply: (answer) => {
           const levels = this._levelsOf(answer);
-          if (levels === undefined || !this._isForMe(levels)) {
+          if (levels === undefined || !hubData.isForMe(levels, this._applied)) {
             return;
           }
           // The whole state: the hub owns the levels set over the air.
@@ -99,25 +94,12 @@ export class LoggerArea {
 
   /** The data, when it has the shape of levels; `undefined` otherwise (it comes from outside). */
   private _levelsOf(data: unknown): LevelsData | undefined {
-    if (typeof data !== 'object' || data === null) {
-      return undefined;
-    }
-    // It comes from outside: every field is checked, whatever the type says.
-    const value = data as Readonly<Record<string, unknown>>;
-    const { version, levels, service } = value;
-    return typeof version === 'number' &&
-      typeof levels === 'object' &&
-      levels !== null &&
-      (service === undefined || typeof service === 'string')
+    const value = hubData.recordOf(data);
+    return value !== undefined &&
+      hubData.isVersioned(value) &&
+      hubData.recordOf(value['levels']) !== undefined &&
+      hubData.hasTexts(value, ['reason'])
       ? (value as unknown as LevelsData)
       : undefined;
-  }
-
-  /** Whether the levels are for this service and newer than the ones applied. */
-  private _isForMe(levels: LevelsData): boolean {
-    return (
-      (levels.service === undefined || levels.service === systemInfo.serviceName) &&
-      levels.version > this._applied
-    );
   }
 }

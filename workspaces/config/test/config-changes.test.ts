@@ -16,6 +16,7 @@ import {
   type ConfigSource,
 } from '@leyyo/core';
 import {
+  CHANGE_AUDIT_LIMIT,
   ConfigChangeRefusedError,
   ConfigChangeRolledBackError,
   configChanges,
@@ -196,6 +197,21 @@ describe('[1.1] applying a change', () => {
     expect(uses.db.poolSize).toBe(10);
     await configChanges.apply({ 'config.test.db': { poolSize: 30 } }, { actor: 'x' });
     expect(uses.db.poolSize).toBe(30);
+  });
+
+  it('[1.1.8] the audit keeps only the newest CHANGE_AUDIT_LIMIT changes', async () => {
+    load();
+    config.onChange(DbConfig, 'poolSize');
+    const total = CHANGE_AUDIT_LIMIT + 5;
+    for (let index = 1; index <= total; index++) {
+      await configChanges.apply(
+        { 'config.test.db': { poolSize: 10 + (index % 2) } },
+        { actor: `a${String(index)}` },
+      );
+    }
+    expect(configChanges.audit).toHaveLength(CHANGE_AUDIT_LIMIT);
+    expect(configChanges.audit[0]?.actor).toBe('a6');
+    expect(configChanges.audit.at(-1)?.actor).toBe(`a${String(total)}`);
   });
 });
 

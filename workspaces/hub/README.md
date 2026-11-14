@@ -43,6 +43,9 @@ hubAreas.config(configChanges, settingsChanges); // the values it sets (@leyyo/a
 | `{area}-commands` | `src/messaging` | `{area}.pause-reader` / `resume-reader` pause and resume the readers of a messaging area; `{area}.paused-readers` at start |
 | `config`          | `src/config`    | declares the schemas (sealed, secret, open fields); `config.values-changed` and `config.values` feed an applier of changes |
 
+An error created while one is being told (by the transport or its library, at once or in the work
+the send starts) is never watched, so a failing transport cannot feed the watcher with itself.
+
 | Variable                           | Default |                                                                      |
 | ---------------------------------- | ------- | -------------------------------------------------------------------- |
 | `HUB_ERRORS_SHOULD_FETCH_ON_START` | `true`  | take the watched errors when the pod starts                          |

@@ -4,6 +4,7 @@ import type {
   ConfigSectionResult,
   ConfigServerValues,
 } from '@leyyo/app-types';
+import { hubData } from '../hub-data.ts';
 import { HubConfigConfig } from './config.ts';
 
 /** Values by section name and key: `{ "mrp.work-orders": { "timeout": 40 } }`. */
@@ -66,7 +67,7 @@ export class ConfigArea {
               log.warn('values of the hub with a wrong shape are skipped');
               return;
             }
-            if (this._isForMe(values)) {
+            if (hubData.isForMe(values, this._applied)) {
               await this._apply(values);
             }
           },
@@ -75,12 +76,10 @@ export class ConfigArea {
       resync: {
         channel: 'config.values',
         isOn: () => config.get(HubConfigConfig).shouldFetchOnStart,
-        request: () => ({
-          ...(systemInfo.serviceName === undefined ? {} : { service: systemInfo.serviceName }),
-        }),
+        request: () => hubData.request(),
         apply: async (answer) => {
           const values = this._valuesOf(answer);
-          if (values !== undefined && this._isForMe(values)) {
+          if (values !== undefined && hubData.isForMe(values, this._applied)) {
             await this._apply({ ...values, reason: values.reason ?? 'the state at start' });
           }
         },
@@ -132,7 +131,7 @@ export class ConfigArea {
       return [];
     }
     return answer.flatMap((r: unknown) => {
-      if (typeof r !== 'object' || r === null) {
+      if (hubData.recordOf(r) === undefined) {
         return [];
       }
       const { section, outcome, error } = r as {
@@ -157,32 +156,20 @@ export class ConfigArea {
 
   /** The data, when it has the shape of values; `undefined` otherwise (it comes from outside). */
   private _valuesOf(data: unknown): ValuesData | undefined {
-    if (typeof data !== 'object' || data === null) {
-      return undefined;
-    }
-    // It comes from outside: every field is checked, whatever the type says.
-    const value = data as Readonly<Record<string, unknown>>;
-    const isSections = (v: unknown): boolean =>
-      v === undefined ||
-      (typeof v === 'object' &&
-        v !== null &&
-        Object.values(v).every((s) => typeof s === 'object' && s !== null && !Array.isArray(s)));
-    const isText = (v: unknown): boolean => v === undefined || typeof v === 'string';
-    return typeof value['version'] === 'number' &&
-      isText(value['service']) &&
-      isText(value['actor']) &&
-      isText(value['reason']) &&
+    const value = hubData.recordOf(data);
+    const isSections = (v: unknown): boolean => {
+      const sections = v === undefined ? {} : hubData.recordOf(v);
+      return (
+        sections !== undefined &&
+        Object.values(sections).every((s) => hubData.recordOf(s) !== undefined)
+      );
+    };
+    return value !== undefined &&
+      hubData.isVersioned(value) &&
+      hubData.hasTexts(value, ['actor', 'reason']) &&
       isSections(value['config']) &&
       isSections(value['settings'])
       ? (value as unknown as ValuesData)
       : undefined;
-  }
-
-  /** Whether the values are for this service and newer than the ones applied. */
-  private _isForMe(values: ValuesData): boolean {
-    return (
-      (values.service === undefined || values.service === systemInfo.serviceName) &&
-      values.version > this._applied
-    );
   }
 }

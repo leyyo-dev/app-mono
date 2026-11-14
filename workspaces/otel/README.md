@@ -78,14 +78,14 @@ and the trace context still work; only the libraries loaded before the start are
 `OtelConfig` reads the keys of the OpenTelemetry specification, so the Collector, the Kubernetes
 operator and the service agree:
 
-| Key                                  | Default                 | Meaning                                                    |
-| ------------------------------------ | ----------------------- | ---------------------------------------------------------- |
-| `OTEL_SDK_DISABLED`                  | `false`                 | no span is made or sent                                    |
-| `OTEL_EXPORTER_OTLP_ENDPOINT`        | `http://localhost:4318` | the Collector (OTLP over HTTP); traces go to `/v1/traces`  |
-| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` |                         | the full URL of the traces, over the endpoint              |
-| `OTEL_EXPORTER_OTLP_HEADERS`         |                         | `key=value,...` sent with every export; a secret           |
-| `OTEL_TRACES_SAMPLER`                | `parentbased_always_on` | `always_on`, `always_off`, `traceidratio`, `parentbased_*` |
-| `OTEL_TRACES_SAMPLER_ARG`            | `1`                     | the ratio of the `traceidratio` samplers                   |
+| Key                                  | Default                 | Meaning                                                                                                                                                     |
+| ------------------------------------ | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OTEL_SDK_DISABLED`                  | `false`                 | no span is made or sent                                                                                                                                     |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`        | `http://localhost:4318` | the Collector (OTLP over HTTP); traces go to `/v1/traces`                                                                                                   |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` |                         | the full URL of the traces, over the endpoint                                                                                                               |
+| `OTEL_EXPORTER_OTLP_HEADERS`         |                         | `key=value,...` sent with every export, values percent-encoded; a secret; a broken value stops the start with `ConfigValueError` (the key, never the value) |
+| `OTEL_TRACES_SAMPLER`                | `parentbased_always_on` | `always_on`, `always_off`, `traceidratio`, `parentbased_*`                                                                                                  |
+| `OTEL_TRACES_SAMPLER_ARG`            | `1`                     | the ratio of the `traceidratio` samplers                                                                                                                    |
 
 The resource is `service.name` and `service.version` of `systemInfo`, `deployment.environment.name`
 of `CommonConfig` (`deployEnv`), `host.name` and `service.instance.id`.

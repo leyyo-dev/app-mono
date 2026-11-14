@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -108,17 +108,16 @@ describe('[2.1] settings while running', () => {
     settings.load();
     settings.onChange(WorkerSettings, 'batchSize');
     const stop = settingsChanges.watch();
-    // The file watcher needs a moment before it sees changes, more under a loaded test run.
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    write({ 'test.settings.WorkerSettings': { batchSize: 70, pauseMs: 2 } });
-    for (
-      let waited = 0;
-      waited < 3000 && settings.get(WorkerSettings).batchSize !== 70;
-      waited += 50
-    ) {
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-    stop();
+    onTestFinished(stop);
+    // The file watcher needs a moment before it sees changes, more under a loaded test run: the
+    // file is written again until the change arrives.
+    await vi.waitFor(
+      () => {
+        write({ 'test.settings.WorkerSettings': { batchSize: 70, pauseMs: 2 } });
+        expect(settings.get(WorkerSettings).batchSize).toBe(70);
+      },
+      { timeout: 3000, interval: 100 },
+    );
     expect(settings.get(WorkerSettings)).toMatchObject({ batchSize: 70, pauseMs: 1 });
     expect(settingsChanges.audit.at(-1)?.actor).toBe('file');
   });

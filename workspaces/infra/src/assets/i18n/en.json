@@ -20,6 +20,6 @@
   },
   "leyyo.infra.error": {
     "HealthCheckTimeoutError": "Health check {{name}} did not finish within {{timeoutMs}} ms",
-    "MetricsUnauthorizedError": "The metrics require a valid bearer token"
+    "MetricsUnauthorizedError": "The metrics require valid credentials"
   }
 }

@@ -13,6 +13,7 @@ import {
 } from '@leyyo/core';
 import { ConfigChangeRefusedError } from './change-refused.error.ts';
 import { ConfigChangeRolledBackError } from './change-rolled-back.error.ts';
+import type { ChangeOutcome } from './change-outcome.ts';
 
 /** Values of a change by section name and key: `{ "mrp.work-orders": { "timeout": 40 } }`. */
 export type ChangeValues = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
@@ -30,9 +31,6 @@ export interface ChangeOptions {
   /** Where `@OnConfigChange` classes come from; the container of the lifecycle by default. */
   readonly container?: Container;
 }
-
-/** How a change of a section ended. */
-export type ChangeOutcome = 'applied' | 'unchanged' | 'refused' | 'rolled-back';
 
 /** The changed fields with their values; secrets masked. */
 export type MaskedChanges = Readonly<
@@ -57,7 +55,7 @@ export interface ChangeAuditEntry {
   readonly reason: string | undefined;
   readonly section: string;
   readonly changes: MaskedChanges;
-  readonly outcome: 'applied' | 'rolled-back';
+  readonly outcome: Extract<ChangeOutcome, 'applied' | 'rolled-back'>;
   readonly correlationId: string | undefined;
 }
 
@@ -102,7 +100,7 @@ export interface ChangeApplier {
   apply(values: ChangeValues, options: ChangeOptions): Promise<readonly ChangeResult[]>;
   /** The sections a change may name, with their fields: sealed, secret, open. */
   schema(container?: Container): readonly SchemaSection[];
-  /** The changes that reached the values, oldest first. */
+  /** The changes that reached the values, oldest first; the newest `CHANGE_AUDIT_LIMIT` of them. */
   readonly audit: readonly ChangeAuditEntry[];
   /** Adds a remote source, loaded at the bootstrap stage (`loadRemote`). */
   useRemote(source: RemoteValuesSource): void;
@@ -114,6 +112,9 @@ export interface ChangeApplier {
   /** Forgets the audit, the remote sources and the container. Only for tests. */
   $testReset(): void;
 }
+
+/** The most entries `audit` keeps; the oldest go first, so a long-running service never grows. */
+export const CHANGE_AUDIT_LIMIT = 1000;
 
 /** The layer a change while running writes into. */
 const CHANGE_LAYER = 'change';
@@ -366,6 +367,9 @@ export class ChangeApplierImpl implements ChangeApplier {
       outcome,
       correlationId: callScope()?.correlationId,
     });
+    if (this._audit.length > CHANGE_AUDIT_LIMIT) {
+      this._audit.splice(0, this._audit.length - CHANGE_AUDIT_LIMIT);
+    }
     const fields = {
       section: section.name,
       actor: options.actor,

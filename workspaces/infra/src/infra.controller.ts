@@ -1,4 +1,4 @@
-import { config, type HandlerContext } from '@leyyo/core';
+import { config, Fqn, type HandlerContext } from '@leyyo/core';
 import { Get } from '@leyyo/common-http';
 import { Controller, HTTP_REQUEST, HTTP_RESPONSE } from '@leyyo/server';
 import { InfraConfig } from './config/infra.config.ts';
@@ -14,34 +14,47 @@ export interface ProbeAnswer {
   readonly status: HealthStatus;
 }
 
-/** A path of `InfraConfig`, read when the routes are mounted; its default before the config. */
-function infraPath(key: 'healthPath' | 'metricsPath'): string {
-  return config.isLoaded ? config.get(InfraConfig)[key] : new InfraConfig()[key];
+/** What the infra routes share: their paths and their answers that are never cached. */
+interface InfraRoutes {
+  /** A path of `InfraConfig`, read when the routes are mounted; its default before the config. */
+  pathOf(key: 'healthPath' | 'metricsPath'): string;
+  /** Answers with `Cache-Control: no-store`: probes and metrics are never cached. */
+  noStore(ctx: HandlerContext | undefined): void;
 }
 
-/** Answers with `Cache-Control: no-store`: probes and metrics are never cached. */
-function noStore(ctx: HandlerContext | undefined): void {
-  ctx?.find(HTTP_RESPONSE)?.setHeader('Cache-Control', 'no-store');
+class InfraRoutesImpl implements InfraRoutes {
+  pathOf(key: 'healthPath' | 'metricsPath'): string {
+    return config.isLoaded ? config.get(InfraConfig)[key] : new InfraConfig()[key];
+  }
+
+  noStore(ctx: HandlerContext | undefined): void {
+    ctx?.find(HTTP_RESPONSE)?.setHeader('Cache-Control', 'no-store');
+  }
 }
+
+/** The shared parts of the infra routes (not exported from the package). */
+const infraRoutes: InfraRoutes = new InfraRoutesImpl();
 
 /**
  * The Kubernetes probes, below the context path of the HTTP server and `INFRA_HEALTH_PATH`
  * (`infra` by default): `/{basic-name}/infra/live`, `/startup`, `/ready`, and `/info`, who the
- * service is. Never expose them outside the cluster.
+ * service is. Never expose them outside the cluster. Its FQN is Leyyo's, so a bulk request of
+ * `@leyyo/app-bulk` never reaches it.
  */
-@Controller({ path: () => infraPath('healthPath') })
+@Fqn('leyyo.infra.InfraController')
+@Controller({ path: () => infraRoutes.pathOf('healthPath') })
 export class InfraController {
   /** Liveness: independent of every dependency, so an outage elsewhere never restarts the pod. */
   @Get('/live')
   live(_input: unknown, ctx?: HandlerContext): ProbeAnswer {
-    noStore(ctx);
+    infraRoutes.noStore(ctx);
     return { status: 'UP' };
   }
 
   /** Startup: `UP` once the application is ready, 503 before. */
   @Get('/startup')
   startup(_input: unknown, ctx?: HandlerContext): ProbeAnswer {
-    noStore(ctx);
+    infraRoutes.noStore(ctx);
     if (health.isStarted) {
       return { status: 'UP' };
     }
@@ -52,7 +65,7 @@ export class InfraController {
   /** Readiness: the report of the checks; 503 when `DOWN`. */
   @Get('/ready')
   async ready(_input: unknown, ctx?: HandlerContext): Promise<HealthReport> {
-    noStore(ctx);
+    infraRoutes.noStore(ctx);
     const report = await health.check();
     if (report.status === 'DOWN') {
       ctx?.find(HTTP_RESPONSE)?.setStatus(503);
@@ -63,7 +76,7 @@ export class InfraController {
   /** Who the service is and how long it has been up; never cached. */
   @Get('/info')
   info(_input: unknown, ctx?: HandlerContext): ServiceInfo {
-    noStore(ctx);
+    infraRoutes.noStore(ctx);
     return serviceInfoReader.read();
   }
 }
@@ -71,9 +84,10 @@ export class InfraController {
 /**
  * The metrics in the Prometheus text format at `INFRA_METRICS_PATH` (`infra/metrics` by default),
  * below the context path; Prometheus and the OpenTelemetry Collector scrape it. Never expose it
- * through the public gateway.
+ * through the public gateway. Its FQN is Leyyo's, so a bulk request never reaches it.
  */
-@Controller({ path: () => infraPath('metricsPath') })
+@Fqn('leyyo.infra.InfraMetricsController')
+@Controller({ path: () => infraRoutes.pathOf('metricsPath') })
 export class InfraMetricsController {
   /**
    * The metrics in the Prometheus text format, when `metricsAccess` allows the call (the bearer
@@ -83,7 +97,7 @@ export class InfraMetricsController {
   @Get()
   async metrics(_input: unknown, ctx?: HandlerContext): Promise<string> {
     const response = ctx?.find(HTTP_RESPONSE);
-    noStore(ctx);
+    infraRoutes.noStore(ctx);
     const headers = ctx?.find(HTTP_REQUEST)?.headers ?? {};
     const answer = await metricsAccess.check({ headers });
     if (!answer.isAllowed) {

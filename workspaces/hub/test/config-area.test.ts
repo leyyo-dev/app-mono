@@ -1,64 +1,9 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import {
-  Config,
-  config,
-  ConfigKey,
-  Container,
-  Field,
-  hub,
-  Lifecycle,
-  Registry,
-  Sealed,
-  systemInfo,
-  type ConfigSource,
-  type HookTransport,
-} from '@leyyo/core';
+import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
+import { Config, config, ConfigKey, Field, hub, Sealed, systemInfo } from '@leyyo/core';
 import { configChanges } from '@leyyo/app-config';
 import { hubAreas } from '@leyyo/app-hub';
 import type { ConfigResultsReport } from '@leyyo/app-types';
-
-const source = (values: Record<string, string>): ConfigSource => ({
-  name: 'test',
-  keys: () => Object.keys(values),
-  get: (key) => values[key],
-});
-
-/** A transport in memory: what was sent, what was asked, and the channels listened to. */
-class FakeTransport implements HookTransport {
-  readonly sent: { channel: string; data: object }[] = [];
-  readonly asked: string[] = [];
-  readonly handlers = new Map<string, (data: unknown) => Promise<void>>();
-  readonly modes = new Map<string, string | undefined>();
-  answer: unknown = undefined;
-
-  send(channel: string, data: object): Promise<void> {
-    this.sent.push({ channel, data });
-    return Promise.resolve();
-  }
-
-  request<R>(channel: string): Promise<R> {
-    this.asked.push(channel);
-    return this.answer instanceof Error
-      ? Promise.reject(this.answer)
-      : Promise.resolve(this.answer as R);
-  }
-
-  consume(
-    channel: string,
-    handler: (data: unknown) => Promise<void>,
-    options?: { mode?: 'shared' | 'broadcast' },
-  ): Promise<() => Promise<void>> {
-    this.handlers.set(channel, handler);
-    this.modes.set(channel, options?.mode);
-    return Promise.resolve(() => {
-      this.handlers.delete(channel);
-      return Promise.resolve();
-    });
-  }
-}
-
-const lifecycleOf = (): Lifecycle =>
-  new Lifecycle({ container: new Container({ classes: [] }), registry: new Registry() });
+import { FakeTransport, lifecycleOf, source } from './support.ts';
 
 @Config('test.hub.Orders', { prefix: 'HUB_TEST_ORDERS', path: 'test.hub.orders' })
 class OrdersConfig {
@@ -158,5 +103,25 @@ describe('[3.1] the config area of the hub', () => {
     await changed?.({ version: 3, actor: 7, config: {} });
     expect(transport.sent.filter((s) => s.channel === 'config.results')).toHaveLength(1);
     await lifecycle.stop();
+  });
+
+  it('[3.1.4] values whose sections are not objects are skipped; a list is no object', async () => {
+    config.load({ sources: [source({})] });
+    config.onChange(OrdersConfig, 'pageSize');
+    const transport = new FakeTransport();
+    transport.answer = { version: 1 };
+    hub.use(transport);
+    const lifecycle = lifecycleOf();
+    onTestFinished(async () => {
+      await lifecycle.stop();
+    });
+    await lifecycle.start();
+    const changed = transport.handlers.get('config.values-changed');
+    await changed?.({ version: 2, config: [{ pageSize: 60 }] });
+    await changed?.({ version: 3, config: { 'test.hub.orders': [60] } });
+    await changed?.({ version: 4, config: { 'test.hub.orders': { pageSize: 60 } }, reason: 7 });
+    expect(config.get(OrdersConfig).pageSize).toBe(20);
+    await changed?.({ version: 5, config: { 'test.hub.orders': { pageSize: 60 } } });
+    expect(config.get(OrdersConfig).pageSize).toBe(60);
   });
 });

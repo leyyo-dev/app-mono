@@ -15,7 +15,11 @@ export class InfraConfig {
   @Field('integer') checkTimeoutMs = 2000;
   /** How long a readiness report is reused; `0` turns the cache off (`INFRA_CACHE_TTL_MS`). */
   @Field('integer') cacheTtlMs = 2000;
-  /** When set, the metrics endpoint requires `Authorization: Bearer <token>` (`INFRA_METRICS_TOKEN`). */
+  /**
+   * The metrics endpoint requires `Authorization: Bearer <token>` (`INFRA_METRICS_TOKEN`). Unset,
+   * the endpoint is open only with `IS_LOCAL=true` or `DEPLOY_ENV=development` and refuses every
+   * call elsewhere, unless `metricsAccess.use(...)` puts another check in place.
+   */
   @Field('text | undefined') @Secret() metricsToken: string | undefined;
   /**
    * The base path of the Kubernetes probes, below the context path: `{path}/live`, `/startup`,

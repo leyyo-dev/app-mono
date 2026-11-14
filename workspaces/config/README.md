@@ -86,8 +86,8 @@ For each section, one change at a time (a newer one waits):
 4. A failing listener puts the section back and tells the listeners that had run
    (`ConfigChangeRolledBackError`).
 
-`apply` never throws for the data: each section's end (`applied`, `unchanged`, `refused`,
-`rolled-back`) is in the results, logged and kept in `audit` (secrets masked).
+`apply` never throws for the data: each section's end (a `ChangeOutcome`, the literal
+`leyyo.config.ChangeOutcome`: `applied`, `unchanged`, `refused`, `rolled-back`) is in the results, logged and kept in `audit` (secrets masked; the newest `CHANGE_AUDIT_LIMIT`, 1000, entries).
 
 ## Start and files
 

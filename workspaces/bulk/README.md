@@ -49,6 +49,10 @@ The answer is always 200, with the results by the same keys; each result has its
 - Every entry inherits the headers of the bulk request (authorization, correlation id,
   language, ...) except those of its body and connection; its own `headers` win.
 - An entry never calls the bulk endpoint itself (`NestedBulkError`, 400 for that entry).
+- An entry never reaches Leyyo's own endpoints: a path under `/leyyo/` (docs, hooks, CQRS, ...)
+  or under the base path of a controller whose FQN starts with `leyyo.` (the probes, `info` and
+  metrics of `@leyyo/app-infra`, wherever `INFRA_HEALTH_PATH` / `INFRA_METRICS_PATH` put them) is
+  answered with `RouteNotFoundError` (404) for that entry and never runs.
 - A body that is not entries by key is `BulkBodyInvalidError` (400), more entries than
   `BULK_MAX_ENTRIES` `BulkTooLargeError` (413). The body size is the HTTP server's limit.
 

@@ -4,6 +4,7 @@ import {
   config,
   ConflictError,
   Field,
+  Fqn,
   Input,
   Output,
   packageGuard,
@@ -60,6 +61,30 @@ class OrderController {
   }
 }
 
+let internalCalls = 0;
+
+/** A Leyyo controller whose base path comes from a function, like the probes of app-infra. */
+@Fqn('leyyo.bulk.test.ProbeController')
+@Controller({ path: () => 'probes' })
+class ProbeController {
+  @Get('/info')
+  info(): { pod: string } {
+    internalCalls += 1;
+    return { pod: '10.0.0.7' };
+  }
+}
+
+/** A Leyyo controller under the reserved prefix, like the docs. */
+@Fqn('leyyo.bulk.test.DocsController')
+@Controller({ path: '/leyyo/docs' })
+class DocsController {
+  @Get()
+  docs(): { title: string } {
+    internalCalls += 1;
+    return { title: 'docs' };
+  }
+}
+
 let memory: MemoryHttpProvider;
 
 function load(values: Record<string, unknown> = {}): void {
@@ -76,7 +101,9 @@ const bulk = (body: unknown, headers: Record<string, string> = {}) =>
 
 beforeAll(() => {
   memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
-  httpServer.mount({ controllers: [OrderController, BulkController] });
+  httpServer.mount({
+    controllers: [OrderController, BulkController, ProbeController, DocsController],
+  });
 });
 
 afterEach(() => {
@@ -177,6 +204,32 @@ describe('[1.1] bulk requests', () => {
     const results = (await bulk(entries)).body as BulkResponseBody;
     expect(Object.values(results).every((r) => r.status === 200)).toBe(true);
     expect(mostRunning).toBe(2);
+  });
+
+  it('[1.1.5] Leyyo endpoints are 404 for an entry and never run, in any spelling', async () => {
+    load();
+    expect((await memory.inject({ method: 'GET', path: '/orders-api/probes/info' })).status).toBe(
+      200,
+    );
+    internalCalls = 0;
+    const results = (
+      await bulk({
+        info: { method: 'GET', path: '/probes/info' },
+        upper: { method: 'GET', path: '/Probes/info/' },
+        doubled: { method: 'GET', path: '//probes//info' },
+        docs: { method: 'GET', path: '/leyyo/docs' },
+        reserved: { method: 'GET', path: '/LEYYO/anything' },
+        ok: { method: 'GET', path: '/orders/1' },
+      })
+    ).body as BulkResponseBody;
+    for (const key of ['info', 'upper', 'doubled', 'docs', 'reserved']) {
+      expect(results[key]).toMatchObject({
+        status: 404,
+        body: { name: 'leyyo.http.RouteNotFoundError' },
+      });
+    }
+    expect(results['ok']?.status).toBe(200);
+    expect(internalCalls).toBe(0);
   });
 });
 

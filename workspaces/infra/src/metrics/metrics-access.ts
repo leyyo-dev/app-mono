@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { config } from '@leyyo/core';
+import { CommonConfig, config } from '@leyyo/core';
 import { InfraConfig } from '../config/infra.config.ts';
 
 /** What a check of the metrics endpoint sees of the call. */
@@ -22,8 +22,9 @@ export type MetricsAccessCheck = (
 
 /**
  * Who may read `/infra/metrics`. The default check is the bearer token of `INFRA_METRICS_TOKEN`
- * (`Authorization: Bearer <token>`; every call when it is not set); `use(check)` puts another one
- * in its place, e.g. an API key scheme:
+ * (`Authorization: Bearer <token>`). Without a token it fails closed: every call is refused, except
+ * on a developer machine (`IS_LOCAL=true`) or in `DEPLOY_ENV=development`, where every call may
+ * read. `use(check)` puts another check in its place, e.g. an API key scheme:
  *
  * ```ts
  * metricsAccess.use(async ({ headers }) =>
@@ -55,11 +56,17 @@ class MetricsAccessImpl implements MetricsAccess {
     this._check = undefined;
   }
 
-  /** The default: the bearer token of `INFRA_METRICS_TOKEN`, when it is set. */
+  /**
+   * The default: the bearer token of `INFRA_METRICS_TOKEN`. Without one only a developer machine
+   * or the development environment is open; any other deploy refuses every call.
+   */
   private _token(request: MetricsAccessRequest): MetricsAccessAnswer {
     const token = config.get(InfraConfig).metricsToken;
     if (token === undefined) {
-      return { isAllowed: true };
+      const { isLocal, deployEnv } = config.get(CommonConfig);
+      return isLocal || deployEnv === 'development'
+        ? { isAllowed: true }
+        : { isAllowed: false, challenge: 'Bearer' };
     }
     const given = /^Bearer\s+(.+)$/i.exec(request.headers['authorization'] ?? '')?.[1];
     // Hashing both sides gives equal lengths, so the comparison takes constant time.

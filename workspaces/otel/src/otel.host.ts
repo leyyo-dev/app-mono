@@ -1,6 +1,7 @@
 import {
   CommonConfig,
   config,
+  ConfigValueError,
   Injectable,
   OnBootstrap,
   OnShutdown,
@@ -127,15 +128,36 @@ export class OtelHost {
     }
   }
 
-  /** The headers of `OTEL_EXPORTER_OTLP_HEADERS`: `key=value` pairs, values percent-encoded. */
+  /**
+   * The headers of `OTEL_EXPORTER_OTLP_HEADERS`: `key=value` pairs, values percent-encoded.
+   * @throws {ConfigValueError} when a value is not valid percent-encoding; the error names the key
+   * and the header, never the value (it may be a vendor's API key).
+   */
   private _headersOf(text: string | undefined): Record<string, string> {
     const headers: Record<string, string> = {};
     for (const pair of (text ?? '').split(',')) {
       const at = pair.indexOf('=');
       if (at > 0) {
-        headers[pair.slice(0, at).trim()] = decodeURIComponent(pair.slice(at + 1).trim());
+        const name = pair.slice(0, at).trim();
+        headers[name] = this._decode(name, pair.slice(at + 1).trim());
       }
     }
     return headers;
+  }
+
+  /** A percent-encoded header value of `OTEL_EXPORTER_OTLP_HEADERS`, decoded. */
+  private _decode(header: string, value: string): string {
+    try {
+      return decodeURIComponent(value);
+    } catch {
+      // The native error is dropped on purpose: nothing of the value may reach the logs.
+      throw new ConfigValueError({
+        key: 'OTEL_EXPORTER_OTLP_HEADERS',
+        header,
+        problem: 'a header value is not valid percent-encoding',
+        hint: 'The values of OTEL_EXPORTER_OTLP_HEADERS are percent-encoded (the OpenTelemetry spec); a lone % or a broken sequence cannot be read.',
+        fix: `Percent-encode the value of the ${header} header in OTEL_EXPORTER_OTLP_HEADERS (% as %25, a space as %20).`,
+      });
+    }
   }
 }

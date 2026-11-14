@@ -1,11 +1,12 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
 import {
   config,
   connections,
   DeveloperError,
+  logger,
   ServiceUnavailableError,
   systemInfo,
   type ConfigSource,
@@ -65,7 +66,8 @@ describe('[1.1] health checks', () => {
     isDbUp = false;
     const down = await health.check();
     expect(down.status).toBe('DOWN');
-    expect(down.components['db']).toMatchObject({ status: 'DOWN', error: 'no db' });
+    expect(down.components['db']).toMatchObject({ status: 'DOWN' });
+    expect(down.components['db']).not.toHaveProperty('error');
   });
 
   it('[1.1.2] a check that runs out of time is DOWN and its signal is aborted', async () => {
@@ -85,7 +87,7 @@ describe('[1.1] health checks', () => {
     });
     const report = await health.check();
     expect(report.status).toBe('DOWN');
-    expect(report.components['slow']?.error).toContain('did not finish within 10 ms');
+    expect(report.components['slow']).not.toHaveProperty('error');
     expect(reason).toBeInstanceOf(HealthCheckTimeoutError);
   });
 
@@ -204,6 +206,10 @@ describe('[1.1] health checks', () => {
 
   it('[1.1.9] the dependencies are declared by default, resolved or none on demand', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'leyyo-info-'));
+    onTestFinished(() => {
+      serviceDependencies.$testReset();
+      fs.rmSync(root, { recursive: true, force: true });
+    });
     const write = (file: string, json: unknown): void => {
       fs.mkdirSync(path.dirname(path.join(root, file)), { recursive: true });
       fs.writeFileSync(path.join(root, file), JSON.stringify(json));
@@ -232,11 +238,13 @@ describe('[1.1] health checks', () => {
     config.$testReset();
     load({ INFRA_INFO_DEPENDENCIES: 'none' });
     expect(serviceInfoReader.read()).not.toHaveProperty('dependencies');
-    serviceDependencies.$testReset();
   });
 
   it('[1.1.10] a connection check shows required and its users; required ones critical on demand', async () => {
     load({ INFRA_CACHE_TTL_MS: '0' });
+    onTestFinished(() => {
+      connections.$testReset();
+    });
     const unavailable = (): Error => new ServiceUnavailableError();
     connections.markOptional('test-area', 'cache');
     const cache = await connections.open({
@@ -276,6 +284,30 @@ describe('[1.1] health checks', () => {
     expect(strict.status).toBe('DOWN');
     expect(strict.components['db']?.critical).toBe(true);
     expect(strict.components['cache']?.critical).toBe(false);
-    connections.$testReset();
+  });
+
+  it('[1.1.11] the error of a failing check is logged, never put in the public report', async () => {
+    load({ INFRA_CACHE_TTL_MS: '0' });
+    const lines = logger.$testCapture();
+    try {
+      const service = new HealthService();
+      service.register({
+        name: 'db',
+        check: () => Promise.reject(new Error('connect ECONNREFUSED db-admin@10.0.0.9:5432')),
+      });
+      const report = await service.check();
+      expect(report.components['db']).toEqual({
+        status: 'DOWN',
+        critical: true,
+        durationMs: report.components['db']?.durationMs,
+      });
+      expect(JSON.stringify(report)).not.toContain('ECONNREFUSED');
+      const line = lines.find((l) => l.logger === 'leyyo.infra.HealthService');
+      expect(line?.level).toBe('warn');
+      expect(line?.fields).toMatchObject({ check: 'db' });
+      expect(JSON.stringify(line)).toContain('ECONNREFUSED');
+    } finally {
+      logger.$testReset();
+    }
   });
 });

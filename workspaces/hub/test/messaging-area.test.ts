@@ -5,46 +5,10 @@ import {
   messagingCommandTool,
   systemInfo,
   testResets,
-  type ConfigSource,
-  type HookTransport,
   type MessagingReaderCommand,
 } from '@leyyo/core';
 import { hubAreas } from '@leyyo/app-hub';
-
-const source = (values: Record<string, string>): ConfigSource => ({
-  name: 'test',
-  keys: () => Object.keys(values),
-  get: (key) => values[key],
-});
-
-/** A transport in memory: what was sent, what was asked, and the channels listened to. */
-class FakeTransport implements HookTransport {
-  readonly sent: { channel: string; data: object }[] = [];
-  readonly asked: string[] = [];
-  readonly handlers = new Map<string, (data: unknown) => Promise<void>>();
-  answer: unknown = undefined;
-
-  send(channel: string, data: object): Promise<void> {
-    this.sent.push({ channel, data });
-    return Promise.resolve();
-  }
-
-  request<R>(channel: string): Promise<R> {
-    this.asked.push(channel);
-    return Promise.resolve(this.answer as R);
-  }
-
-  consume(
-    channel: string,
-    handler: (data: unknown) => Promise<void>,
-  ): Promise<() => Promise<void>> {
-    this.handlers.set(channel, handler);
-    return Promise.resolve(() => {
-      this.handlers.delete(channel);
-      return Promise.resolve();
-    });
-  }
-}
+import { FakeTransport, source } from './support.ts';
 
 afterEach(async () => {
   await hub.stop();

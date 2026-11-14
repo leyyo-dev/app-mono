@@ -6,6 +6,7 @@ import {
   systemInfo,
   type MessagingReaderCommand,
 } from '@leyyo/core';
+import { hubData } from '../hub-data.ts';
 import { HubMessagingConfig } from './config.ts';
 
 /**
@@ -49,10 +50,7 @@ export class MessagingArea {
         resync: {
           channel: `${area}.paused-readers`,
           isOn,
-          request: () => ({
-            ...(systemInfo.serviceName === undefined ? {} : { service: systemInfo.serviceName }),
-            pod: systemInfo.hostname,
-          }),
+          request: () => hubData.request({ pod: systemInfo.hostname }),
           apply: async (answer) => {
             const readers = (answer as { readers?: unknown } | undefined)?.readers;
             if (Array.isArray(readers)) {
@@ -68,13 +66,8 @@ export class MessagingArea {
 
   /** The command, when it has the shape of one; `undefined` otherwise (it comes from outside). */
   private _commandOf(data: unknown): MessagingReaderCommand | undefined {
-    if (typeof data !== 'object' || data === null) {
-      return undefined;
-    }
-    const value = data as Readonly<Record<string, unknown>>;
+    const value = hubData.recordOf(data);
     const fields = ['service', 'pod', 'source', 'target', 'group', 'reason', 'by'];
-    return fields.every((f) => value[f] === undefined || typeof value[f] === 'string')
-      ? value
-      : undefined;
+    return value !== undefined && hubData.hasTexts(value, fields) ? value : undefined;
   }
 }

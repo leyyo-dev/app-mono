@@ -1,13 +1,14 @@
 import './guard.ts';
+import './literals.ts';
 import { testResets } from '@leyyo/core';
 import { configChanges } from './config-changes.ts';
 import { settingsChanges } from './settings-changes.ts';
 
 export {
+  CHANGE_AUDIT_LIMIT,
   type ChangeApplier,
   type ChangeAuditEntry,
   type ChangeOptions,
-  type ChangeOutcome,
   type ChangeResult,
   type ChangeValues,
   type MaskedChanges,
@@ -15,6 +16,7 @@ export {
   type SchemaField,
   type SchemaSection,
 } from './change-applier.ts';
+export { ChangeOutcomeItems, type ChangeOutcome } from './change-outcome.ts';
 export { ConfigChangeRefusedError } from './change-refused.error.ts';
 export { ConfigChangeRolledBackError } from './change-rolled-back.error.ts';
 export { configChanges } from './config-changes.ts';
