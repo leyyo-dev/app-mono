@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/app-events",
-  "version": "0.1.35",
+  "version": "0.1.36",
   "description": "In-process events of the Leyyo platform: defineLocalEvent, localEvents and @OnLocalEvent listeners attached by the lifecycle",
   "keywords": [
     "leyyo",
