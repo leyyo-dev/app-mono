@@ -1,14 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  Container,
-  DeveloperError,
-  Injectable,
-  Lifecycle,
-  OnReady,
-  Registry,
-  runInScope,
-  asl,
-} from '@leyyo/core';
+import { DeveloperError, Injectable, OnReady, runInScope, asl } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import { defineLocalEvent, localEvents, OnLocalEvent } from '@leyyo/app-events';
 
 const CHANGED = defineLocalEvent<{ names: string[] }>('leyyo.test.catalog-changed');
@@ -79,10 +71,7 @@ describe('[1.2] @OnLocalEvent', () => {
         await localEvents.emit(CHANGED, { names: ['at-ready'] });
       }
     }
-    const lifecycle = new Lifecycle({
-      container: new Container({ classes: [TextCache, Hub] }),
-      registry: new Registry(),
-    });
+    const lifecycle = testTool.lifecycle([TextCache, Hub]);
     await lifecycle.start();
     await localEvents.emit(CHANGED, { names: ['running'] });
     await lifecycle.stop();

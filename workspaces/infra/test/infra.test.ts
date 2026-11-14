@@ -1,14 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { DeveloperError } from '@leyyo/core';
-import {
-  config,
-  Container,
-  Lifecycle,
-  packageGuard,
-  provider,
-  Registry,
-  type ConfigSource,
-} from '@leyyo/core';
+import type { DeveloperError, Lifecycle } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
+import { config, packageGuard, provider } from '@leyyo/core';
 import { httpServer, HttpServerHost, MemoryHttpProvider } from '@leyyo/server';
 import {
   health,
@@ -37,17 +30,9 @@ describe('[4.1] infra endpoints', () => {
       INFRA_METRICS_TOKEN: TOKEN,
       INFRA_COLLECT_DEFAULT_METRICS: 'false',
     };
-    const source: ConfigSource = {
-      name: 'test',
-      keys: () => Object.keys(values),
-      get: (key) => values[key],
-    };
-    config.load({ sources: [source] });
+    config.load({ sources: [testTool.source(values)] });
     memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
-    lifecycle = new Lifecycle({
-      container: new Container({ classes: [InfraHost, HttpServerHost] }),
-      registry: new Registry(),
-    });
+    lifecycle = testTool.lifecycle([InfraHost, HttpServerHost]);
   });
 
   afterAll(async () => {
@@ -141,10 +126,7 @@ describe('[4.2] one copy per process', () => {
   it('[4.2.2] importing the package again throws a duplicate-package error with its name', async () => {
     vi.resetModules();
     packageGuard.$testReset('@leyyo/core');
-    const error = await import('@leyyo/app-infra').then(
-      () => undefined,
-      (e: unknown) => e,
-    );
+    const error = await testTool.rejectionOf(import('@leyyo/app-infra'));
     expect((error as DeveloperError).code).toBe('leyyo.core.package.duplicate');
     expect((error as DeveloperError).params['packageName']).toBe('@leyyo/app-infra');
   });

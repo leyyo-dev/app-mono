@@ -1,14 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { BaseError, config, type ConfigSource, type HookReport } from '@leyyo/core';
+import { BaseError, config, type HookReport } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import { health, Shutdown } from '@leyyo/app-infra';
 
 function load(values: Record<string, unknown> = {}): void {
-  const source: ConfigSource = {
-    name: 'test',
-    keys: () => Object.keys(values),
-    get: (key) => values[key],
-  };
-  config.load({ sources: [source] });
+  config.load({ sources: [testTool.source(values)] });
 }
 
 afterEach(() => {

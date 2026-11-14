@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { config, hub, logger, systemInfo } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import { hubAreas } from '@leyyo/app-hub';
 import { logLevels } from '@leyyo/log-levels';
-import { FakeTransport, lifecycleOf, source } from './support.ts';
 
 // The logger area feeds the OTA layer of the levels package.
 logLevels.install();
@@ -17,12 +17,12 @@ afterEach(async () => {
 
 describe('[2.1] the logger area of the hub', () => {
   it('[2.1.1] the logger area listens, takes its state, then declares its loggers', async () => {
-    config.load({ sources: [source({})] });
+    config.load({ sources: [testTool.source()] });
     logger.named('test.hub.Orders').isEnabled('info');
-    const transport = new FakeTransport();
+    const transport = testTool.transport();
     transport.answer = { version: 3, levels: { 'test.hub.Orders': 'debug' } };
     hub.use(transport);
-    const lifecycle = lifecycleOf();
+    const lifecycle = testTool.lifecycle();
     await lifecycle.start();
     expect(transport.modes.get('logger.levels-changed')).toBe('broadcast');
     expect(transport.asked.filter((c) => c.startsWith('logger.'))).toEqual(['logger.levels']);
@@ -50,19 +50,19 @@ describe('[2.1] the logger area of the hub', () => {
   });
 
   it('[2.1.2] with HUB_LOGGER_SHOULD_FETCH_ON_START off, or the hub down, the pod starts with its own levels', async () => {
-    config.load({ sources: [source({ HUB_LOGGER_SHOULD_FETCH_ON_START: 'false' })] });
-    const transport = new FakeTransport();
+    config.load({ sources: [testTool.source({ HUB_LOGGER_SHOULD_FETCH_ON_START: 'false' })] });
+    const transport = testTool.transport();
     hub.use(transport);
-    const lifecycle = lifecycleOf();
+    const lifecycle = testTool.lifecycle();
     await lifecycle.start();
     expect(transport.asked.filter((c) => c.startsWith('logger.'))).toEqual([]);
     await lifecycle.stop();
     hub.$testReset();
-    config.load({ sources: [source({})] });
-    const down = new FakeTransport();
+    config.load({ sources: [testTool.source()] });
+    const down = testTool.transport();
     down.answer = new Error('hub down');
     hub.use(down);
-    const again = lifecycleOf();
+    const again = testTool.lifecycle();
     await again.start();
     expect(down.asked.filter((c) => c.startsWith('logger.'))).toEqual(['logger.levels']);
     expect(again.state).toBe('running');

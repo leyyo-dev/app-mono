@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
 import { Config, config, ConfigKey, Field, hub, Sealed, systemInfo } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import { configChanges } from '@leyyo/app-config';
 import { hubAreas } from '@leyyo/app-hub';
 import type { ConfigResultsReport } from '@leyyo/app-types';
-import { FakeTransport, lifecycleOf, source } from './support.ts';
 
 @Config('test.hub.Orders', { prefix: 'HUB_TEST_ORDERS', path: 'test.hub.orders' })
 class OrdersConfig {
@@ -23,12 +23,12 @@ afterEach(async () => {
 
 describe('[3.1] the config area of the hub', () => {
   it('[3.1.1] declares the schema, takes its state at start, then applies newer changes', async () => {
-    config.load({ sources: [source({})] });
+    config.load({ sources: [testTool.source()] });
     config.onChange(OrdersConfig, 'pageSize');
-    const transport = new FakeTransport();
+    const transport = testTool.transport();
     transport.answer = { version: 3, config: { 'test.hub.orders': { pageSize: 30 } } };
     hub.use(transport);
-    const lifecycle = lifecycleOf();
+    const lifecycle = testTool.lifecycle();
     await lifecycle.start();
     expect(transport.modes.get('config.values-changed')).toBe('broadcast');
     expect(transport.asked.filter((c) => c.startsWith('config.'))).toEqual(['config.values']);
@@ -62,22 +62,22 @@ describe('[3.1] the config area of the hub', () => {
   });
 
   it('[3.1.2] with HUB_CONFIG_SHOULD_FETCH_ON_START off the pod starts with its own values', async () => {
-    config.load({ sources: [source({ HUB_CONFIG_SHOULD_FETCH_ON_START: 'false' })] });
-    const transport = new FakeTransport();
+    config.load({ sources: [testTool.source({ HUB_CONFIG_SHOULD_FETCH_ON_START: 'false' })] });
+    const transport = testTool.transport();
     hub.use(transport);
-    const lifecycle = lifecycleOf();
+    const lifecycle = testTool.lifecycle();
     await lifecycle.start();
     expect(transport.asked.filter((c) => c.startsWith('config.'))).toEqual([]);
     await lifecycle.stop();
   });
 
   it('[3.1.3] a change carries who made it; every pod tells the result of every section', async () => {
-    config.load({ sources: [source({})] });
+    config.load({ sources: [testTool.source()] });
     config.onChange(OrdersConfig, 'pageSize');
-    const transport = new FakeTransport();
+    const transport = testTool.transport();
     transport.answer = { version: 1 };
     hub.use(transport);
-    const lifecycle = lifecycleOf();
+    const lifecycle = testTool.lifecycle();
     await lifecycle.start();
     const changed = transport.handlers.get('config.values-changed');
     await changed?.({
@@ -106,12 +106,12 @@ describe('[3.1] the config area of the hub', () => {
   });
 
   it('[3.1.4] values whose sections are not objects are skipped; a list is no object', async () => {
-    config.load({ sources: [source({})] });
+    config.load({ sources: [testTool.source()] });
     config.onChange(OrdersConfig, 'pageSize');
-    const transport = new FakeTransport();
+    const transport = testTool.transport();
     transport.answer = { version: 1 };
     hub.use(transport);
-    const lifecycle = lifecycleOf();
+    const lifecycle = testTool.lifecycle();
     onTestFinished(async () => {
       await lifecycle.stop();
     });

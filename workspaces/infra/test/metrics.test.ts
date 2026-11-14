@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { config, DeveloperError, getFqn, type ConfigSource } from '@leyyo/core';
+import { config, DeveloperError, getFqn } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import {
   InfraController,
   InfraMetricsController,
@@ -8,12 +9,7 @@ import {
 } from '@leyyo/app-infra';
 
 function load(values: Record<string, unknown> = {}): void {
-  const source: ConfigSource = {
-    name: 'test',
-    keys: () => Object.keys(values),
-    get: (key) => values[key],
-  };
-  config.load({ sources: [source] });
+  config.load({ sources: [testTool.source(values)] });
 }
 
 afterEach(() => {
@@ -48,12 +44,9 @@ describe('[2.1] metrics', () => {
   it('[2.1.3] a metric name is taken once', () => {
     const metrics = new MetricsService();
     metrics.createGauge({ name: 'queue_size', help: 'Size of the queue' });
-    let error: unknown;
-    try {
-      metrics.createHistogram({ name: 'queue_size', help: 'Again' });
-    } catch (e) {
-      error = e;
-    }
+    const error = testTool.errorOf(() =>
+      metrics.createHistogram({ name: 'queue_size', help: 'Again' }),
+    );
     expect(error).toBeInstanceOf(DeveloperError);
     expect((error as DeveloperError).code).toBe('leyyo.infra.metrics.duplicate');
   });

@@ -7,8 +7,8 @@ import {
   testResets,
   type MessagingReaderCommand,
 } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import { hubAreas } from '@leyyo/app-hub';
-import { FakeTransport, source } from './support.ts';
 
 afterEach(async () => {
   await hub.stop();
@@ -25,8 +25,8 @@ describe('[4.1] reader commands', () => {
     messagingCommandTool.register('testq', control);
     hubAreas.messaging();
     messagingCommandTool.register('testoff', control);
-    config.load({ sources: [source({ HUB_MESSAGING_COMMANDS: 'testq' })] });
-    const central = new FakeTransport();
+    config.load({ sources: [testTool.source({ HUB_MESSAGING_COMMANDS: 'testq' })] });
+    const central = testTool.transport();
     central.answer = { readers: [{ source: 'main', target: 'jobs.a' }] };
     hub.use(central);
     await hub.start();

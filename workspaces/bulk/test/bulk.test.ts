@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { DeveloperError } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import {
   config,
   ConflictError,
@@ -9,7 +10,6 @@ import {
   Output,
   packageGuard,
   provider,
-  type ConfigSource,
   type HandlerContext,
 } from '@leyyo/core';
 import { Get, Header, Path, Post } from '@leyyo/common-http';
@@ -42,7 +42,7 @@ class OrderController {
   async one(input: OrderIdDto, ctx?: HandlerContext): Promise<OrderDto> {
     running += 1;
     mostRunning = Math.max(mostRunning, running);
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    await testTool.settle(5);
     running -= 1;
     if (input.orderId === 13) {
       throw new ConflictError('Order is locked', { orderId: 13 });
@@ -88,12 +88,7 @@ class DocsController {
 let memory: MemoryHttpProvider;
 
 function load(values: Record<string, unknown> = {}): void {
-  const source: ConfigSource = {
-    name: 'test',
-    keys: () => Object.keys(values),
-    get: (key) => values[key],
-  };
-  config.load({ sources: [source] });
+  config.load({ sources: [testTool.source(values)] });
 }
 
 const bulk = (body: unknown, headers: Record<string, string> = {}) =>
@@ -244,10 +239,7 @@ describe('[1.2] one copy per process', () => {
   it('[1.2.2] importing the package again throws a duplicate-package error with its name', async () => {
     vi.resetModules();
     packageGuard.$testReset('@leyyo/core');
-    const error = await import('@leyyo/app-bulk').then(
-      () => undefined,
-      (e: unknown) => e,
-    );
+    const error = await testTool.rejectionOf(import('@leyyo/app-bulk'));
     expect((error as DeveloperError).code).toBe('leyyo.core.package.duplicate');
     expect((error as DeveloperError).params['packageName']).toBe('@leyyo/app-bulk');
   });

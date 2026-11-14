@@ -8,23 +8,17 @@ import {
   Field,
   Injectable,
   InjectConfig,
-  Lifecycle,
   OnConfigChange,
-  Registry,
   Sealed,
   Secret,
-  type ConfigSource,
 } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import {
   CHANGE_AUDIT_LIMIT,
   ConfigChangeRefusedError,
   ConfigChangeRolledBackError,
   configChanges,
 } from '@leyyo/app-config';
-
-function source(values: Record<string, unknown>): ConfigSource {
-  return { name: 'env', keys: () => Object.keys(values), get: (key) => values[key] };
-}
 
 @Config('config.test.Db', {
   prefix: 'CHG_DB',
@@ -45,7 +39,7 @@ class CacheConfig {
 }
 
 const load = (): void => {
-  config.load({ sources: [source({ CHG_DB_PASSWORD: 's3cret' })] });
+  config.load({ sources: [testTool.source({ CHG_DB_PASSWORD: 's3cret' }, 'env')] });
 };
 
 afterEach(() => {
@@ -176,7 +170,7 @@ describe('[1.1] applying a change', () => {
     const order: string[] = [];
     config.onChange(DbConfig, 'poolSize', async (next) => {
       order.push(`start ${String(next)}`);
-      await new Promise((resolve) => setTimeout(resolve, 10));
+      await testTool.settle(10);
       order.push(`end ${String(next)}`);
     });
     await Promise.all([
@@ -249,10 +243,7 @@ describe('[1.2] schema, remote sources and the lifecycle', () => {
       name: 'server',
       load: () => Promise.resolve({ 'config.test.cache': { ttlMs: 7 } }),
     });
-    const lifecycle = new Lifecycle({
-      container: new Container({ classes: [] }),
-      registry: new Registry(),
-    });
+    const lifecycle = testTool.lifecycle();
     await lifecycle.start();
     expect(config.get(CacheConfig).ttlMs).toBe(7);
     await lifecycle.stop();
@@ -263,10 +254,7 @@ describe('[1.2] schema, remote sources and the lifecycle', () => {
         // never called
       }
     }
-    const failing = new Lifecycle({
-      container: new Container({ classes: [Wrong] }),
-      registry: new Registry(),
-    });
+    const failing = testTool.lifecycle([Wrong]);
     await expect(failing.start()).rejects.toMatchObject({
       code: 'leyyo.core.config.listen-locked-field',
     });

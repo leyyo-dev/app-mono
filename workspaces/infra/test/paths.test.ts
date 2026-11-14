@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, it } from 'vitest';
-import { config, Container, Lifecycle, provider, Registry, type ConfigSource } from '@leyyo/core';
+import { config, provider } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import { httpServer, HttpServerHost, MemoryHttpProvider } from '@leyyo/server';
 import { InfraHost } from '@leyyo/app-infra';
 
@@ -17,17 +18,9 @@ describe('[6.1] paths of the probes and the metrics', () => {
       INFRA_METRICS_PATH: 'observability/metrics',
       INFRA_COLLECT_DEFAULT_METRICS: 'false',
     };
-    const source: ConfigSource = {
-      name: 'test',
-      keys: () => Object.keys(values),
-      get: (key) => values[key],
-    };
-    config.load({ sources: [source] });
+    config.load({ sources: [testTool.source(values)] });
     const memory = MemoryHttpProvider.create().attach();
-    const lifecycle = new Lifecycle({
-      container: new Container({ classes: [InfraHost, HttpServerHost] }),
-      registry: new Registry(),
-    });
+    const lifecycle = testTool.lifecycle([InfraHost, HttpServerHost]);
     await lifecycle.start();
     try {
       expect((await memory.inject({ method: 'GET', path: '/k8s/live' })).body).toEqual({

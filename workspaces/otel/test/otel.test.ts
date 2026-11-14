@@ -9,14 +9,12 @@ import {
   defineAslRules,
   defineEndpoint,
   defineHost,
-  Lifecycle,
   logger,
   propagation,
-  Registry,
   testResets,
   tracing,
-  type ConfigSource,
 } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import { SpanKind, SpanStatusCode } from '@opentelemetry/api';
 import { InMemorySpanExporter } from '@opentelemetry/sdk-trace';
 import { OtelConfig, OtelHost } from '@leyyo/app-otel';
@@ -65,12 +63,7 @@ function plan(member: string) {
 }
 
 function load(values: Record<string, unknown> = {}): void {
-  const source: ConfigSource = {
-    name: 'test',
-    keys: () => Object.keys(values),
-    get: (key) => values[key],
-  };
-  config.load({ sources: [source] });
+  config.load({ sources: [testTool.source(values)] });
 }
 
 const CALLER_TRACE = '4bf92f3577b34da6a3ce929d0e0e4736';
@@ -181,10 +174,7 @@ describe('[1.2] spans of the calls', () => {
 describe('[1.3] lifecycle', () => {
   it('[1.3.1] OTEL_SDK_DISABLED keeps the traces off', async () => {
     load({ OTEL_SDK_DISABLED: 'true' });
-    const lifecycle = new Lifecycle({
-      container: new Container({ classes: [OtelHost] }),
-      registry: new Registry(),
-    });
+    const lifecycle = testTool.lifecycle([OtelHost]);
     await lifecycle.start();
     try {
       expect(tracing.isOn).toBe(false);
@@ -195,22 +185,16 @@ describe('[1.3] lifecycle', () => {
 
   it('[1.3.2] the lifecycle starts the OTLP exporter and stops it', async () => {
     load({ OTEL_EXPORTER_OTLP_ENDPOINT: 'http://127.0.0.1:9/' });
-    const lifecycle = new Lifecycle({
-      container: new Container({ classes: [OtelHost] }),
-      registry: new Registry(),
-    });
+    const lifecycle = testTool.lifecycle([OtelHost]);
     await lifecycle.start();
     expect(tracing.isOn).toBe(true);
     await lifecycle.stop();
   });
   it('[1.3.3] a broken header value is a ConfigValueError naming the key, never the value', () => {
     load({ OTEL_EXPORTER_OTLP_HEADERS: 'api-key=vendor-secret%ZZ' });
-    let error: unknown;
-    try {
+    const error = testTool.errorOf(() => {
       new OtelHost().start();
-    } catch (e) {
-      error = e;
-    }
+    });
     expect(error).toBeInstanceOf(ConfigValueError);
     expect((error as ConfigValueError).params).toMatchObject({
       key: 'OTEL_EXPORTER_OTLP_HEADERS',

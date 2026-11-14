@@ -9,8 +9,8 @@ import {
   logger,
   ServiceUnavailableError,
   systemInfo,
-  type ConfigSource,
 } from '@leyyo/core';
+import { testTool } from '@leyyo/core/testing';
 import {
   HealthCheckTimeoutError,
   HealthService,
@@ -19,22 +19,8 @@ import {
 } from '@leyyo/app-infra';
 
 function load(values: Record<string, unknown> = {}): void {
-  const source: ConfigSource = {
-    name: 'test',
-    keys: () => Object.keys(values),
-    get: (key) => values[key],
-  };
-  config.load({ sources: [source] });
+  config.load({ sources: [testTool.source(values)] });
 }
-
-const codeOf = (fn: () => unknown): string | undefined => {
-  try {
-    fn();
-  } catch (e) {
-    return e instanceof DeveloperError ? e.code : `not-developer-error: ${String(e)}`;
-  }
-  return undefined;
-};
 
 afterEach(() => {
   config.$testReset();
@@ -130,13 +116,13 @@ describe('[1.1] health checks', () => {
     const health = new HealthService();
     const check = (): Promise<void> => Promise.resolve();
     expect(
-      codeOf(() => {
+      testTool.codeOf(() => {
         health.register({ name: 'Redis_Main', check });
       }),
     ).toBe('leyyo.infra.health.invalid-check-name');
     health.register({ name: 'redis', check });
     expect(
-      codeOf(() => {
+      testTool.codeOf(() => {
         health.register({ name: 'redis', check });
       }),
     ).toBe('leyyo.infra.health.duplicate-check');
@@ -191,12 +177,12 @@ describe('[1.1] health checks', () => {
     });
     expect(serviceInfoReader.read().parts).toEqual({ scheduler: { jobs: ['nightly-report'] } });
     expect(
-      codeOf(() => {
+      testTool.codeOf(() => {
         serviceInfoReader.addPart('scheduler', () => ({}));
       }),
     ).toBe('leyyo.infra.info.duplicate-part');
     expect(
-      codeOf(() => {
+      testTool.codeOf(() => {
         serviceInfoReader.addPart('Bad Name', () => ({}));
       }),
     ).toBe('leyyo.infra.info.invalid-part-name');
