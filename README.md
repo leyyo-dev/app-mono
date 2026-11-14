@@ -29,7 +29,7 @@
 
 Application-level packages of the Leyyo platform for Node.js: what every service needs around its
 own code. The core (`@leyyo/core`) lives in leyyo/common-mono and the server (`@leyyo/server`) in
-leyyo/server-mono; both are installed from the registry. All workspaces share one version.
+leyyo/server-mono; both are installed from the registry. Each workspace versions on its own.
 
 | Workspace     | Folder                     | Package                    | What it is                                                                                                    |
 | ------------- | -------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------- |
