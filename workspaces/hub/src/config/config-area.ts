@@ -1,4 +1,4 @@
-import { config, hub, logger, systemInfo, type HubArea } from '@leyyo/core';
+import { config, hub, hubSigning, logger, systemInfo, type HubArea } from '@leyyo/core';
 import type {
   ConfigResultsReport,
   ConfigSectionResult,
@@ -132,12 +132,16 @@ export class ConfigArea {
       version: values.version,
       results,
     };
-    // Never in the way: the values are applied whether the report goes or not.
-    await transport.send('config.results', report).catch((e: unknown) => {
-      logger
-        .named('leyyo.hub.ConfigArea')
-        .warn('the results of a change could not be told', { version: values.version, cause: e });
-    });
+    // Never in the way: the values are applied whether the report goes or not. Signed with
+    // HUB_REPORT_KEY when it is set, as everything a service sends up: the central application
+    // refuses an unsigned report then (docs/hooks.md of leyyo/common-mono, section 6.12).
+    await Promise.resolve()
+      .then(() => transport.send('config.results', hubSigning.signReport('config.results', report)))
+      .catch((e: unknown) => {
+        logger
+          .named('leyyo.hub.ConfigArea')
+          .warn('the results of a change could not be told', { version: values.version, cause: e });
+      });
   }
 
   /** The results an applier answered (`ChangeResult` of `@leyyo/app-config`), as the report has them. */

@@ -62,4 +62,5 @@ the send starts) is never watched, so a failing transport cannot feed the watche
 The areas that change what a service does are off by default; a change they apply is written
 before it applies, at `warn`, through the audit logger `leyyo.audit.hub` (tagged `audit`). The
 messages are signed: see section 2 of `docs/design.md` and section 6.12 of `docs/hooks.md` in
-leyyo/common-mono.
+leyyo/common-mono. What the areas send up (`config.results`, `errors.raised`) is signed with
+`HUB_REPORT_KEY` of `@leyyo/core` when it is set, as everything a service sends up.

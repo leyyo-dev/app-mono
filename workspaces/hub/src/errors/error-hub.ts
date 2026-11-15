@@ -4,6 +4,7 @@ import {
   config,
   getFqn,
   hub,
+  hubSigning,
   logger,
   setErrorWatcher,
   systemInfo,
@@ -194,7 +195,12 @@ class ErrorHubImpl implements ErrorHub {
       log.warn('a watched error could not be told', { name, cause: e });
     };
     try {
-      this._sending.run(true, () => transport.send('errors.raised', raised)).catch(fail);
+      // Signed with HUB_REPORT_KEY when it is set, as everything a service sends up.
+      this._sending
+        .run(true, () =>
+          transport.send('errors.raised', hubSigning.signReport('errors.raised', raised)),
+        )
+        .catch(fail);
     } catch (e) {
       fail(e);
     }

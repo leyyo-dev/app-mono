@@ -120,6 +120,13 @@ the core part is section 6.12 of `docs/hooks.md` in leyyo/common-mono.
   core through `HubArea.signingKeys()`. Per-area keys are optional: they only add separation when
   different publishers publish different areas (a config server that holds only the config key
   cannot silence the logs); with one central application one key is enough.
+- **Reports signed too** (audit 3, 3.2, 2026-11-15). What the areas send up themselves,
+  `config.results` and `errors.raised`, goes through `hubSigning.signReport(channel, data)` before
+  `transport.send`, like the declarations and resyncs the core sends: with `HUB_REPORT_KEY` set the
+  central application opens every upstream message with `hubSigning.openReport` and refuses an
+  unsigned one, so before this the config results and the watched errors were dropped there
+  silently. Without the key they go unsigned, as before. A key too short to sign with
+  (`leyyo.core.hub.signing-key-short`) fails only the report, logged as the failed send is.
 - **Audited before applied.** A change of the levels, of the watched errors and of the config
   values is written before it applies, at `warn`, through `leyyo.audit.hub` (tagged `audit`); the
   config line names the sections and keys only, never the values. `@leyyo/log-levels` keeps the

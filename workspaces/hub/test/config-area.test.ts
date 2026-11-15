@@ -1,6 +1,6 @@
 import { afterEach, describe, onTestFinished, test } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { Config, config, ConfigKey, Field, hub, Sealed, systemInfo } from '@leyyo/core';
+import { Config, config, ConfigKey, Field, hub, hubSigning, Sealed, systemInfo } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { configChanges } from '@leyyo/app-config';
 import { hubAreas } from '@leyyo/app-hub';
@@ -157,5 +157,33 @@ describe('[3.1] the config area of the hub', () => {
       transport.sent.some((s) => s.channel === 'config.declared'),
       true,
     );
+  });
+
+  test('[3.1.6] with HUB_REPORT_KEY the results go up signed, and the central side opens them', async () => {
+    const key = 'k'.repeat(32);
+    config.load({
+      sources: [testTool.source({ HUB_CONFIG_CAN_CHANGE: 'true', HUB_REPORT_KEY: key })],
+    });
+    config.onChange(OrdersConfig, 'pageSize');
+    const transport = testTool.transport();
+    transport.answer = { version: 1 };
+    hub.use(transport);
+    const lifecycle = testTool.lifecycle();
+    onTestFinished(async () => {
+      await lifecycle.stop();
+      hubSigning.$testReset();
+    });
+    await lifecycle.start();
+    await transport.handlers.get('config.values-changed')?.({
+      version: 2,
+      config: { 'test.hub.orders': { pageSize: 70 } },
+    });
+    const sent = transport.sent.find((s) => s.channel === 'config.results')?.data;
+    assert.ok(sent !== undefined && '$signature' in sent);
+    const opened = hubSigning.openReport('config.results', sent);
+    assert.equal(opened.ok, true);
+    testMatch.like(opened.data, { version: 2 });
+    // Opened as another channel, the signature does not hold.
+    assert.equal(hubSigning.openReport('errors.raised', sent).ok, false);
   });
 });

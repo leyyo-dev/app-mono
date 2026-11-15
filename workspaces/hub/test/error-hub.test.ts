@@ -1,6 +1,15 @@
 import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { BaseError, config, ErrorDef, hub, logger, MultipleError, testResets } from '@leyyo/core';
+import {
+  BaseError,
+  config,
+  ErrorDef,
+  hub,
+  hubSigning,
+  logger,
+  MultipleError,
+  testResets,
+} from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { errorHub, hubAreas, type ErrorRaised } from '@leyyo/app-hub';
 
@@ -187,5 +196,26 @@ describe('[1.1] watched errors', () => {
     // Room again after an off.
     await change?.({ off: ['com.b.*'], on: ['com.d.*'] });
     testMatch.same(errorHub.watched, ['com.a.*', 'com.d.*']);
+  });
+
+  test('[1.1.8] with HUB_REPORT_KEY a watched error goes up signed, and the central side opens it', async () => {
+    config.load({
+      sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true', HUB_REPORT_KEY: 'r'.repeat(32) })],
+    });
+    const central = testTool.transport();
+    central.answer = { on: ['com.acme.invoice.*'], off: [] };
+    hub.use(central);
+    await hub.start();
+    const _error = new InvoiceLockedError({ invoiceId: 8 });
+    const sent = central.sent.find((s) => s.channel === 'errors.raised')?.data;
+    assert.ok(sent !== undefined && '$signature' in sent);
+    const opened = hubSigning.openReport('errors.raised', sent);
+    assert.equal(opened.ok, true);
+    testMatch.like(opened.data, {
+      name: 'com.acme.invoice.InvoiceLockedError',
+      params: { invoiceId: 8 },
+    });
+    assert.ok(_error instanceof InvoiceLockedError);
+    hubSigning.$testReset();
   });
 });
