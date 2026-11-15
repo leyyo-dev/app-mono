@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
 import {
   ComponentStatusItems,
   HealthCheckTimeoutError,
@@ -13,7 +14,7 @@ import en from '../src/assets/i18n/en.json' with { type: 'json' };
 const texts = en as Record<string, Record<string, string> | undefined>;
 
 describe('[5.1] en texts', () => {
-  it('[5.1.1] every literal value has a text', () => {
+  test('[5.1.1] every literal value has a text', () => {
     for (const [fqn, items] of [
       ['leyyo.infra.HealthStatus', HealthStatusItems],
       ['leyyo.infra.ComponentStatus', ComponentStatusItems],
@@ -21,15 +22,15 @@ describe('[5.1] en texts', () => {
       ['leyyo.infra.ServiceStage', ServiceStageItems],
     ] as const) {
       for (const value of items) {
-        expect(texts[fqn]?.[value], `${fqn}.${value}`).toBeTypeOf('string');
+        assert.equal(typeof texts[fqn]?.[value], 'string', `${fqn}.${value}`);
       }
     }
   });
 
-  it('[5.1.2] every error class has a text', () => {
+  test('[5.1.2] every error class has a text', () => {
     const errors = texts['leyyo.infra.error'] ?? {};
     for (const cls of [HealthCheckTimeoutError, MetricsUnauthorizedError]) {
-      expect(errors[cls.name], cls.name).toBeTypeOf('string');
+      assert.equal(typeof errors[cls.name], 'string', cls.name);
     }
   });
 });

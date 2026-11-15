@@ -30,6 +30,10 @@ entry point imports before any other code (`src/guard.ts`).
 
 - Vitest; tests live in each package's `test/` folder as `*.test.ts`, with hierarchical ids
   (`[1.1.2] ...`).
+- `describe`/`test` are imported from `vitest` (never `it`); assertions use `node:assert`
+  (`import { strict as assert } from 'node:assert'`), and `testMatch` of `@leyyo/core/testing`
+  where it has no form (`same`, `like`, `error`, `anyOf`, `text`, `someOf`). Never Vitest's
+  `expect`; ESLint asks for `test` and for an assertion in every test.
 - Shared helpers come from `@leyyo/core/testing` (`testTool`: config sources, `errorOf`, `codeOf`,
   `settle`, a recording hook transport, a lifecycle of its own); never copy them into a test file.
 - Test runs are quiet: console output shows only for failing tests, and test workers write

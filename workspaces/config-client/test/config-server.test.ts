@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { Config, config, ConfigKey, connections, Field, provider } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import { configChanges } from '@leyyo/app-config';
 import { HttpClient, httpClients, MemoryHttpClientProvider } from '@leyyo/http';
 import { configServer } from '@leyyo/app-config-client';
@@ -34,7 +35,7 @@ function serverOf(): ConfigServerMemory {
 }
 
 describe('[1.1] the start', () => {
-  it('[1.1.1] the values of the service and environment are a layer above the others', async () => {
+  test('[1.1.1] the values of the service and environment are a layer above the others', async () => {
     config.load({ sources: [testTool.source({ SRV_TEST_ORDERS_PAGE_SIZE: '30' }, 'env')] });
     const server = serverOf().set('orders-service', 'prod', {
       version: 4,
@@ -43,13 +44,13 @@ describe('[1.1] the start', () => {
     configServer.use({ client: 'config-server', environment: 'prod', service: 'orders-service' });
     const lifecycle = testTool.lifecycle();
     await lifecycle.start();
-    expect(config.get(OrdersConfig).pageSize).toBe(50);
-    expect(configServer.version).toBe(4);
-    expect(server.asked).toEqual(['orders-service/prod']);
+    assert.equal(config.get(OrdersConfig).pageSize, 50);
+    assert.equal(configServer.version, 4);
+    testMatch.same(server.asked, ['orders-service/prod']);
     await lifecycle.stop();
   });
 
-  it('[1.1.2] without the server the service starts below it, and takes its values when it is back', async () => {
+  test('[1.1.2] without the server the service starts below it, and takes its values when it is back', async () => {
     vi.useFakeTimers();
     config.load({ sources: [testTool.source({ SRV_TEST_ORDERS_PAGE_SIZE: '30' }, 'env')] });
     config.onChange(OrdersConfig, 'pageSize');
@@ -61,24 +62,27 @@ describe('[1.1] the start', () => {
     configServer.use({ client: 'config-server', environment: 'prod', service: 'orders-service' });
     const lifecycle = testTool.lifecycle();
     await lifecycle.start();
-    expect(config.get(OrdersConfig).pageSize).toBe(30);
-    expect(connections.find('config-server', 'main')).toMatchObject({
+    assert.equal(config.get(OrdersConfig).pageSize, 30);
+    testMatch.like(connections.find('config-server', 'main'), {
       isUp: false,
       isRequired: false,
     });
     server.isDown = false;
     await vi.advanceTimersByTimeAsync(1000);
-    expect(config.get(OrdersConfig).pageSize).toBe(60);
-    expect(configChanges.audit.at(-1)).toMatchObject({
+    assert.equal(config.get(OrdersConfig).pageSize, 60);
+    testMatch.like(configChanges.audit.at(-1), {
       actor: 'config-server',
       reason: 'the config server is back',
     });
     await lifecycle.stop();
   });
 
-  it('[1.1.3] wrong options are developer errors', () => {
-    expect(() => {
-      configServer.use({ client: '', environment: 'prod', service: 'x' });
-    }).toThrow(expect.objectContaining({ code: 'leyyo.config.server.invalid-options' }));
+  test('[1.1.3] wrong options are developer errors', () => {
+    assert.throws(
+      () => {
+        configServer.use({ client: '', environment: 'prod', service: 'x' });
+      },
+      testMatch.error({ code: 'leyyo.config.server.invalid-options' }),
+    );
   });
 });

@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { BaseError, config, ErrorDef, hub, logger, MultipleError, testResets } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import { errorHub, hubAreas, type ErrorRaised } from '@leyyo/app-hub';
 
 hubAreas.errors();
@@ -17,22 +18,22 @@ class InvoiceLockedError extends BaseError {}
 class ProductMissingError extends BaseError {}
 
 describe('[1.1] watched errors', () => {
-  it('[1.1.1] the errors named on go up when they are created, off stops them, the start takes the whole list', async () => {
+  test('[1.1.1] the errors named on go up when they are created, off stops them, the start takes the whole list', async () => {
     config.load({ sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true' })] });
     const central = testTool.transport();
     central.answer = { on: ['com.acme.invoice.*'], off: [] };
     hub.use(central);
     await hub.start();
-    expect(central.asked).toContain('errors.watched');
-    expect(errorHub.watched).toEqual(['com.acme.invoice.*']);
+    assert.ok(central.asked.includes('errors.watched'));
+    testMatch.same(errorHub.watched, ['com.acme.invoice.*']);
     const raised = (): string[] =>
       central.sent
         .filter((s) => s.channel === 'errors.raised')
         .map((s) => (s.data as { name: string }).name);
     const _first = new InvoiceLockedError({ invoiceId: 7 });
     const _other = new ProductMissingError();
-    expect(raised()).toEqual(['com.acme.invoice.InvoiceLockedError']);
-    expect(central.sent.find((s) => s.channel === 'errors.raised')?.data).toMatchObject({
+    testMatch.same(raised(), ['com.acme.invoice.InvoiceLockedError']);
+    testMatch.like(central.sent.find((s) => s.channel === 'errors.raised')?.data, {
       message: '',
       params: { invoiceId: 7 },
     });
@@ -41,20 +42,20 @@ describe('[1.1] watched errors', () => {
       on: ['com.acme.product.ProductMissingError', 'not valid!'],
       off: ['com.acme.invoice.*'],
     });
-    expect(errorHub.watched).toEqual(['com.acme.product.ProductMissingError']);
+    testMatch.same(errorHub.watched, ['com.acme.product.ProductMissingError']);
     const _again = new InvoiceLockedError();
     const _wrapped = ProductMissingError.from(new Error('gone'));
-    expect(raised()).toEqual([
+    testMatch.same(raised(), [
       'com.acme.invoice.InvoiceLockedError',
       'com.acme.product.ProductMissingError',
     ]);
     await change?.({ service: 'another-service', on: ['*'] });
     await change?.({ off: ['com.acme.product.ProductMissingError'] });
-    expect(errorHub.watched).toEqual([]);
-    expect([_first, _other, _again, _wrapped].length).toBe(4);
+    testMatch.same(errorHub.watched, []);
+    assert.equal([_first, _other, _again, _wrapped].length, 4);
   });
 
-  it('[1.1.2] an error made from one told of already is not told again, however deep', async () => {
+  test('[1.1.2] an error made from one told of already is not told again, however deep', async () => {
     config.load({ sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true' })] });
     const central = testTool.transport();
     central.answer = { on: ['com.acme.*'], off: [] };
@@ -68,14 +69,14 @@ describe('[1.1] watched errors', () => {
     const raised = central.sent
       .filter((s) => s.channel === 'errors.raised')
       .map((s) => (s.data as { name: string }).name);
-    expect(raised).toEqual([
+    testMatch.same(raised, [
       'com.acme.invoice.InvoiceLockedError',
       'com.acme.product.ProductMissingError',
     ]);
-    expect([again, deeper, cast, fresh].length).toBe(4);
+    assert.equal([again, deeper, cast, fresh].length, 4);
   });
 
-  it('[1.1.3] an error goes up as it leaves the service, with the items of a multiple error', async () => {
+  test('[1.1.3] an error goes up as it leaves the service, with the items of a multiple error', async () => {
     config.load({ sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true' })] });
     const central = testTool.transport();
     central.answer = { on: ['*'], off: [] };
@@ -89,18 +90,21 @@ describe('[1.1] watched errors', () => {
       .filter((s) => s.channel === 'errors.raised')
       .map((s) => s.data as ErrorRaised);
     const told = sent.find((r) => r.items !== undefined);
-    expect(told?.items?.map((i) => [i.name, i.params])).toEqual([
-      ['com.acme.invoice.InvoiceLockedError', { invoiceId: 1 }],
-      ['com.acme.product.ProductMissingError', { sku: 'a' }],
-    ]);
-    expect(told).toMatchObject({
-      pod: expect.any(String) as string,
-      at: expect.any(String) as string,
+    testMatch.same(
+      told?.items?.map((i) => [i.name, i.params]),
+      [
+        ['com.acme.invoice.InvoiceLockedError', { invoiceId: 1 }],
+        ['com.acme.product.ProductMissingError', { sku: 'a' }],
+      ],
+    );
+    testMatch.like(told, {
+      pod: testMatch.anyOf(String),
+      at: testMatch.anyOf(String),
     });
-    expect(multiple.name).toBeDefined();
+    assert.notEqual(multiple.name, undefined);
   });
 
-  it('[1.1.4] errors the transport creates while telling one are not watched: no loop', async () => {
+  test('[1.1.4] errors the transport creates while telling one are not watched: no loop', async () => {
     config.load({ sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true' })] });
     const central = testTool.transport();
     central.answer = { on: ['com.acme.*'], off: [] };
@@ -124,27 +128,27 @@ describe('[1.1] watched errors', () => {
     };
     const error = new InvoiceLockedError({ invoiceId: 7 });
     await testTool.settle(20);
-    expect(sends).toBe(1);
-    expect(error.params).toMatchObject({ invoiceId: 7 });
+    assert.equal(sends, 1);
+    testMatch.like(error.params, { invoiceId: 7 });
     // Outside a send the watcher hears again.
     made.push(new ProductMissingError());
     await testTool.settle(20);
-    expect(sends).toBe(2);
-    expect(made.length).toBe(3);
+    assert.equal(sends, 2);
+    assert.equal(made.length, 3);
   });
 
-  it('[1.1.5] off by default: the watch channel is not listened to and nothing is asked', async () => {
+  test('[1.1.5] off by default: the watch channel is not listened to and nothing is asked', async () => {
     config.load({ sources: [testTool.source()] });
     const central = testTool.transport();
     central.answer = { on: ['*'], off: [] };
     hub.use(central);
     await hub.start();
-    expect(central.handlers.has('errors.watch-changed')).toBe(false);
-    expect(central.asked).not.toContain('errors.watched');
-    expect(errorHub.watched).toEqual([]);
+    assert.equal(central.handlers.has('errors.watch-changed'), false);
+    assert.ok(!central.asked.includes('errors.watched'));
+    testMatch.same(errorHub.watched, []);
   });
 
-  it('[1.1.6] a change of the watched errors is audited before it applies', async () => {
+  test('[1.1.6] a change of the watched errors is audited before it applies', async () => {
     config.load({ sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true' })] });
     const central = testTool.transport();
     central.answer = { on: [], off: [] };
@@ -153,11 +157,11 @@ describe('[1.1] watched errors', () => {
     const lines = logger.$testCapture();
     await central.handlers.get('errors.watch-changed')?.({ version: 4, on: ['*'] });
     const audited = lines.find((l) => l.message === 'error watch change from the hub');
-    expect(audited).toMatchObject({ logger: 'leyyo.audit.hub', level: 'warn', tags: ['audit'] });
-    expect(audited?.fields).toMatchObject({ version: 4, on: ['*'], isWhole: false });
+    testMatch.like(audited, { logger: 'leyyo.audit.hub', level: 'warn', tags: ['audit'] });
+    testMatch.like(audited?.fields, { version: 4, on: ['*'], isWhole: false });
   });
 
-  it('[1.1.7] the watched names have a limit; the names past it are skipped with a warning', async () => {
+  test('[1.1.7] the watched names have a limit; the names past it are skipped with a warning', async () => {
     config.load({
       sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true', HUB_ERRORS_MAX_WATCHED: '2' })],
     });
@@ -169,16 +173,19 @@ describe('[1.1] watched errors', () => {
     const change = central.handlers.get('errors.watch-changed');
     await change?.({ on: ['com.a.*', 'com.b.*', 'com.c.*'] });
     await change?.({ on: ['com.d.*', 'com.a.*'] });
-    expect(errorHub.watched).toEqual(['com.a.*', 'com.b.*']);
+    testMatch.same(errorHub.watched, ['com.a.*', 'com.b.*']);
     const skipped = lines.filter(
       (l) => l.message === 'the errors to watch are at their limit; names are skipped',
     );
-    expect(skipped.map((l) => l.fields)).toMatchObject([
-      { maxWatched: 2, skipped: 1 },
-      { maxWatched: 2, skipped: 1 },
-    ]);
+    testMatch.like(
+      skipped.map((l) => l.fields),
+      [
+        { maxWatched: 2, skipped: 1 },
+        { maxWatched: 2, skipped: 1 },
+      ],
+    );
     // Room again after an off.
     await change?.({ off: ['com.b.*'], on: ['com.d.*'] });
-    expect(errorHub.watched).toEqual(['com.a.*', 'com.d.*']);
+    testMatch.same(errorHub.watched, ['com.a.*', 'com.d.*']);
   });
 });

@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { DeveloperError, Injectable, OnReady, runInScope, asl } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import { defineLocalEvent, localEvents, OnLocalEvent } from '@leyyo/app-events';
 
 const CHANGED = defineLocalEvent<{ names: string[] }>('leyyo.test.catalog-changed');
@@ -10,7 +11,7 @@ afterEach(() => {
 });
 
 describe('[1.1] local events', () => {
-  it('[1.1.1] every listener gets the data; a removed one does not', async () => {
+  test('[1.1.1] every listener gets the data; a removed one does not', async () => {
     const seen: string[] = [];
     localEvents.on(CHANGED, (d) => {
       seen.push(`a:${d.names.join(',')}`);
@@ -19,15 +20,15 @@ describe('[1.1] local events', () => {
       await Promise.resolve();
       seen.push(`b:${d.names.join(',')}`);
     });
-    expect(localEvents.count(CHANGED)).toBe(2);
+    assert.equal(localEvents.count(CHANGED), 2);
     await localEvents.emit(CHANGED, { names: ['x'] });
     stop();
     await localEvents.emit(CHANGED, { names: ['y'] });
-    expect(seen).toEqual(['a:x', 'b:x', 'a:y']);
-    expect(localEvents.count(CHANGED)).toBe(1);
+    testMatch.same(seen, ['a:x', 'b:x', 'a:y']);
+    assert.equal(localEvents.count(CHANGED), 1);
   });
 
-  it('[1.1.2] a failing listener is logged and the others go on; emit never rejects', async () => {
+  test('[1.1.2] a failing listener is logged and the others go on; emit never rejects', async () => {
     const seen: string[] = [];
     localEvents.on(CHANGED, () => {
       throw new Error('broken');
@@ -35,29 +36,29 @@ describe('[1.1] local events', () => {
     localEvents.on(CHANGED, () => {
       seen.push('ok');
     });
-    await expect(localEvents.emit(CHANGED, { names: [] })).resolves.toBeUndefined();
-    expect(seen).toEqual(['ok']);
+    await assert.doesNotReject(localEvents.emit(CHANGED, { names: [] }));
+    testMatch.same(seen, ['ok']);
     await localEvents.emit(defineLocalEvent('leyyo.test.nobody-listens'), {});
   });
 
-  it('[1.1.3] listeners run in the context of the caller', async () => {
+  test('[1.1.3] listeners run in the context of the caller', async () => {
     const kinds: string[] = [];
     localEvents.on(CHANGED, () => {
       kinds.push(asl.kind ?? '');
     });
     await runInScope('test', () => localEvents.emit(CHANGED, { names: [] }));
-    expect(kinds).toEqual(['test']);
+    testMatch.same(kinds, ['test']);
   });
 
-  it('[1.1.4] a name that is not dotted kebab-case is a developer error', () => {
+  test('[1.1.4] a name that is not dotted kebab-case is a developer error', () => {
     for (const name of ['changed', 'Leyyo.test.changed', 'leyyo.test.Changed', 'leyyo..x']) {
-      expect(() => defineLocalEvent(name), name).toThrow(DeveloperError);
+      assert.throws(() => defineLocalEvent(name), DeveloperError, name);
     }
   });
 });
 
 describe('[1.2] @OnLocalEvent', () => {
-  it('[1.2.1] the lifecycle attaches the methods before the ready hooks and removes them at stop', async () => {
+  test('[1.2.1] the lifecycle attaches the methods before the ready hooks and removes them at stop', async () => {
     const seen: string[] = [];
     @Injectable()
     class TextCache {
@@ -76,10 +77,10 @@ describe('[1.2] @OnLocalEvent', () => {
     await localEvents.emit(CHANGED, { names: ['running'] });
     await lifecycle.stop();
     await localEvents.emit(CHANGED, { names: ['stopped'] });
-    expect(seen).toEqual(['clear:at-ready', 'clear:running']);
+    testMatch.same(seen, ['clear:at-ready', 'clear:running']);
   });
 
-  it('[1.2.2] only a public instance method listens', () => {
+  test('[1.2.2] only a public instance method listens', () => {
     const call = vi.fn(() => {
       @Injectable()
       class Bad {
@@ -89,6 +90,6 @@ describe('[1.2] @OnLocalEvent', () => {
       }
       return Bad;
     });
-    expect(call).toThrow(DeveloperError);
+    assert.throws(call, DeveloperError);
   });
 });

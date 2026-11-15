@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
 import { config, DeveloperError, getFqn } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   InfraController,
   InfraMetricsController,
@@ -17,7 +18,7 @@ afterEach(() => {
 });
 
 describe('[2.1] metrics', () => {
-  it('[2.1.1] metrics are rendered in the Prometheus text format with the service and env labels', async () => {
+  test('[2.1.1] metrics are rendered in the Prometheus text format with the service and env labels', async () => {
     load({ DEPLOY_ENV: 'staging', INFRA_COLLECT_DEFAULT_METRICS: 'false' });
     const metrics = new MetricsService();
     const created = metrics.createCounter({
@@ -28,51 +29,51 @@ describe('[2.1] metrics', () => {
     metrics.start();
     created.inc({ channel: 'web' });
     const text = await metrics.render();
-    expect(metrics.contentType).toContain('text/plain');
-    expect(text).toContain('orders_created_total{channel="web",env="staging",service=');
-    expect(text).not.toContain('process_cpu');
+    assert.ok(metrics.contentType.includes('text/plain'));
+    assert.ok(text.includes('orders_created_total{channel="web",env="staging",service='));
+    assert.ok(!text.includes('process_cpu'));
   });
 
-  it('[2.1.2] the process metrics are collected unless turned off', async () => {
+  test('[2.1.2] the process metrics are collected unless turned off', async () => {
     load();
     const metrics = new MetricsService();
     metrics.start();
     metrics.start();
-    expect(await metrics.render()).toContain('process_cpu_user_seconds_total');
+    assert.ok((await metrics.render()).includes('process_cpu_user_seconds_total'));
   });
 
-  it('[2.1.3] a metric name is taken once', () => {
+  test('[2.1.3] a metric name is taken once', () => {
     const metrics = new MetricsService();
     metrics.createGauge({ name: 'queue_size', help: 'Size of the queue' });
     const error = testTool.errorOf(() =>
       metrics.createHistogram({ name: 'queue_size', help: 'Again' }),
     );
-    expect(error).toBeInstanceOf(DeveloperError);
-    expect((error as DeveloperError).code).toBe('leyyo.infra.metrics.duplicate');
+    assert.ok(error instanceof DeveloperError);
+    assert.equal(error.code, 'leyyo.infra.metrics.duplicate');
   });
 
-  it('[2.1.4] without a token the metrics are closed, except locally and in development', async () => {
+  test('[2.1.4] without a token the metrics are closed, except locally and in development', async () => {
     const allowed = async (values: Record<string, unknown>): Promise<boolean> => {
       config.$testReset();
       load(values);
       return (await metricsAccess.check({ headers: {} })).isAllowed;
     };
-    expect(await allowed({ DEPLOY_ENV: 'production' })).toBe(false);
-    expect(await allowed({ DEPLOY_ENV: 'staging' })).toBe(false);
-    expect(await allowed({ DEPLOY_ENV: 'test' })).toBe(false);
-    expect(await allowed({ DEPLOY_ENV: 'development' })).toBe(true);
-    expect(await allowed({ DEPLOY_ENV: 'production', IS_LOCAL: 'true' })).toBe(true);
-    expect(await metricsAccess.check({ headers: {} })).toEqual({ isAllowed: true });
+    assert.equal(await allowed({ DEPLOY_ENV: 'production' }), false);
+    assert.equal(await allowed({ DEPLOY_ENV: 'staging' }), false);
+    assert.equal(await allowed({ DEPLOY_ENV: 'test' }), false);
+    assert.equal(await allowed({ DEPLOY_ENV: 'development' }), true);
+    assert.equal(await allowed({ DEPLOY_ENV: 'production', IS_LOCAL: 'true' }), true);
+    testMatch.same(await metricsAccess.check({ headers: {} }), { isAllowed: true });
     config.$testReset();
     load({ DEPLOY_ENV: 'production' });
-    expect(await metricsAccess.check({ headers: {} })).toEqual({
+    testMatch.same(await metricsAccess.check({ headers: {} }), {
       isAllowed: false,
       challenge: 'Bearer',
     });
   });
 
-  it('[2.1.5] the infra controllers have Leyyo FQNs, so a bulk request never reaches them', () => {
-    expect(getFqn(InfraController)).toBe('leyyo.infra.InfraController');
-    expect(getFqn(InfraMetricsController)).toBe('leyyo.infra.InfraMetricsController');
+  test('[2.1.5] the infra controllers have Leyyo FQNs, so a bulk request never reaches them', () => {
+    assert.equal(getFqn(InfraController), 'leyyo.infra.InfraController');
+    assert.equal(getFqn(InfraMetricsController), 'leyyo.infra.InfraMetricsController');
   });
 });

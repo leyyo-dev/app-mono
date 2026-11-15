@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, test } from 'vitest';
+import { strict as assert } from 'node:assert';
 import {
   Config,
   config,
@@ -12,7 +13,7 @@ import {
   Sealed,
   Secret,
 } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   CHANGE_AUDIT_LIMIT,
   ConfigChangeRefusedError,
@@ -49,7 +50,7 @@ afterEach(() => {
 });
 
 describe('[1.1] applying a change', () => {
-  it('[1.1.1] changes the fields someone listens to, field listeners first, and keeps an audit', async () => {
+  test('[1.1.1] changes the fields someone listens to, field listeners first, and keeps an audit', async () => {
     load();
     const seen: string[] = [];
     config.onChange(DbConfig, (changes) => {
@@ -62,63 +63,66 @@ describe('[1.1] applying a change', () => {
       { 'config.test.db': { poolSize: '20', timeoutMs: 2_000 } },
       { actor: 'ops', reason: 'load' },
     );
-    expect(result).toMatchObject({ section: 'config.test.db', outcome: 'applied' });
-    expect(config.get(DbConfig)).toMatchObject({ poolSize: 20, timeoutMs: 2_000 });
-    expect(seen).toEqual(['field 10->20', 'section poolSize,timeoutMs']);
-    expect(configChanges.audit.at(-1)).toMatchObject({
+    testMatch.like(result, { section: 'config.test.db', outcome: 'applied' });
+    testMatch.like(config.get(DbConfig), { poolSize: 20, timeoutMs: 2_000 });
+    testMatch.same(seen, ['field 10->20', 'section poolSize,timeoutMs']);
+    testMatch.like(configChanges.audit.at(-1), {
       actor: 'ops',
       reason: 'load',
       outcome: 'applied',
       changes: { poolSize: { previous: 10, next: 20 } },
     });
-    expect(config.report().find((r) => r.key === 'config.test.db.poolSize')?.source).toBe('change');
+    assert.equal(
+      config.report().find((r) => r.key === 'config.test.db.poolSize')?.source,
+      'change',
+    );
     // The same values again change nothing and call nobody.
     const [again] = await configChanges.apply(
       { 'config.test.db': { poolSize: 20 } },
       { actor: 'ops' },
     );
-    expect(again?.outcome).toBe('unchanged');
-    expect(seen).toHaveLength(2);
+    assert.equal(again?.outcome, 'unchanged');
+    assert.equal(seen.length, 2);
   });
 
-  it('[1.1.2] without a listener the values stay as loaded', async () => {
+  test('[1.1.2] without a listener the values stay as loaded', async () => {
     load();
     const [result] = await configChanges.apply(
       { 'config.test.cache': { ttlMs: 5 } },
       { actor: 'ops' },
     );
-    expect(result?.outcome).toBe('unchanged');
-    expect(config.get(CacheConfig).ttlMs).toBe(60_000);
+    assert.equal(result?.outcome, 'unchanged');
+    assert.equal(config.get(CacheConfig).ttlMs, 60_000);
     // A field listener opens only its field.
     config.onChange(DbConfig, 'timeoutMs');
     await configChanges.apply(
       { 'config.test.db': { timeoutMs: 5, poolSize: 50 } },
       { actor: 'ops' },
     );
-    expect(config.get(DbConfig)).toMatchObject({ timeoutMs: 5, poolSize: 10 });
+    testMatch.like(config.get(DbConfig), { timeoutMs: 5, poolSize: 10 });
   });
 
-  it('[1.1.3] sealed and secret keys are dropped silently; a rotation changes secrets', async () => {
+  test('[1.1.3] sealed and secret keys are dropped silently; a rotation changes secrets', async () => {
     load();
     config.onChange(DbConfig);
     const [dropped] = await configChanges.apply(
       { 'config.test.db': { host: 'other', password: 'new' } },
       { actor: 'x' },
     );
-    expect(dropped?.outcome).toBe('unchanged');
-    expect(config.get(DbConfig)).toMatchObject({ host: 'db.local', password: 's3cret' });
+    assert.equal(dropped?.outcome, 'unchanged');
+    testMatch.like(config.get(DbConfig), { host: 'db.local', password: 's3cret' });
     const [rotated] = await configChanges.apply(
       { 'config.test.db': { host: 'other', password: 'rotated' } },
       { actor: 'vault', isRotation: true },
     );
-    expect(rotated?.changes).toEqual({ password: { previous: '***', next: '***' } });
-    expect(config.get(DbConfig)).toMatchObject({ host: 'db.local', password: 'rotated' });
-    expect(configChanges.audit.at(-1)?.changes).toEqual({
+    testMatch.same(rotated?.changes, { password: { previous: '***', next: '***' } });
+    testMatch.like(config.get(DbConfig), { host: 'db.local', password: 'rotated' });
+    testMatch.same(configChanges.audit.at(-1)?.changes, {
       password: { previous: '***', next: '***' },
     });
   });
 
-  it('[1.1.4] unknown sections and keys, and values that do not fit, refuse the whole change of the section', async () => {
+  test('[1.1.4] unknown sections and keys, and values that do not fit, refuse the whole change of the section', async () => {
     load();
     config.onChange(DbConfig);
     const results = await configChanges.apply(
@@ -128,19 +132,22 @@ describe('[1.1] applying a change', () => {
       },
       { actor: 'x' },
     );
-    expect(results.map((r) => r.outcome)).toEqual(['refused', 'refused']);
-    expect(results[1]?.error?.message).toContain('unknown key port');
+    testMatch.same(
+      results.map((r) => r.outcome),
+      ['refused', 'refused'],
+    );
+    assert.ok(results[1]?.error?.message.includes('unknown key port'));
     for (const values of [{ poolSize: 'many' }, { poolSize: 500 }, { poolSize: 13 }]) {
       const [result] = await configChanges.apply({ 'config.test.db': values }, { actor: 'x' });
-      expect(result?.error).toBeInstanceOf(ConfigChangeRefusedError);
-      expect(result?.error?.group).toBe('validation');
-      expect(result?.error?.params).toMatchObject({ $status: 422, section: 'config.test.db' });
+      assert.ok(result?.error instanceof ConfigChangeRefusedError);
+      assert.equal(result.error.group, 'validation');
+      testMatch.like(result.error.params, { $status: 422, section: 'config.test.db' });
     }
-    expect(config.get(DbConfig).poolSize).toBe(10);
-    expect(configChanges.audit).toHaveLength(0);
+    assert.equal(config.get(DbConfig).poolSize, 10);
+    assert.equal(configChanges.audit.length, 0);
   });
 
-  it('[1.1.5] a failing listener rolls the section back and tells those that ran', async () => {
+  test('[1.1.5] a failing listener rolls the section back and tells those that ran', async () => {
     load();
     const calls: number[] = [];
     @Injectable()
@@ -159,14 +166,14 @@ describe('[1.1] applying a change', () => {
       { 'config.test.db': { poolSize: 99 } },
       { actor: 'x', container },
     );
-    expect(result?.outcome).toBe('rolled-back');
-    expect(result?.error).toBeInstanceOf(ConfigChangeRolledBackError);
-    expect(config.get(DbConfig).poolSize).toBe(10);
-    expect(calls).toEqual([99, 10]);
-    expect(configChanges.audit.at(-1)?.outcome).toBe('rolled-back');
+    assert.equal(result?.outcome, 'rolled-back');
+    assert.ok(result.error instanceof ConfigChangeRolledBackError);
+    assert.equal(config.get(DbConfig).poolSize, 10);
+    testMatch.same(calls, [99, 10]);
+    assert.equal(configChanges.audit.at(-1)?.outcome, 'rolled-back');
   });
 
-  it('[1.1.6] async listeners are awaited, one change of a section at a time', async () => {
+  test('[1.1.6] async listeners are awaited, one change of a section at a time', async () => {
     load();
     const order: string[] = [];
     config.onChange(DbConfig, 'poolSize', async (next) => {
@@ -178,23 +185,23 @@ describe('[1.1] applying a change', () => {
       configChanges.apply({ 'config.test.db': { poolSize: 20 } }, { actor: 'a' }),
       configChanges.apply({ 'config.test.db': { poolSize: 30 } }, { actor: 'b' }),
     ]);
-    expect(order).toEqual(['start 20', 'end 20', 'start 30', 'end 30']);
-    expect(config.get(DbConfig).poolSize).toBe(30);
+    testMatch.same(order, ['start 20', 'end 20', 'start 30', 'end 30']);
+    assert.equal(config.get(DbConfig).poolSize, 30);
   });
 
-  it('[1.1.7] @InjectConfig always reads the current values', async () => {
+  test('[1.1.7] @InjectConfig always reads the current values', async () => {
     load();
     config.onChange(DbConfig, 'poolSize');
     class Uses {
       @InjectConfig(DbConfig) accessor db!: DbConfig;
     }
     const uses = new Uses();
-    expect(uses.db.poolSize).toBe(10);
+    assert.equal(uses.db.poolSize, 10);
     await configChanges.apply({ 'config.test.db': { poolSize: 30 } }, { actor: 'x' });
-    expect(uses.db.poolSize).toBe(30);
+    assert.equal(uses.db.poolSize, 30);
   });
 
-  it('[1.1.8] the audit keeps only the newest CHANGE_AUDIT_LIMIT changes', async () => {
+  test('[1.1.8] the audit keeps only the newest CHANGE_AUDIT_LIMIT changes', async () => {
     load();
     config.onChange(DbConfig, 'poolSize');
     const total = CHANGE_AUDIT_LIMIT + 5;
@@ -204,12 +211,12 @@ describe('[1.1] applying a change', () => {
         { actor: `a${String(index)}` },
       );
     }
-    expect(configChanges.audit).toHaveLength(CHANGE_AUDIT_LIMIT);
-    expect(configChanges.audit[0]?.actor).toBe('a6');
-    expect(configChanges.audit.at(-1)?.actor).toBe(`a${String(total)}`);
+    assert.equal(configChanges.audit.length, CHANGE_AUDIT_LIMIT);
+    assert.equal(configChanges.audit[0]?.actor, 'a6');
+    assert.equal(configChanges.audit.at(-1)?.actor, `a${String(total)}`);
   });
 
-  it('[1.1.9] a listener that never settles is given up: the section is rolled back and the queue goes on', async () => {
+  test('[1.1.9] a listener that never settles is given up: the section is rolled back and the queue goes on', async () => {
     config.load({
       sources: [
         testTool.source(
@@ -230,23 +237,23 @@ describe('[1.1] applying a change', () => {
       configChanges.apply({ 'config.test.db': { poolSize: 77 } }, { actor: 'a' }),
       configChanges.apply({ 'config.test.db': { poolSize: 30 } }, { actor: 'b' }),
     ]);
-    expect(performance.now() - started).toBeLessThan(1000);
-    expect(stuck?.outcome).toBe('rolled-back');
-    expect(stuck?.error).toBeInstanceOf(ConfigChangeRolledBackError);
-    expect(stuck?.error?.$causes[0]).toBeInstanceOf(ConfigChangeTimeoutError);
-    expect(next?.outcome).toBe('applied');
-    expect(config.get(DbConfig).poolSize).toBe(30);
+    assert.ok(performance.now() - started < 1000);
+    assert.equal(stuck?.outcome, 'rolled-back');
+    assert.ok(stuck.error instanceof ConfigChangeRolledBackError);
+    assert.ok(stuck.error.$causes[0] instanceof ConfigChangeTimeoutError);
+    assert.equal(next?.outcome, 'applied');
+    assert.equal(config.get(DbConfig).poolSize, 30);
     // The field listener took 77, took it back, then took 30.
-    expect(calls).toEqual([77, 10, 30]);
+    testMatch.same(calls, [77, 10, 30]);
   });
 });
 
 describe('[1.2] schema, remote sources and the lifecycle', () => {
-  it('[1.2.1] the schema marks sealed, secret and open fields', () => {
+  test('[1.2.1] the schema marks sealed, secret and open fields', () => {
     load();
     config.onChange(DbConfig, 'poolSize');
     const db = configChanges.schema().find((s) => s.name === 'config.test.db');
-    expect(db?.fields).toEqual([
+    testMatch.same(db?.fields, [
       { field: 'host', key: 'host', isSealed: true, isSecret: false, isOpen: false },
       { field: 'password', key: 'password', isSealed: false, isSecret: true, isOpen: false },
       { field: 'poolSize', key: 'poolSize', isSealed: false, isSecret: false, isOpen: true },
@@ -254,7 +261,7 @@ describe('[1.2] schema, remote sources and the lifecycle', () => {
     ]);
   });
 
-  it('[1.2.2] remote values are start values: every field takes them; a failing source fails the load', async () => {
+  test('[1.2.2] remote values are start values: every field takes them; a failing source fails the load', async () => {
     load();
     configChanges.useRemote({
       name: 'vault',
@@ -262,14 +269,14 @@ describe('[1.2] schema, remote sources and the lifecycle', () => {
         Promise.resolve({ CHG_DB_PASSWORD: 'from-vault', 'config.test.db': { host: 'remote' } }),
     });
     await configChanges.loadRemote();
-    expect(config.get(DbConfig)).toMatchObject({ password: 'from-vault', host: 'remote' });
-    expect(config.report().find((r) => r.key === 'CHG_DB_PASSWORD')?.source).toBe('vault');
+    testMatch.like(config.get(DbConfig), { password: 'from-vault', host: 'remote' });
+    assert.equal(config.report().find((r) => r.key === 'CHG_DB_PASSWORD')?.source, 'vault');
     configChanges.useRemote({ name: 'broken', load: () => Promise.reject(new Error('down')) });
-    await expect(configChanges.loadRemote()).rejects.toThrow(ConfigLoadError);
-    expect(config.get(DbConfig).password).toBe('from-vault');
+    await assert.rejects(configChanges.loadRemote(), ConfigLoadError);
+    assert.equal(config.get(DbConfig).password, 'from-vault');
   });
 
-  it('[1.2.3] the lifecycle loads remote sources at bootstrap and checks listeners at start', async () => {
+  test('[1.2.3] the lifecycle loads remote sources at bootstrap and checks listeners at start', async () => {
     load();
     configChanges.useRemote({
       name: 'server',
@@ -277,7 +284,7 @@ describe('[1.2] schema, remote sources and the lifecycle', () => {
     });
     const lifecycle = testTool.lifecycle();
     await lifecycle.start();
-    expect(config.get(CacheConfig).ttlMs).toBe(7);
+    assert.equal(config.get(CacheConfig).ttlMs, 7);
     await lifecycle.stop();
 
     @Injectable()
@@ -287,8 +294,11 @@ describe('[1.2] schema, remote sources and the lifecycle', () => {
       }
     }
     const failing = testTool.lifecycle([Wrong]);
-    await expect(failing.start()).rejects.toMatchObject({
-      code: 'leyyo.core.config.listen-locked-field',
-    });
+    await assert.rejects(
+      failing.start(),
+      testMatch.error({
+        code: 'leyyo.core.config.listen-locked-field',
+      }),
+    );
   });
 });

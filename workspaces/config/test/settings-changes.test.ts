@@ -1,4 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
+import { afterEach, beforeEach, describe, onTestFinished, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
+import { testMatch } from '@leyyo/core/testing';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -44,7 +46,7 @@ afterEach(() => {
 });
 
 describe('[2.1] settings while running', () => {
-  it('[2.1.1] a settings server wins over the files at the start', async () => {
+  test('[2.1.1] a settings server wins over the files at the start', async () => {
     write({ 'test.settings.WorkerSettings': { batchSize: 100 } });
     settings.load();
     settingsChanges.useRemote({
@@ -52,10 +54,10 @@ describe('[2.1] settings while running', () => {
       load: () => Promise.resolve({ 'test.settings.WorkerSettings': { batchSize: 50 } }),
     });
     await settingsChanges.loadRemote();
-    expect(settings.get(WorkerSettings).batchSize).toBe(50);
+    assert.equal(settings.get(WorkerSettings).batchSize, 50);
   });
 
-  it('[2.1.2] a change reaches the fields someone listens to; sealed ones are dropped', async () => {
+  test('[2.1.2] a change reaches the fields someone listens to; sealed ones are dropped', async () => {
     settings.load();
     const seen: unknown[] = [];
     settings.onChange(WorkerSettings, (changes) => {
@@ -65,29 +67,32 @@ describe('[2.1] settings while running', () => {
       { 'test.settings.WorkerSettings': { batchSize: 300, threads: 8 } },
       { actor: 'ops', reason: 'load test' },
     );
-    expect(result?.outcome).toBe('applied');
-    expect(settings.get(WorkerSettings)).toMatchObject({ batchSize: 300, threads: 4 });
-    expect(seen).toEqual([{ batchSize: { previous: 500, next: 300 } }]);
-    expect(settingsChanges.audit.at(-1)).toMatchObject({ actor: 'ops', reason: 'load test' });
+    assert.equal(result?.outcome, 'applied');
+    testMatch.like(settings.get(WorkerSettings), { batchSize: 300, threads: 4 });
+    testMatch.same(seen, [{ batchSize: { previous: 500, next: 300 } }]);
+    testMatch.like(settingsChanges.audit.at(-1), { actor: 'ops', reason: 'load test' });
   });
 
-  it('[2.1.3] unknown sections, unknown fields and values that do not fit are refused', async () => {
+  test('[2.1.3] unknown sections, unknown fields and values that do not fit are refused', async () => {
     settings.load();
     settings.onChange(WorkerSettings);
     const results = await settingsChanges.apply(
       { 'test.settings.Nope': { a: 1 }, 'test.settings.WorkerSettings': { nope: 1 } },
       { actor: 'ops' },
     );
-    expect(results.map((r) => r.outcome)).toEqual(['refused', 'refused']);
+    testMatch.same(
+      results.map((r) => r.outcome),
+      ['refused', 'refused'],
+    );
     const [invalid] = await settingsChanges.apply(
       { 'test.settings.WorkerSettings': { batchSize: 'x' } },
       { actor: 'ops' },
     );
-    expect(invalid?.error).toBeInstanceOf(ConfigChangeRefusedError);
-    expect(settings.get(WorkerSettings).batchSize).toBe(500);
+    assert.ok(invalid?.error instanceof ConfigChangeRefusedError);
+    assert.equal(settings.get(WorkerSettings).batchSize, 500);
   });
 
-  it('[2.1.4] a failing listener rolls the change back', async () => {
+  test('[2.1.4] a failing listener rolls the change back', async () => {
     settings.load();
     settings.onChange(WorkerSettings, 'batchSize', (next) => {
       if (next === 1) {
@@ -98,12 +103,12 @@ describe('[2.1] settings while running', () => {
       { 'test.settings.WorkerSettings': { batchSize: 1 } },
       { actor: 'ops' },
     );
-    expect(result?.outcome).toBe('rolled-back');
-    expect(settings.get(WorkerSettings).batchSize).toBe(500);
-    expect(settingsChanges.audit.at(-1)?.outcome).toBe('rolled-back');
+    assert.equal(result?.outcome, 'rolled-back');
+    assert.equal(settings.get(WorkerSettings).batchSize, 500);
+    assert.equal(settingsChanges.audit.at(-1)?.outcome, 'rolled-back');
   });
 
-  it('[2.1.5] a changed file is applied to the fields that listen while watching', async () => {
+  test('[2.1.5] a changed file is applied to the fields that listen while watching', async () => {
     write({ 'test.settings.WorkerSettings': { batchSize: 100, pauseMs: 1 } });
     settings.load();
     settings.onChange(WorkerSettings, 'batchSize');
@@ -114,11 +119,11 @@ describe('[2.1] settings while running', () => {
     await vi.waitFor(
       () => {
         write({ 'test.settings.WorkerSettings': { batchSize: 70, pauseMs: 2 } });
-        expect(settings.get(WorkerSettings).batchSize).toBe(70);
+        assert.equal(settings.get(WorkerSettings).batchSize, 70);
       },
       { timeout: 3000, interval: 100 },
     );
-    expect(settings.get(WorkerSettings)).toMatchObject({ batchSize: 70, pauseMs: 1 });
-    expect(settingsChanges.audit.at(-1)?.actor).toBe('file');
+    testMatch.like(settings.get(WorkerSettings), { batchSize: 70, pauseMs: 1 });
+    assert.equal(settingsChanges.audit.at(-1)?.actor, 'file');
   });
 });

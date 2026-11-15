@@ -1,6 +1,7 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
 import type { DeveloperError } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   config,
   ConflictError,
@@ -111,7 +112,7 @@ afterAll(() => {
 });
 
 describe('[1.1] bulk requests', () => {
-  it('[1.1.1] runs the entries through the routes; results come by the same keys', async () => {
+  test('[1.1.1] runs the entries through the routes; results come by the same keys', async () => {
     load();
     const reply = await bulk(
       {
@@ -125,23 +126,23 @@ describe('[1.1] bulk requests', () => {
       },
       { 'correlation-id': 'bulk-1', 'accept-language': 'en', 'content-type': 'application/json' },
     );
-    expect(reply.status).toBe(200);
+    assert.equal(reply.status, 200);
     const results = reply.body as BulkResponseBody;
-    expect(Object.keys(results)).toEqual(['one', 'created']);
-    expect(results['one']).toMatchObject({
+    testMatch.same(Object.keys(results), ['one', 'created']);
+    testMatch.like(results['one'], {
       status: 200,
       statusMessage: 'OK',
       body: { id: 7, title: 'limit 5' },
     });
-    expect(results['one']?.headers['Correlation-Id']).toBe('bulk-1');
-    expect(results['created']).toMatchObject({
+    assert.equal(results['one']?.headers['Correlation-Id'], 'bulk-1');
+    testMatch.like(results['created'], {
       status: 201,
       statusMessage: 'Created',
       body: { id: 9, title: 'new tr' },
     });
   });
 
-  it('[1.1.2] an entry fails alone: handler errors, unknown routes, a nested bulk', async () => {
+  test('[1.1.2] an entry fails alone: handler errors, unknown routes, a nested bulk', async () => {
     load();
     const results = (
       await bulk({
@@ -151,43 +152,43 @@ describe('[1.1] bulk requests', () => {
         ok: { method: 'GET', path: '/orders/1' },
       })
     ).body as BulkResponseBody;
-    expect(results['locked']).toMatchObject({
+    testMatch.like(results['locked'], {
       status: 409,
       body: { name: 'leyyo.core.ConflictError' },
     });
-    expect(results['missing']).toMatchObject({
+    testMatch.like(results['missing'], {
       status: 404,
       body: { name: 'leyyo.http.RouteNotFoundError' },
     });
-    expect(results['nested']).toMatchObject({
+    testMatch.like(results['nested'], {
       status: 400,
       body: { name: 'leyyo.bulk.NestedBulkError' },
     });
-    expect(results['ok']?.status).toBe(200);
+    assert.equal(results['ok']?.status, 200);
   });
 
-  it('[1.1.3] a body that is not entries by key is 400, too many entries 413', async () => {
+  test('[1.1.3] a body that is not entries by key is 400, too many entries 413', async () => {
     load({ BULK_MAX_ENTRIES: '2' });
     const invalid = await bulk([{ method: 'GET', path: '/orders/1' }]);
-    expect(invalid.status).toBe(400);
-    expect(invalid.body).toMatchObject({ name: 'leyyo.bulk.BulkBodyInvalidError' });
+    assert.equal(invalid.status, 400);
+    testMatch.like(invalid.body, { name: 'leyyo.bulk.BulkBodyInvalidError' });
     const wrongMethod = await bulk({ a: { method: 'HEAD', path: '/orders/1' } });
-    expect(wrongMethod.body).toMatchObject({
+    testMatch.like(wrongMethod.body, {
       name: 'leyyo.bulk.BulkBodyInvalidError',
       params: { key: 'a', field: 'method' },
     });
     const wrongPath = await bulk({ a: { method: 'GET', path: '/orders/1?limit=5' } });
-    expect(wrongPath.body).toMatchObject({ params: { key: 'a', field: 'path' } });
+    testMatch.like(wrongPath.body, { params: { key: 'a', field: 'path' } });
     const many = await bulk({
       a: { method: 'GET', path: '/orders/1' },
       b: { method: 'GET', path: '/orders/2' },
       c: { method: 'GET', path: '/orders/3' },
     });
-    expect(many.status).toBe(413);
-    expect(many.body).toMatchObject({ name: 'leyyo.bulk.BulkTooLargeError' });
+    assert.equal(many.status, 413);
+    testMatch.like(many.body, { name: 'leyyo.bulk.BulkTooLargeError' });
   });
 
-  it('[1.1.4] at most BULK_CONCURRENCY entries run at the same time', async () => {
+  test('[1.1.4] at most BULK_CONCURRENCY entries run at the same time', async () => {
     load({ BULK_CONCURRENCY: '2' });
     mostRunning = 0;
     const entries = Object.fromEntries(
@@ -197,13 +198,17 @@ describe('[1.1] bulk requests', () => {
       ]),
     );
     const results = (await bulk(entries)).body as BulkResponseBody;
-    expect(Object.values(results).every((r) => r.status === 200)).toBe(true);
-    expect(mostRunning).toBe(2);
+    assert.equal(
+      Object.values(results).every((r) => r.status === 200),
+      true,
+    );
+    assert.equal(mostRunning, 2);
   });
 
-  it('[1.1.5] Leyyo endpoints are 404 for an entry and never run, in any spelling', async () => {
+  test('[1.1.5] Leyyo endpoints are 404 for an entry and never run, in any spelling', async () => {
     load();
-    expect((await memory.inject({ method: 'GET', path: '/orders-api/probes/info' })).status).toBe(
+    assert.equal(
+      (await memory.inject({ method: 'GET', path: '/orders-api/probes/info' })).status,
       200,
     );
     internalCalls = 0;
@@ -218,29 +223,30 @@ describe('[1.1] bulk requests', () => {
       })
     ).body as BulkResponseBody;
     for (const key of ['info', 'upper', 'doubled', 'docs', 'reserved']) {
-      expect(results[key]).toMatchObject({
+      testMatch.like(results[key], {
         status: 404,
         body: { name: 'leyyo.http.RouteNotFoundError' },
       });
     }
-    expect(results['ok']?.status).toBe(200);
-    expect(internalCalls).toBe(0);
+    assert.equal(results['ok']?.status, 200);
+    assert.equal(internalCalls, 0);
   });
 });
 
 describe('[1.2] one copy per process', () => {
-  it('[1.2.1] the key is set on globalThis under the shared symbol', () => {
-    expect((globalThis as Record<symbol, unknown>)[Symbol.for('@leyyo/app-bulk/registry')]).toBe(
+  test('[1.2.1] the key is set on globalThis under the shared symbol', () => {
+    assert.equal(
+      (globalThis as Record<symbol, unknown>)[Symbol.for('@leyyo/app-bulk/registry')],
       true,
     );
-    expect(packageGuard.has('@leyyo/app-bulk')).toBe(true);
+    assert.equal(packageGuard.has('@leyyo/app-bulk'), true);
   });
 
-  it('[1.2.2] importing the package again throws a duplicate-package error with its name', async () => {
+  test('[1.2.2] importing the package again throws a duplicate-package error with its name', async () => {
     vi.resetModules();
     packageGuard.$testReset('@leyyo/core');
     const error = await testTool.rejectionOf(import('@leyyo/app-bulk'));
-    expect((error as DeveloperError).code).toBe('leyyo.core.package.duplicate');
-    expect((error as DeveloperError).params['packageName']).toBe('@leyyo/app-bulk');
+    assert.equal((error as DeveloperError).code, 'leyyo.core.package.duplicate');
+    assert.equal((error as DeveloperError).params['packageName'], '@leyyo/app-bulk');
   });
 });

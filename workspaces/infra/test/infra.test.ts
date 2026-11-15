@@ -1,6 +1,7 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, test, vi } from 'vitest';
+import { strict as assert } from 'node:assert';
 import type { DeveloperError, Lifecycle } from '@leyyo/core';
-import { testTool } from '@leyyo/core/testing';
+import { testMatch, testTool } from '@leyyo/core/testing';
 import { config, packageGuard, provider } from '@leyyo/core';
 import { httpServer, HttpServerHost, MemoryHttpProvider } from '@leyyo/server';
 import {
@@ -42,56 +43,60 @@ describe('[4.1] infra endpoints', () => {
     config.$testReset();
   });
 
-  it('[4.1.1] probes before and after the start: startup and readiness follow the lifecycle', async () => {
-    expect(new InfraController().startup(undefined)).toEqual({ status: 'DOWN' });
+  test('[4.1.1] probes before and after the start: startup and readiness follow the lifecycle', async () => {
+    testMatch.same(new InfraController().startup(undefined), { status: 'DOWN' });
     const listeners = SHUTDOWN_SIGNALS.map((s) => process.listenerCount(s));
     await lifecycle.start();
-    expect(SHUTDOWN_SIGNALS.map((s) => process.listenerCount(s))).toEqual(
+    testMatch.same(
+      SHUTDOWN_SIGNALS.map((s) => process.listenerCount(s)),
       listeners.map((n) => n + 1),
     );
-    expect((await get('/live')).body).toEqual({ status: 'UP' });
+    testMatch.same((await get('/live')).body, { status: 'UP' });
     const startup = await get('/startup');
-    expect(startup.status).toBe(200);
-    expect(startup.headers['Cache-Control']).toBe('no-store');
+    assert.equal(startup.status, 200);
+    assert.equal(startup.headers['Cache-Control'], 'no-store');
     health.register({ name: 'db', check: () => Promise.resolve() });
     const ready = await get('/ready');
-    expect(ready.status).toBe(200);
-    expect(ready.body).toMatchObject({ status: 'UP', components: { db: { status: 'UP' } } });
+    assert.equal(ready.status, 200);
+    testMatch.like(ready.body, { status: 'UP', components: { db: { status: 'UP' } } });
     const info = await get('/info');
-    expect(info.headers['Cache-Control']).toBe('no-store');
-    expect(info.body).toMatchObject({ stage: 'ready' });
-    expect(typeof (info.body as { hostname: unknown }).hostname).toBe('string');
+    assert.equal(info.headers['Cache-Control'], 'no-store');
+    testMatch.like(info.body, { stage: 'ready' });
+    assert.equal(typeof (info.body as { hostname: unknown }).hostname, 'string');
   });
 
-  it('[4.1.2] metrics are text, behind the bearer token', async () => {
+  test('[4.1.2] metrics are text, behind the bearer token', async () => {
     metrics.createCounter({ name: 'infra_test_total', help: 'A test counter' }).inc();
     const denied = await get('/metrics');
-    expect(denied.status).toBe(401);
-    expect(denied.headers['WWW-Authenticate']).toBe('Bearer');
-    expect(denied.body).toMatchObject({ name: 'leyyo.infra.MetricsUnauthorizedError' });
-    expect((await get('/metrics', { Authorization: 'Bearer wrong' })).status).toBe(401);
+    assert.equal(denied.status, 401);
+    assert.equal(denied.headers['WWW-Authenticate'], 'Bearer');
+    testMatch.like(denied.body, { name: 'leyyo.infra.MetricsUnauthorizedError' });
+    assert.equal((await get('/metrics', { Authorization: 'Bearer wrong' })).status, 401);
     const allowed = await get('/metrics', { Authorization: `Bearer ${TOKEN}` });
-    expect(allowed.status).toBe(200);
-    expect(allowed.contentType).toContain('text/plain');
-    expect(allowed.body).toContain('infra_test_total{');
+    assert.equal(allowed.status, 200);
+    assert.ok(allowed.contentType?.includes('text/plain'));
+    assert.ok(String(allowed.body).includes('infra_test_total{'));
     // The requests the server answered, by route template: the probes above.
-    expect(allowed.body).toContain(
-      'http_server_requests_total{method="GET",route="/orders-api/infra/live",status="200",',
+    assert.ok(
+      String(allowed.body).includes(
+        'http_server_requests_total{method="GET",route="/orders-api/infra/live",status="200",',
+      ),
     );
   });
 
-  it('[4.1.3] draining fails the readiness; the signals are let go at shutdown', async () => {
+  test('[4.1.3] draining fails the readiness; the signals are let go at shutdown', async () => {
     const listeners = SHUTDOWN_SIGNALS.map((s) => process.listenerCount(s));
     await lifecycle.stop();
     const ready = await get('/ready');
-    expect(ready.status).toBe(503);
-    expect(ready.body).toMatchObject({ status: 'DOWN', reason: 'draining' });
-    expect(SHUTDOWN_SIGNALS.map((s) => process.listenerCount(s))).toEqual(
+    assert.equal(ready.status, 503);
+    testMatch.like(ready.body, { status: 'DOWN', reason: 'draining' });
+    testMatch.same(
+      SHUTDOWN_SIGNALS.map((s) => process.listenerCount(s)),
       listeners.map((n) => n - 1),
     );
   });
 
-  it('[4.1.4] metricsAccess puts another check in the place of the token, with its own challenge', async () => {
+  test('[4.1.4] metricsAccess puts another check in the place of the token, with its own challenge', async () => {
     const seen: (string | undefined)[] = [];
     metricsAccess.use(({ headers }) => {
       seen.push(headers['api-key']);
@@ -103,31 +108,32 @@ describe('[4.1] infra endpoints', () => {
     });
     try {
       const denied = await get('/metrics', { Authorization: `Bearer ${TOKEN}` });
-      expect(denied.status).toBe(401);
-      expect(denied.headers['WWW-Authenticate']).toBe('ApiKey');
-      expect((await get('/metrics', { 'Api-Key': 'k1' })).status).toBe(200);
-      expect(seen).toEqual([undefined, 'k1']);
+      assert.equal(denied.status, 401);
+      assert.equal(denied.headers['WWW-Authenticate'], 'ApiKey');
+      assert.equal((await get('/metrics', { 'Api-Key': 'k1' })).status, 200);
+      testMatch.same(seen, [undefined, 'k1']);
     } finally {
       metricsAccess.$testReset();
     }
     // The token check again.
-    expect((await get('/metrics', { Authorization: `Bearer ${TOKEN}` })).status).toBe(200);
+    assert.equal((await get('/metrics', { Authorization: `Bearer ${TOKEN}` })).status, 200);
   });
 });
 
 describe('[4.2] one copy per process', () => {
-  it('[4.2.1] the key is set on globalThis under the shared symbol', () => {
-    expect((globalThis as Record<symbol, unknown>)[Symbol.for('@leyyo/app-infra/registry')]).toBe(
+  test('[4.2.1] the key is set on globalThis under the shared symbol', () => {
+    assert.equal(
+      (globalThis as Record<symbol, unknown>)[Symbol.for('@leyyo/app-infra/registry')],
       true,
     );
-    expect(packageGuard.has('@leyyo/app-infra')).toBe(true);
+    assert.equal(packageGuard.has('@leyyo/app-infra'), true);
   });
 
-  it('[4.2.2] importing the package again throws a duplicate-package error with its name', async () => {
+  test('[4.2.2] importing the package again throws a duplicate-package error with its name', async () => {
     vi.resetModules();
     packageGuard.$testReset('@leyyo/core');
     const error = await testTool.rejectionOf(import('@leyyo/app-infra'));
-    expect((error as DeveloperError).code).toBe('leyyo.core.package.duplicate');
-    expect((error as DeveloperError).params['packageName']).toBe('@leyyo/app-infra');
+    assert.equal((error as DeveloperError).code, 'leyyo.core.package.duplicate');
+    assert.equal((error as DeveloperError).params['packageName'], '@leyyo/app-infra');
   });
 });
