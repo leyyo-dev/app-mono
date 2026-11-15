@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { config, lifecycle, logger, type HookReport } from '@leyyo/core';
+import { config, lifecycle, logger, testResets, type HookReport } from '@leyyo/core';
 import { InfraConfig } from './config/infra.config.ts';
 import { health } from './health/health.service.ts';
 
@@ -8,15 +8,57 @@ const log = logger.named('leyyo.infra.Shutdown');
 /**
  * The graceful shutdown: the readiness probe fails first, the load balancer gets
  * `INFRA_DRAIN_DELAY_MS` to notice it, then the lifecycle stops (the HTTP server closes when the
- * application drains, the services close their resources in `@OnDrain` / `@OnShutdown`). A
- * shutdown longer than `INFRA_FORCE_EXIT_AFTER_MS` ends the process with 1.
+ * application drains, the services close their resources in `@OnDrain` / `@OnShutdown`). A stop
+ * longer than `INFRA_FORCE_EXIT_AFTER_MS`, counted from the end of the drain delay, ends the
+ * process with 1; the whole shutdown takes at most the sum of both.
  */
 export class Shutdown {
   private _running: Promise<number> | undefined;
+  /** What each owner needs to drain, in milliseconds (`need`). */
+  private readonly _needs = new Map<string, number>();
+  /** The owners already warned about. */
+  private readonly _warned = new Set<string>();
 
   /** Whether a shutdown has started. */
   get isRunning(): boolean {
     return this._running !== undefined;
+  }
+
+  /**
+   * Tells how long `owner` needs to drain at most (a scheduler: its wait for the running runs and
+   * the final writes). A need longer than `INFRA_FORCE_EXIT_AFTER_MS` is warned about once, when
+   * the config is loaded (else at `check`): the process would exit with 1 in the middle of it.
+   * A later call of the same owner replaces its need.
+   * @param owner Who drains, for the log: `scheduler`.
+   * @param ms The longest time its drain takes.
+   */
+  need(owner: string, ms: number): void {
+    this._needs.set(owner, ms);
+    if (config.isLoaded) {
+      this.check();
+    }
+  }
+
+  /**
+   * Warns once per owner whose drain need (`need`) is longer than `INFRA_FORCE_EXIT_AFTER_MS`;
+   * the infra host calls it when the application gets ready.
+   */
+  check(): void {
+    const { drainDelayMs, forceExitAfterMs } = config.get(InfraConfig);
+    for (const [owner, needMs] of this._needs) {
+      if (needMs <= forceExitAfterMs || this._warned.has(owner)) {
+        continue;
+      }
+      this._warned.add(owner);
+      const suggestedMs = Math.ceil(needMs / 1000) * 1000 + 5000;
+      log.warn('a drain takes longer than the force exit allows', {
+        owner,
+        needMs,
+        forceExitAfterMs,
+        hint: 'A shutdown longer than INFRA_FORCE_EXIT_AFTER_MS (counted after INFRA_DRAIN_DELAY_MS) exits with 1 in the middle of the drain: runs stay running, locks stay held.',
+        fix: `Set INFRA_FORCE_EXIT_AFTER_MS=${String(suggestedMs)} and the Kubernetes terminationGracePeriodSeconds above ${String(Math.ceil((drainDelayMs + suggestedMs) / 1000))}, or shorten the drain of ${owner}.`,
+      });
+    }
   }
 
   /**
@@ -33,17 +75,26 @@ export class Shutdown {
     return this._running;
   }
 
+  /** Forgets the needs and the warnings, so a test starts again. Only for tests. */
+  $testReset(): void {
+    this._needs.clear();
+    this._warned.clear();
+  }
+
   private async _run(reason: string, stop: () => Promise<readonly HookReport[]>): Promise<number> {
     const { drainDelayMs, forceExitAfterMs } = config.get(InfraConfig);
     health.markShuttingDown(reason);
-    log.info('shutting down', { reason, drainDelayMs });
-    // `unref` keeps the timer from holding the process open once everything is closed.
-    const force = setTimeout(() => {
-      log.fatal('shutdown took too long', { forceExitAfterMs });
-      process.exit(1);
-    }, forceExitAfterMs).unref();
+    log.info('shutting down', { reason, drainDelayMs, forceExitAfterMs });
+    let force: NodeJS.Timeout | undefined;
     try {
       await delay(drainDelayMs);
+      // The limit covers the stop itself, not the drain delay before it: the drain of the
+      // services (`@OnDrain`) gets the whole of it.
+      // `unref` keeps the timer from holding the process open once everything is closed.
+      force = setTimeout(() => {
+        log.fatal('shutdown took too long', { forceExitAfterMs });
+        process.exit(1);
+      }, forceExitAfterMs).unref();
       const reports = await stop();
       return reports.some((r) => r.error !== undefined) ? 1 : 0;
     } catch (e) {
@@ -57,3 +108,8 @@ export class Shutdown {
 
 /** The shutdown of the process. */
 export const shutdown = new Shutdown();
+
+// Back to the start in a test: testResets.$testRun() of @leyyo/core.
+testResets.register('leyyo.app-infra.shutdown', () => {
+  shutdown.$testReset();
+});

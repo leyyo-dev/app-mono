@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/app-infra",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Health probes, Prometheus metrics and graceful shutdown of a Leyyo service, served by @leyyo/server and tied to the lifecycle",
   "keywords": [
     "leyyo",

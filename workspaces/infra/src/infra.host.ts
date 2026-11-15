@@ -17,14 +17,16 @@ export class InfraHost {
   private readonly _listeners = new Map<NodeJS.Signals, () => void>();
 
   /**
-   * Starts the metrics (the HTTP server's request metrics with them), marks the service started
-   * and takes the shutdown signals.
+   * Starts the metrics (the HTTP server's request metrics with them), marks the service started,
+   * warns about drain needs longer than the force exit and takes the shutdown signals.
    */
   @OnReady()
   start(): void {
     metrics.start();
     httpServerMetrics.attach(metrics);
     health.markStarted();
+    // Drain needs told before the config was loaded are checked now.
+    shutdown.check();
     for (const signal of SHUTDOWN_SIGNALS) {
       // A repeated signal must not start a second shutdown; the listener also keeps Node from exiting.
       const listener = (): void => {

@@ -9,7 +9,12 @@ import type { InfoDependencies } from '../health/info-dependencies.ts';
 export class InfraConfig {
   /** Time between failing the readiness probe and stopping the application (`INFRA_DRAIN_DELAY_MS`). */
   @Field('integer') drainDelayMs = 5000;
-  /** The process exits with 1 when the shutdown takes longer (`INFRA_FORCE_EXIT_AFTER_MS`). */
+  /**
+   * The process exits with 1 when the stop of the application takes longer
+   * (`INFRA_FORCE_EXIT_AFTER_MS`), counted after `drainDelayMs`. It must cover the longest drain
+   * of the services (a scheduler warns at start when its drain needs more); the Kubernetes
+   * `terminationGracePeriodSeconds` must be above `drainDelayMs + forceExitAfterMs`.
+   */
   @Field('integer') forceExitAfterMs = 10000;
   /** Time limit of a health check that sets none (`INFRA_CHECK_TIMEOUT_MS`). */
   @Field('integer') checkTimeoutMs = 2000;

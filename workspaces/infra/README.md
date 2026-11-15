@@ -136,15 +136,25 @@ Every metric gets the `service` and `env` labels. prom-client itself is re-expor
 On `SIGTERM` or `SIGINT` the readiness probe fails, the load balancer gets `INFRA_DRAIN_DELAY_MS`
 to notice it, then the lifecycle stops: the HTTP server closes when the application drains, and
 the services close their resources in `@OnDrain` / `@OnShutdown`. The process exits with 0, or 1
-when a hook failed or the shutdown took longer than `INFRA_FORCE_EXIT_AFTER_MS`. Never install
-own signal handlers.
+when a hook failed or the stop took longer than `INFRA_FORCE_EXIT_AFTER_MS`, counted from the
+end of the drain delay: the whole shutdown takes at most `INFRA_DRAIN_DELAY_MS` +
+`INFRA_FORCE_EXIT_AFTER_MS` (15 s by default). Never install own signal handlers.
+
+A package whose drain takes long tells it with `shutdown.need(owner, ms)`; `@leyyo/scheduler`
+does it with its wait for the running runs and the tries of their final writes (60 s with its
+defaults). A need longer than `INFRA_FORCE_EXIT_AFTER_MS` is warned about once at start
+(`a drain takes longer than the force exit allows`, with the value to set): raise
+`INFRA_FORCE_EXIT_AFTER_MS` above the need, or the process exits with 1 in the middle of the
+drain (runs left `running`, locks held). The lifecycle of `@leyyo/core` has a stop limit of its
+own, `LIFECYCLE_STOP_TIMEOUT_MS` (30 s by default); a drain longer than that is cut there too, so
+raise it with `INFRA_FORCE_EXIT_AFTER_MS` (a scheduler on its defaults: `65000` for both).
 
 ## Config
 
 | Key                             | Default  | Meaning                                                                                         |
 | ------------------------------- | -------- | ----------------------------------------------------------------------------------------------- |
 | `INFRA_DRAIN_DELAY_MS`          | 5000     | time between failing readiness and stopping                                                     |
-| `INFRA_FORCE_EXIT_AFTER_MS`     | 10000    | the longest shutdown                                                                            |
+| `INFRA_FORCE_EXIT_AFTER_MS`     | 10000    | the longest stop, counted after the drain delay                                                 |
 | `INFRA_CHECK_TIMEOUT_MS`        | 2000     | time limit of a check that sets none                                                            |
 | `INFRA_CACHE_TTL_MS`            | 2000     | how long a readiness report is reused                                                           |
 | `INFRA_METRICS_TOKEN`           | —        | bearer token of the metrics endpoint (secret); unset: closed outside `IS_LOCAL` / `development` |
@@ -152,5 +162,9 @@ own signal handlers.
 | `INFRA_CRITICAL_REQUIRED`       | false    | the checks of required connections are critical                                                 |
 | `INFRA_INFO_DEPENDENCIES`       | declared | `declared`, `resolved` or `none`: the dependencies of `/infra/info`                             |
 
-The Kubernetes `terminationGracePeriodSeconds` must be above `INFRA_FORCE_EXIT_AFTER_MS`, and
-the readiness probe `timeoutSeconds` above `INFRA_CHECK_TIMEOUT_MS`.
+The Kubernetes `terminationGracePeriodSeconds` must be above `INFRA_DRAIN_DELAY_MS` +
+`INFRA_FORCE_EXIT_AFTER_MS` (with the defaults 15 s, so the Kubernetes default of 30 s fits; a
+service with a scheduler on its defaults sets `INFRA_FORCE_EXIT_AFTER_MS=65000`,
+`LIFECYCLE_STOP_TIMEOUT_MS=65000` and at least
+`terminationGracePeriodSeconds: 75`), and the readiness probe `timeoutSeconds` above
+`INFRA_CHECK_TIMEOUT_MS`.

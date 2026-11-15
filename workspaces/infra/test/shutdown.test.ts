@@ -1,14 +1,17 @@
-import { afterEach, describe, test } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { BaseError, config, type HookReport } from '@leyyo/core';
+import { BaseError, config, logger, type HookReport } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { health, Shutdown } from '@leyyo/app-infra';
+import { health, shutdown as processShutdown, Shutdown } from '@leyyo/app-infra';
 
 function load(values: Record<string, unknown> = {}): void {
   config.load({ sources: [testTool.source(values)] });
 }
 
 afterEach(() => {
+  vi.restoreAllMocks();
+  processShutdown.$testReset();
+  logger.$testReset();
   config.$testReset();
 });
 
@@ -46,5 +49,39 @@ describe('[3.1] graceful shutdown', () => {
       await new Shutdown().run('test', () => Promise.reject(new BaseError('stop failed'))),
       1,
     );
+  });
+
+  test('[3.1.3] the force exit is counted after the drain delay, so the stop gets all of it', async () => {
+    load({ INFRA_DRAIN_DELAY_MS: '100', INFRA_FORCE_EXIT_AFTER_MS: '150' });
+    const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
+    const stop = (): Promise<readonly HookReport[]> =>
+      new Promise((resolve) => {
+        // Ends 200 ms after the signal: after 150 ms from the signal, before 150 ms from the stop.
+        setTimeout(() => {
+          resolve([]);
+        }, 100);
+      });
+    assert.equal(await new Shutdown().run('received SIGTERM', stop), 0);
+    assert.equal(exit.mock.calls.length, 0);
+  });
+
+  test('[3.1.4] a drain need longer than the force exit is warned about once', () => {
+    load({ INFRA_DRAIN_DELAY_MS: '5000', INFRA_FORCE_EXIT_AFTER_MS: '10000' });
+    const lines = logger.$testCapture();
+    const shutdown = new Shutdown();
+    shutdown.need('quick', 5_000);
+    shutdown.need('scheduler', 60_000);
+    shutdown.check();
+    shutdown.need('scheduler', 61_000);
+    const warned = lines.filter(
+      (l) => l.message === 'a drain takes longer than the force exit allows',
+    );
+    assert.equal(warned.length, 1);
+    testMatch.like(warned[0]?.fields, {
+      owner: 'scheduler',
+      needMs: 60_000,
+      forceExitAfterMs: 10_000,
+      fix: testMatch.text(/INFRA_FORCE_EXIT_AFTER_MS=65000 .* above 70/),
+    });
   });
 });
