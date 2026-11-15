@@ -43,7 +43,10 @@ export interface ErrorRaised extends PublicError {
   readonly pod: string;
   /** The correlation id of the context it was created in. */
   readonly correlationId?: string;
-  /** When it was created, ISO 8601. */
+  /**
+   * When it was created, ISO 8601.
+   * @see ISO 8601
+   */
   readonly at: string;
 }
 

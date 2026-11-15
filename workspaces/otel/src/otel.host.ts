@@ -38,6 +38,8 @@ export interface OtelStartOptions {
  * Puts the traces into the lifecycle: when the application starts, the tracer provider of
  * OpenTelemetry with the OTLP exporter of `OtelConfig` becomes the global one and `tracing` of
  * `@leyyo/core` gets a span per call; when it stops, the spans left are sent.
+ * @see OpenTelemetry Specification
+ * @see OTLP
  */
 @Injectable()
 export class OtelHost {

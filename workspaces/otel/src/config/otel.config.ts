@@ -5,6 +5,7 @@ import type { OtelSampler } from '../otel-sampler.ts';
  * Settings of the traces, under the names of the OpenTelemetry specification (`OTEL_*`), so the
  * Collector, the Kubernetes operator and the service read the same keys. The service name, its
  * version and its environment come from `systemInfo` and `CommonConfig` of `@leyyo/core`.
+ * @see OpenTelemetry Specification
  */
 @Config('leyyo.otel.OtelConfig', { prefix: 'OTEL' })
 export class OtelConfig {

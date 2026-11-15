@@ -7,7 +7,10 @@ const ITEMS = [
   'parentbased_always_off',
   'parentbased_traceidratio',
 ] as const;
-/** The samplers of the OpenTelemetry specification (`OTEL_TRACES_SAMPLER`). */
+/**
+ * The samplers of the OpenTelemetry specification (`OTEL_TRACES_SAMPLER`).
+ * @see OpenTelemetry Specification
+ */
 export type OtelSampler = (typeof ITEMS)[number];
 /** Every sampler. */
 export const OtelSamplerItems: readonly [OtelSampler, ...OtelSampler[]] = ITEMS;

@@ -38,7 +38,10 @@ const setter: TextMapSetter<Record<string, string>> = {
   },
 };
 
-/** A call span of OpenTelemetry. */
+/**
+ * A call span of OpenTelemetry.
+ * @see OpenTelemetry Specification
+ */
 class OtelTraceSpan implements TraceSpan {
   private _isEnded = false;
 

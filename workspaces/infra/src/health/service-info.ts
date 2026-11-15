@@ -21,7 +21,10 @@ export interface ServiceInfo {
   region?: string;
   /** The commit the image was built from, set by the CI. */
   gitCommit?: string;
-  /** ISO 8601 time of the build, set by the CI. */
+  /**
+   * ISO 8601 time of the build, set by the CI.
+   * @see ISO 8601
+   */
   buildTime?: string;
   /** The pod or container name. */
   hostname: string;
@@ -31,7 +34,10 @@ export interface ServiceInfo {
   namespace?: string;
   /** The address of the pod (`POD_IP` from the Downward API). */
   podIp?: string;
-  /** ISO 8601 time the process started. */
+  /**
+   * ISO 8601 time the process started.
+   * @see ISO 8601
+   */
   startedAt: string;
   uptimeSeconds: number;
   stage: ServiceStage;

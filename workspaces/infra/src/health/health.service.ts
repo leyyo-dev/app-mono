@@ -46,7 +46,10 @@ export interface ComponentReport {
 /** The readiness report. */
 export interface HealthReport {
   status: HealthStatus;
-  /** ISO 8601 time the report was created. */
+  /**
+   * ISO 8601 time the report was created.
+   * @see ISO 8601
+   */
   timestamp: string;
   /** Why the service is `DOWN` regardless of its components, e.g. during shutdown. */
   reason?: string;
