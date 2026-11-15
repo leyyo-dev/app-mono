@@ -4,6 +4,7 @@ import {
   ChangeOutcomeItems,
   ConfigChangeRefusedError,
   ConfigChangeRolledBackError,
+  ConfigChangeTimeoutError,
 } from '@leyyo/app-config';
 import en from '../src/assets/i18n/en.json' with { type: 'json' };
 
@@ -19,7 +20,11 @@ describe('[3.1] en texts', () => {
   });
 
   it('[3.1.2] every error class has a text', () => {
-    const classes = [ConfigChangeRefusedError, ConfigChangeRolledBackError];
+    const classes = [
+      ConfigChangeRefusedError,
+      ConfigChangeRolledBackError,
+      ConfigChangeTimeoutError,
+    ];
     expect(Object.keys(texts['leyyo.config.error'] ?? {}).sort()).toEqual(
       classes.map((c) => c.name).sort(),
     );

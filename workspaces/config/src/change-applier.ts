@@ -1,6 +1,7 @@
 import type { BaseError } from '@leyyo/core';
 import {
   callScope,
+  config,
   ConfigLoadError,
   container as globalContainer,
   logger,
@@ -14,6 +15,8 @@ import {
 import { ConfigChangeRefusedError } from './change-refused.error.ts';
 import { ConfigChangeRolledBackError } from './change-rolled-back.error.ts';
 import type { ChangeOutcome } from './change-outcome.ts';
+import { ConfigChangeTimeoutError } from './change-timeout.error.ts';
+import { ConfigChangesConfig, DEFAULT_HANDLER_TIMEOUT_MS } from './config/changes.config.ts';
 
 /** Values of a change by section name and key: `{ "mrp.work-orders": { "timeout": 40 } }`. */
 export type ChangeValues = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
@@ -94,8 +97,10 @@ export interface ChangeApplier {
    * before). For each section: sealed and secret keys are dropped silently (secrets stay in a
    * rotation), and so are fields nobody listens to; the section is checked as a whole (types,
    * rules, `validate`), and a value that does not fit refuses its whole change; then the field
-   * listeners run, then the section's, each awaited; a failing one puts the section back. Never
-   * throws for the data: each section's end is in the results, logged and audited.
+   * listeners run, then the section's, each awaited; a failing one, or one that takes longer than
+   * `CONFIG_CHANGES_HANDLER_TIMEOUT_MS` (30 s by default), puts the section back and the next
+   * change of the section goes on. Never throws for the data: each section's end is in the
+   * results, logged and audited.
    */
   apply(values: ChangeValues, options: ChangeOptions): Promise<readonly ChangeResult[]>;
   /** The sections a change may name, with their fields: sealed, secret, open. */
@@ -118,6 +123,9 @@ export const CHANGE_AUDIT_LIMIT = 1000;
 
 /** The layer a change while running writes into. */
 const CHANGE_LAYER = 'change';
+
+/** The longest delay a timer of Node waits; a longer one fires after 1 ms. */
+const MAX_TIMER_MS = 2_147_483_647;
 
 const same = (a: unknown, b: unknown): boolean =>
   Object.is(a, b) || JSON.stringify(a) === JSON.stringify(b);
@@ -317,16 +325,25 @@ export class ChangeApplierImpl implements ChangeApplier {
       Object.entries(changes).map(([k, v]) => [k, { previous: v.next, next: v.previous }]),
     ) as ConfigChanges;
     const ran: typeof handlers = [];
+    const timeoutMs = this._handlerTimeoutMs();
     try {
       for (const handler of handlers) {
-        await handler.run(changes);
+        await this._run(handler, changes, name, timeoutMs);
         ran.push(handler);
       }
     } catch (e) {
       undo();
-      // Those that took the change take it back.
+      if (e instanceof ConfigChangeTimeoutError) {
+        // Given up, not stopped: it may still finish later. It is not told again, like a failing one.
+        this._log.warn('change listener timed out', {
+          section: name,
+          actor: options.actor,
+          timeoutMs,
+        });
+      }
+      // Those that took the change take it back, each within the same time.
       for (const handler of ran.reverse()) {
-        await handler.run(reversed).catch(() => undefined);
+        await this._run(handler, reversed, name, timeoutMs).catch(() => undefined);
       }
       this._record(section, masked, options, 'rolled-back');
       return {
@@ -338,6 +355,40 @@ export class ChangeApplierImpl implements ChangeApplier {
     }
     this._record(section, masked, options, 'applied');
     return { section: name, outcome: 'applied', changes: masked };
+  }
+
+  /** `CONFIG_CHANGES_HANDLER_TIMEOUT_MS`, the default before the config is loaded. */
+  private _handlerTimeoutMs(): number {
+    const ms = config.isLoaded
+      ? config.get(ConfigChangesConfig).handlerTimeoutMs
+      : DEFAULT_HANDLER_TIMEOUT_MS;
+    return Math.min(Math.max(ms, 1), MAX_TIMER_MS);
+  }
+
+  /**
+   * Runs one listener with the changes, within `timeoutMs`; a listener that never settles cannot
+   * hold the queue of its section.
+   * @throws {ConfigChangeTimeoutError} when it takes longer; the listener's own error otherwise.
+   */
+  private async _run(
+    handler: { run(changes: ConfigChanges): Promise<void> },
+    changes: ConfigChanges,
+    section: string,
+    timeoutMs: number,
+  ): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_resolve, reject) => {
+      timer = setTimeout(() => {
+        reject(new ConfigChangeTimeoutError({ section, timeoutMs }));
+      }, timeoutMs);
+      // A listener's time limit never keeps the process alive.
+      timer.unref();
+    });
+    try {
+      await Promise.race([Promise.resolve().then(() => handler.run(changes)), timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private _mask(

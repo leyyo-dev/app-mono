@@ -17,6 +17,7 @@ import {
   CHANGE_AUDIT_LIMIT,
   ConfigChangeRefusedError,
   ConfigChangeRolledBackError,
+  ConfigChangeTimeoutError,
   configChanges,
 } from '@leyyo/app-config';
 
@@ -206,6 +207,37 @@ describe('[1.1] applying a change', () => {
     expect(configChanges.audit).toHaveLength(CHANGE_AUDIT_LIMIT);
     expect(configChanges.audit[0]?.actor).toBe('a6');
     expect(configChanges.audit.at(-1)?.actor).toBe(`a${String(total)}`);
+  });
+
+  it('[1.1.9] a listener that never settles is given up: the section is rolled back and the queue goes on', async () => {
+    config.load({
+      sources: [
+        testTool.source(
+          { CHG_DB_PASSWORD: 's3cret', CONFIG_CHANGES_HANDLER_TIMEOUT_MS: '50' },
+          'env',
+        ),
+      ],
+    });
+    const calls: number[] = [];
+    config.onChange(DbConfig, 'poolSize', (next) => {
+      calls.push(next as number);
+    });
+    config.onChange(DbConfig, () =>
+      config.get(DbConfig).poolSize === 77 ? new Promise<void>(() => undefined) : undefined,
+    );
+    const started = performance.now();
+    const [[stuck], [next]] = await Promise.all([
+      configChanges.apply({ 'config.test.db': { poolSize: 77 } }, { actor: 'a' }),
+      configChanges.apply({ 'config.test.db': { poolSize: 30 } }, { actor: 'b' }),
+    ]);
+    expect(performance.now() - started).toBeLessThan(1000);
+    expect(stuck?.outcome).toBe('rolled-back');
+    expect(stuck?.error).toBeInstanceOf(ConfigChangeRolledBackError);
+    expect(stuck?.error?.$causes[0]).toBeInstanceOf(ConfigChangeTimeoutError);
+    expect(next?.outcome).toBe('applied');
+    expect(config.get(DbConfig).poolSize).toBe(30);
+    // The field listener took 77, took it back, then took 30.
+    expect(calls).toEqual([77, 10, 30]);
   });
 });
 

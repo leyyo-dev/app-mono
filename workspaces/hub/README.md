@@ -46,9 +46,20 @@ hubAreas.config(configChanges, settingsChanges); // the values it sets (@leyyo/a
 An error created while one is being told (by the transport or its library, at once or in the work
 the send starts) is never watched, so a failing transport cannot feed the watcher with itself.
 
-| Variable                           | Default |                                                                      |
-| ---------------------------------- | ------- | -------------------------------------------------------------------- |
-| `HUB_ERRORS_SHOULD_FETCH_ON_START` | `true`  | take the watched errors when the pod starts                          |
-| `HUB_LOGGER_SHOULD_FETCH_ON_START` | `true`  | take the levels set centrally when the pod starts                    |
-| `HUB_MESSAGING_COMMANDS`           | empty   | the messaging areas whose readers take the commands (`broker;queue`) |
-| `HUB_CONFIG_SHOULD_FETCH_ON_START` | `true`  | take the values set centrally when the pod starts                    |
+| Variable                           | Default |                                                                                                          |
+| ---------------------------------- | ------- | -------------------------------------------------------------------------------------------------------- |
+| `HUB_ERRORS_SHOULD_FETCH_ON_START` | `true`  | take the watched errors when the pod starts                                                              |
+| `HUB_LOGGER_SHOULD_FETCH_ON_START` | `true`  | take the levels set centrally when the pod starts                                                        |
+| `HUB_MESSAGING_COMMANDS`           | empty   | the messaging areas whose readers take the commands (`broker;queue`)                                     |
+| `HUB_CONFIG_SHOULD_FETCH_ON_START` | `true`  | take the values set centrally when the pod starts                                                        |
+| `HUB_ERRORS_CAN_WATCH`             | `false` | let the central application name the errors to watch (off: not listened to)                              |
+| `HUB_ERRORS_MAX_WATCHED`           | `1000`  | the names of errors watched at most; a name past it is skipped with a warning                            |
+| `HUB_LOGGER_CAN_SET_LEVELS`        | `false` | let the central application set the levels (off: not listened to)                                        |
+| `HUB_CONFIG_CAN_CHANGE`            | `false` | let the central application change config values (off: not listened to)                                  |
+| `HUB_{AREA}_SIGNING_KEY`           | none    | the area's own signing key (`LOGGER`, `ERRORS`, `CONFIG`); `HUB_SIGNING_KEY` of `@leyyo/core` without it |
+| `HUB_{AREA}_PREVIOUS_SIGNING_KEY`  | none    | the key before it, accepted while a rotation runs                                                        |
+
+The areas that change what a service does are off by default; a change they apply is written
+before it applies, at `warn`, through the audit logger `leyyo.audit.hub` (tagged `audit`). The
+messages are signed: see section 2 of `docs/design.md` and section 6.12 of `docs/hooks.md` in
+leyyo/common-mono.

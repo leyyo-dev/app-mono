@@ -19,6 +19,8 @@ export {
 export { ChangeOutcomeItems, type ChangeOutcome } from './change-outcome.ts';
 export { ConfigChangeRefusedError } from './change-refused.error.ts';
 export { ConfigChangeRolledBackError } from './change-rolled-back.error.ts';
+export { ConfigChangeTimeoutError } from './change-timeout.error.ts';
+export { ConfigChangesConfig } from './config/changes.config.ts';
 export { configChanges } from './config-changes.ts';
 export { settingsChanges, type SettingsChangeApplier } from './settings-changes.ts';
 

@@ -23,7 +23,7 @@ afterEach(async () => {
 
 describe('[3.1] the config area of the hub', () => {
   it('[3.1.1] declares the schema, takes its state at start, then applies newer changes', async () => {
-    config.load({ sources: [testTool.source()] });
+    config.load({ sources: [testTool.source({ HUB_CONFIG_CAN_CHANGE: 'true' })] });
     config.onChange(OrdersConfig, 'pageSize');
     const transport = testTool.transport();
     transport.answer = { version: 3, config: { 'test.hub.orders': { pageSize: 30 } } };
@@ -62,7 +62,14 @@ describe('[3.1] the config area of the hub', () => {
   });
 
   it('[3.1.2] with HUB_CONFIG_SHOULD_FETCH_ON_START off the pod starts with its own values', async () => {
-    config.load({ sources: [testTool.source({ HUB_CONFIG_SHOULD_FETCH_ON_START: 'false' })] });
+    config.load({
+      sources: [
+        testTool.source({
+          HUB_CONFIG_SHOULD_FETCH_ON_START: 'false',
+          HUB_CONFIG_CAN_CHANGE: 'true',
+        }),
+      ],
+    });
     const transport = testTool.transport();
     hub.use(transport);
     const lifecycle = testTool.lifecycle();
@@ -72,7 +79,7 @@ describe('[3.1] the config area of the hub', () => {
   });
 
   it('[3.1.3] a change carries who made it; every pod tells the result of every section', async () => {
-    config.load({ sources: [testTool.source()] });
+    config.load({ sources: [testTool.source({ HUB_CONFIG_CAN_CHANGE: 'true' })] });
     config.onChange(OrdersConfig, 'pageSize');
     const transport = testTool.transport();
     transport.answer = { version: 1 };
@@ -106,7 +113,7 @@ describe('[3.1] the config area of the hub', () => {
   });
 
   it('[3.1.4] values whose sections are not objects are skipped; a list is no object', async () => {
-    config.load({ sources: [testTool.source()] });
+    config.load({ sources: [testTool.source({ HUB_CONFIG_CAN_CHANGE: 'true' })] });
     config.onChange(OrdersConfig, 'pageSize');
     const transport = testTool.transport();
     transport.answer = { version: 1 };
@@ -123,5 +130,19 @@ describe('[3.1] the config area of the hub', () => {
     expect(config.get(OrdersConfig).pageSize).toBe(20);
     await changed?.({ version: 5, config: { 'test.hub.orders': { pageSize: 60 } } });
     expect(config.get(OrdersConfig).pageSize).toBe(60);
+  });
+
+  it('[3.1.5] off by default: the values channel is not listened to and the state not asked', async () => {
+    config.load({ sources: [testTool.source()] });
+    const transport = testTool.transport();
+    hub.use(transport);
+    const lifecycle = testTool.lifecycle();
+    onTestFinished(async () => {
+      await lifecycle.stop();
+    });
+    await lifecycle.start();
+    expect(transport.handlers.has('config.values-changed')).toBe(false);
+    expect(transport.asked.filter((c) => c.startsWith('config.'))).toEqual([]);
+    expect(transport.sent.some((s) => s.channel === 'config.declared')).toBe(true);
   });
 });

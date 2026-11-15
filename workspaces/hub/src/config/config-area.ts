@@ -5,7 +5,7 @@ import type {
   ConfigServerValues,
 } from '@leyyo/app-types';
 import { hubData } from '../hub-data.ts';
-import { HubConfigConfig } from './config.ts';
+import { HubConfigConfig } from './hub-config.config.ts';
 
 /** Values by section name and key: `{ "mrp.work-orders": { "timeout": 40 } }`. */
 type SectionValues = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
@@ -50,7 +50,8 @@ export class ConfigArea {
   /** The area to register on the hub. */
   area(): HubArea {
     const log = logger.named('leyyo.hub.ConfigArea');
-    return {
+    const isOn = (): boolean => config.get(HubConfigConfig).canChange;
+    const area: HubArea = {
       name: 'config',
       declare: () => ({
         service: systemInfo.serviceName,
@@ -61,13 +62,14 @@ export class ConfigArea {
         {
           channel: 'config.values-changed',
           mode: 'broadcast',
+          isOn,
           apply: async (data) => {
             const values = this._valuesOf(data);
             if (values === undefined) {
               log.warn('values of the hub with a wrong shape are skipped');
               return;
             }
-            if (hubData.isForMe(values, this._applied)) {
+            if (hubData.isForMe(values, this._applied, 'config')) {
               await this._apply(values);
             }
           },
@@ -75,16 +77,17 @@ export class ConfigArea {
       ],
       resync: {
         channel: 'config.values',
-        isOn: () => config.get(HubConfigConfig).shouldFetchOnStart,
+        isOn: () => isOn() && config.get(HubConfigConfig).shouldFetchOnStart,
         request: () => hubData.request(),
         apply: async (answer) => {
           const values = this._valuesOf(answer);
-          if (values !== undefined && hubData.isForMe(values, this._applied)) {
+          if (values !== undefined && hubData.isForMe(values, this._applied, 'config')) {
             await this._apply({ ...values, reason: values.reason ?? 'the state at start' });
           }
         },
       },
     };
+    return hubData.withKeys(area, HubConfigConfig);
   }
 
   /** Back to no applied version. Only for tests. */
@@ -93,6 +96,18 @@ export class ConfigArea {
   }
 
   private async _apply(values: ValuesData): Promise<void> {
+    // Written before it applies; the section names and keys only, never the values.
+    const keysOf = (sections: ValuesData['config']): Record<string, string[]> =>
+      Object.fromEntries(
+        Object.entries(sections ?? {}).map(([name, keys]) => [name, Object.keys(keys)]),
+      );
+    hubData.audit.warn('config change from the hub', {
+      version: values.version,
+      actor: values.actor ?? 'hub',
+      ...(values.reason === undefined ? {} : { reason: values.reason }),
+      config: keysOf(values.config),
+      ...(values.settings === undefined ? {} : { settings: keysOf(values.settings) }),
+    });
     this._applied = values.version;
     const options = {
       actor: values.actor ?? 'hub',

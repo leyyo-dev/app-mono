@@ -1,21 +1,8 @@
-import {
-  connections,
-  DeveloperError,
-  ErrorDef,
-  logger,
-  ServiceUnavailableError,
-  systemInfo,
-} from '@leyyo/core';
+import { connections, DeveloperError, logger, systemInfo } from '@leyyo/core';
 import { configChanges, settingsChanges } from '@leyyo/app-config';
 import type { ConfigServerValues } from '@leyyo/app-types';
 import { httpClients } from '@leyyo/http';
-
-/** The config server could not be reached; the service runs on the values below it. */
-@ErrorDef({
-  message: 'The config server cannot be reached',
-  fqn: 'leyyo.config.ConfigServerUnavailableError',
-})
-export class ConfigServerUnavailableError extends ServiceUnavailableError {}
+import { ConfigServerUnavailableError } from './config-server-unavailable.error.ts';
 
 /** The area and the name of the connection to the config server, in `connections`. */
 const AREA = 'config-server';

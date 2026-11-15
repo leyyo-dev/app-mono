@@ -7,6 +7,7 @@
   },
   "leyyo.config.error": {
     "ConfigChangeRefusedError": "Change of {{section}} was refused: {{reason}}",
-    "ConfigChangeRolledBackError": "Change of {{section}} was rolled back: a listener failed"
+    "ConfigChangeRolledBackError": "Change of {{section}} was rolled back: a listener failed",
+    "ConfigChangeTimeoutError": "A listener of {{section}} did not finish within {{timeoutMs}} ms"
   }
 }

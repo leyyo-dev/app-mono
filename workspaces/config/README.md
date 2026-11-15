@@ -84,7 +84,10 @@ For each section, one change at a time (a newer one waits):
 3. The field listeners run, then the section's, once, with every changed field
    (`{ poolSize: { previous: 10, next: 20 } }`); async listeners are awaited.
 4. A failing listener puts the section back and tells the listeners that had run
-   (`ConfigChangeRolledBackError`).
+   (`ConfigChangeRolledBackError`). So does a listener that takes longer than
+   `CONFIG_CHANGES_HANDLER_TIMEOUT_MS` (30 s by default; its cause is a
+   `ConfigChangeTimeoutError`): it is given up, not stopped, and the next change of the section
+   goes on.
 
 `apply` never throws for the data: each section's end (a `ChangeOutcome`, the literal
 `leyyo.config.ChangeOutcome`: `applied`, `unchanged`, `refused`, `rolled-back`) is in the results, logged and kept in `audit` (secrets masked; the newest `CHANGE_AUDIT_LIMIT`, 1000, entries).

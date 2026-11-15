@@ -13,7 +13,7 @@ import {
   type PublicError,
 } from '@leyyo/core';
 import { hubData } from '../hub-data.ts';
-import { HubErrorsConfig } from './config.ts';
+import { HubErrorsConfig } from '../config/hub-errors.config.ts';
 
 /**
  * The errors the central application watches, sent down on `errors.watch-changed`: names to turn
@@ -64,8 +64,11 @@ const NAME = /^(\*|[A-Za-z0-9_$-]+(\.[A-Za-z0-9_$-]+)*(\.\*)?)$/;
 
 class ErrorHubImpl implements ErrorHub {
   private readonly _names = new Set<string>();
-  /** Whether a class is watched, decided once per class until the names change. */
-  private readonly _byClass = new Map<object, boolean>();
+  /**
+   * Whether a class is watched, decided once per class until the names change; weak, so classes
+   * made at run time never stay because of it.
+   */
+  private _byClass = new WeakMap<object, boolean>();
   /** The errors told of, and those made from them, so one error goes up once. */
   private readonly _told = new WeakSet<Error>();
   private _version = -1;
@@ -95,20 +98,38 @@ class ErrorHubImpl implements ErrorHub {
       }
       this._version = watch.version;
     }
+    // Written before it applies, through the audit logger no level set over the air reaches.
+    hubData.audit.warn('error watch change from the hub', {
+      isWhole,
+      ...(watch.version === undefined ? {} : { version: watch.version }),
+      on: watch.on ?? [],
+      off: watch.off ?? [],
+      ...(watch.service === undefined ? {} : { service: watch.service }),
+    });
     if (isWhole) {
       this._names.clear();
     }
     for (const name of watch.off ?? []) {
       this._names.delete(name);
     }
+    const maxWatched = config.get(HubErrorsConfig).maxWatched;
+    let skipped = 0;
     for (const name of watch.on ?? []) {
-      if (NAME.test(name)) {
+      if (!NAME.test(name)) {
+        log.warn('a name of an error to watch is skipped', { name });
+      } else if (this._names.has(name) || this._names.size < maxWatched) {
         this._names.add(name);
       } else {
-        log.warn('a name of an error to watch is skipped', { name });
+        skipped++;
       }
     }
-    this._byClass.clear();
+    if (skipped > 0) {
+      log.warn('the errors to watch are at their limit; names are skipped', {
+        maxWatched,
+        skipped,
+      });
+    }
+    this._byClass = new WeakMap();
     // Nothing is checked while nothing is watched: an error costs one undefined check then.
     setErrorWatcher(
       this._names.size === 0
@@ -125,7 +146,7 @@ class ErrorHubImpl implements ErrorHub {
 
   $testReset(): void {
     this._names.clear();
-    this._byClass.clear();
+    this._byClass = new WeakMap();
     this._version = -1;
     setErrorWatcher(undefined);
   }
@@ -209,16 +230,21 @@ const errorHubImpl = new ErrorHubImpl();
 /** Tells the central application of the errors it watches (`docs/hooks.md`, section 6.8). */
 export const errorHub: ErrorHub = errorHubImpl;
 
+/** Whether the central application may name the errors to watch (`HUB_ERRORS_CAN_WATCH`). */
+const isOn = (): boolean => config.get(HubErrorsConfig).canWatch;
+
 /**
  * The area of the errors on the hub: the central application names the errors it wants to hear
- * of (to send a message, open a ticket, ...), and the service tells of each one it creates.
+ * of (to send a message, open a ticket, ...), and the service tells of each one it creates. Off
+ * by default (`HUB_ERRORS_CAN_WATCH`).
  */
-export const errorsArea: HubArea = {
+const errorsAreaOf: HubArea = {
   name: 'errors',
   channels: [
     {
       channel: 'errors.watch-changed',
       mode: 'broadcast',
+      isOn,
       apply: (data) => {
         errorHubImpl.apply(data, false);
       },
@@ -226,22 +252,16 @@ export const errorsArea: HubArea = {
   ],
   resync: {
     channel: 'errors.watched',
-    /**
-     *
-     */
-    isOn: () => config.get(HubErrorsConfig).shouldFetchOnStart,
-    /**
-     *
-     */
+    isOn: () => isOn() && config.get(HubErrorsConfig).shouldFetchOnStart,
     request: () => hubData.request(),
-    /**
-     *
-     */
     apply: (answer) => {
       errorHubImpl.apply(answer, true);
     },
   },
 };
+
+/** The area of the errors on the hub, with the keys of `HUB_ERRORS_SIGNING_KEY`. */
+export const errorsArea: HubArea = hubData.withKeys(errorsAreaOf, HubErrorsConfig);
 
 // Back to the start in a test: testResets.$testRun().
 testResets.register('leyyo.hub.error-hub', () => {

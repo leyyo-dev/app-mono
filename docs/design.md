@@ -40,8 +40,11 @@ impala-rd, built later (1.6).
    environment, a version (rising per service) and who made it (`actor`, `reason`).
 2. Every pod of the service applies it with `configChanges.apply(...)` /
    `settingsChanges.apply(...)` (sealed and secret keys dropped, the section checked as a whole,
-   listeners run, a failing one rolls the section back); a version not newer than the last
-   applied one is skipped.
+   listeners run, a failing one or one slower than `CONFIG_CHANGES_HANDLER_TIMEOUT_MS` rolls the
+   section back); a version not newer than the last applied one is skipped, an older one logged
+   at warn. A version is a safe whole number, 0 or more; anything else is a wrong shape. A server
+   that restarts with a lower counter is followed again by each pod at its next start (its resync
+   takes the whole state while nothing is applied).
 3. Each pod answers its results (`applied`, `unchanged`, `refused`, `rolled-back`) on the channel;
    the server shows them per pod. A refused or rolled-back change on any pod is shown, never
    retried by itself.
@@ -71,7 +74,8 @@ never typed into the server.
   and `ConfigServerMemory` for tests. It is built with the other impala-rd work, at the end.
 - How a service and the server prove who they are waits for that work too. Until then the client
   calls through the HTTP client the application attached (`configServer.use({ client })`), with
-  the authorization of that client; the changes come on the hub, which is trusted already.
+  the authorization of that client; the changes come on the hub, signed since 2026-11-15
+  (section 2).
 - The order of 1.2.1 stands: the server above the mounted file, which is the last copy the
   deploy wrote.
 - A change refused or rolled back on some pods is not rolled back on the others: every pod tells
@@ -85,3 +89,44 @@ never typed into the server.
 | hub `config.values-changed` (broadcast), `config.values` (start) | `ConfigServerValues` with `service`                                      |
 | hub `config.results` (upstream)                                  | `ConfigResultsReport`: `{ service, pod, version, results }`              |
 | hub `config.declared`                                            | the schema of 1.2.4                                                      |
+
+## 2. The hub areas: opt-in, signed, audited (decided 2026-11-15)
+
+Until 2026-11-15 the downstream channels of the hub had no authentication: whoever could publish
+to the broker could send `logger.levels-changed` `{"levels":{"*":"silent"},"version":1}` and
+silence every service (the audit line of the change was written after it, so the change swallowed
+its own line), `errors.watch-changed` `{"on":["*"]}` to make every pod publish every error, or
+change config values. The user decided (2026-11-15, option 1 plus "think about per-type keys");
+the core part is section 6.12 of `docs/hooks.md` in leyyo/common-mono.
+
+- **Opt-in.** The areas of `@leyyo/app-hub` that change what a service does are off by default,
+  like the HTTP maintenance (`HTTP_MAINTENANCE_CAN_SWITCH_FROM_HUB`) and the cache clears:
+
+  | Area   | Setting                     | Off: not listened to, not asked at start |
+  | ------ | --------------------------- | ---------------------------------------- |
+  | logger | `HUB_LOGGER_CAN_SET_LEVELS` | `logger.levels-changed`, `logger.levels` |
+  | errors | `HUB_ERRORS_CAN_WATCH`      | `errors.watch-changed`, `errors.watched` |
+  | config | `HUB_CONFIG_CAN_CHANGE`     | `config.values-changed`, `config.values` |
+
+  The declarations go up either way; the messaging commands were opt-in already
+  (`HUB_MESSAGING_COMMANDS`). Registering an area in code (`hubAreas.logger(...)`) only makes it
+  possible; the deployment turns it on.
+
+- **Signed.** The hub of `@leyyo/core` checks the signature of every downstream message and resync
+  answer before an area sees it, with `HUB_SIGNING_KEY` (HMAC-SHA256 over the channel, the
+  version, the time and the canonical payload; a previous key for rotation; a 5 minute window;
+  replays refused). Each area may have its own key in its section: `HUB_LOGGER_SIGNING_KEY`,
+  `HUB_ERRORS_SIGNING_KEY`, `HUB_CONFIG_SIGNING_KEY` (and `..._PREVIOUS_SIGNING_KEY`), given to the
+  core through `HubArea.signingKeys()`. Per-area keys are optional: they only add separation when
+  different publishers publish different areas (a config server that holds only the config key
+  cannot silence the logs); with one central application one key is enough.
+- **Audited before applied.** A change of the levels, of the watched errors and of the config
+  values is written before it applies, at `warn`, through `leyyo.audit.hub` (tagged `audit`); the
+  config line names the sections and keys only, never the values. `@leyyo/log-levels` keeps the
+  over-the-air rules away from every logger under `leyyo.audit` and writes its own change line
+  there too, so a `*: silent` can hide neither itself nor the changes after it.
+- **Versions.** The areas still refuse a version they applied already, which the signature's
+  window does not cover alone.
+- **Until `@leyyo/core` and `@leyyo/log-levels` are published** with these changes, this
+  repository runs on the published ones: the opt-in and the audit lines work, the signature is not
+  checked (an older core ignores `signingKeys`), and a silenced audit logger stays silenced.

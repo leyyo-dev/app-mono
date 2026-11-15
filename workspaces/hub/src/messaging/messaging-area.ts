@@ -7,7 +7,7 @@ import {
   type MessagingReaderCommand,
 } from '@leyyo/core';
 import { hubData } from '../hub-data.ts';
-import { HubMessagingConfig } from './config.ts';
+import { HubMessagingConfig } from '../config/hub-messaging.config.ts';
 
 /**
  * The reader commands of the hub for the messaging areas (`docs/hooks.md` of leyyo/common-mono,
