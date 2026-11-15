@@ -218,4 +218,63 @@ describe('[1.1] watched errors', () => {
     assert.ok(_error instanceof InvoiceLockedError);
     hubSigning.$testReset();
   });
+  test('[1.1.9] the errors of one name in a window go up as one message with their count', async () => {
+    config.load({
+      sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true', HUB_ERRORS_WINDOW_MS: '40' })],
+    });
+    const central = testTool.transport();
+    central.answer = { on: ['com.acme.invoice.*'], off: [] };
+    hub.use(central);
+    await hub.start();
+    const raised = (): ErrorRaised[] =>
+      central.sent.filter((s) => s.channel === 'errors.raised').map((s) => s.data as ErrorRaised);
+    const made = [1, 2, 3, 4, 5].map((invoiceId) => new InvoiceLockedError({ invoiceId }));
+    testMatch.same(
+      raised().map((r) => r.params),
+      [{ invoiceId: 1 }],
+    );
+    await testTool.settle(150);
+    const [first, folded] = raised();
+    assert.equal(first?.count, undefined);
+    testMatch.like(folded, {
+      name: 'com.acme.invoice.InvoiceLockedError',
+      params: { invoiceId: 5 },
+      count: 4,
+      firstAt: testMatch.anyOf(String),
+    });
+    // Nothing more once the flood is over: the window ends without a message.
+    await testTool.settle(150);
+    assert.equal(raised().length, 2);
+    assert.equal(made.length, 5);
+  });
+
+  test('[1.1.10] past the limit per second an error waits in its window instead of being lost', async () => {
+    config.load({
+      sources: [
+        testTool.source({
+          HUB_ERRORS_CAN_WATCH: 'true',
+          HUB_ERRORS_WINDOW_MS: '20',
+          HUB_ERRORS_MAX_PER_SECOND: '1',
+        }),
+      ],
+    });
+    const central = testTool.transport();
+    central.answer = { on: ['com.acme.*'], off: [] };
+    hub.use(central);
+    await hub.start();
+    const names = (): string[] =>
+      central.sent
+        .filter((s) => s.channel === 'errors.raised')
+        .map((s) => (s.data as ErrorRaised).name);
+    const made = [new InvoiceLockedError(), new ProductMissingError({ sku: 'a' })];
+    testMatch.same(names(), ['com.acme.invoice.InvoiceLockedError']);
+    await testTool.settle(1200);
+    testMatch.same(names(), [
+      'com.acme.invoice.InvoiceLockedError',
+      'com.acme.product.ProductMissingError',
+    ]);
+    const product = central.sent.at(-1)?.data as ErrorRaised;
+    testMatch.like(product, { params: { sku: 'a' }, count: 1 });
+    assert.equal(made.length, 2);
+  });
 });

@@ -180,7 +180,7 @@ export class HealthService {
     } catch (e) {
       // The report is public (`/infra/ready`); the error of a driver may name hosts, users or
       // queries, so it goes to the log only.
-      log.warn('a health check failed', { check: check.name, cause: e });
+      log.warn('a health check failed', e, { check: check.name });
       report = { status: 'DOWN', critical, durationMs: 0 };
     }
     report.durationMs = Math.round((performance.now() - startedAt) * 100) / 100;

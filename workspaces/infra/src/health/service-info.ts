@@ -137,7 +137,7 @@ class ServiceInfoReader {
         parts[name] = part();
       } catch (e) {
         // Never in the way: the rest of the answer still comes.
-        log.warn('a part of the service info failed and is left out', { part: name, cause: e });
+        log.warn('a part of the service info failed and is left out', e, { part: name });
       }
     }
     return parts;

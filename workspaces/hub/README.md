@@ -46,6 +46,15 @@ hubAreas.config(configChanges, settingsChanges); // the values it sets (@leyyo/a
 An error created while one is being told (by the transport or its library, at once or in the work
 the send starts) is never watched, so a failing transport cannot feed the watcher with itself.
 
+A flood of one error (a database down at 1 000 requests a second) never floods the hub: the first
+error of a name goes up at once, the others of its window (`HUB_ERRORS_WINDOW_MS`) are counted, and
+when the window ends one message stands for them: the last one, with `count` (how many it stands
+for) and `firstAt`. A window that counted errors opens again, so a flood that goes on is one message
+per name and window. Over every name a pod sends at most `HUB_ERRORS_MAX_PER_SECOND` messages a
+second; an error past it waits in its window. At most 1 000 names have an open window; past that an
+error goes up on its own within the limit, or is dropped and counted in one warning. What a window
+holds when the process exits is not sent.
+
 | Variable                           | Default |                                                                                                          |
 | ---------------------------------- | ------- | -------------------------------------------------------------------------------------------------------- |
 | `HUB_ERRORS_SHOULD_FETCH_ON_START` | `true`  | take the watched errors when the pod starts                                                              |
@@ -54,6 +63,8 @@ the send starts) is never watched, so a failing transport cannot feed the watche
 | `HUB_CONFIG_SHOULD_FETCH_ON_START` | `true`  | take the values set centrally when the pod starts                                                        |
 | `HUB_ERRORS_CAN_WATCH`             | `false` | let the central application name the errors to watch (off: not listened to)                              |
 | `HUB_ERRORS_MAX_WATCHED`           | `1000`  | the names of errors watched at most; a name past it is skipped with a warning                            |
+| `HUB_ERRORS_WINDOW_MS`             | `10000` | the errors of one name in a window go up as one message (`count`, `firstAt`); `0` sends each on its own  |
+| `HUB_ERRORS_MAX_PER_SECOND`        | `20`    | the `errors.raised` messages a pod sends at most per second; past it an error waits in its window        |
 | `HUB_LOGGER_CAN_SET_LEVELS`        | `false` | let the central application set the levels (off: not listened to)                                        |
 | `HUB_CONFIG_CAN_CHANGE`            | `false` | let the central application change config values (off: not listened to)                                  |
 | `HUB_{AREA}_SIGNING_KEY`           | none    | the area's own signing key (`LOGGER`, `ERRORS`, `CONFIG`); `HUB_SIGNING_KEY` of `@leyyo/core` without it |

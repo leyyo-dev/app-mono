@@ -127,6 +127,14 @@ the core part is section 6.12 of `docs/hooks.md` in leyyo/common-mono.
   unsigned one, so before this the config results and the watched errors were dropped there
   silently. Without the key they go unsigned, as before. A key too short to sign with
   (`leyyo.core.hub.signing-key-short`) fails only the report, logged as the failed send is.
+- **Watched errors folded** (audit 3, R1, 2026-11-16). With `*` (or a common class) watched, every
+  error created was one message on `errors.raised`: during an outage (a database down at 1 000
+  requests a second) 1 000 hub messages a second, plus a warning for each failed send. Now the
+  errors of one name are folded per window (`HUB_ERRORS_WINDOW_MS`, 10 s): the first goes up at
+  once, the rest of the window as one message with `count` and `firstAt`; over every name a pod
+  sends at most `HUB_ERRORS_MAX_PER_SECOND` (20) messages a second, and an error past it waits in
+  its window. `count` and `firstAt` are optional fields of `ErrorRaised`; a central application
+  that ignores them sees one error per window.
 - **Audited before applied.** A change of the levels, of the watched errors and of the config
   values is written before it applies, at `warn`, through `leyyo.audit.hub` (tagged `audit`); the
   config line names the sections and keys only, never the values. `@leyyo/log-levels` keeps the

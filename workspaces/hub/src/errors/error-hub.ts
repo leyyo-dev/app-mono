@@ -49,6 +49,17 @@ export interface ErrorRaised extends PublicError {
    * @see ISO 8601
    */
   readonly at: string;
+  /**
+   * Only on a message that stands for several errors of one name (`HUB_ERRORS_WINDOW_MS`): how
+   * many errors of the name were created in the window and not sent on their own. The message
+   * carries the last of them; `at` is when it was created.
+   */
+  readonly count?: number;
+  /**
+   * With `count`: when the first of the counted errors was created, ISO 8601.
+   * @see ISO 8601
+   */
+  readonly firstAt?: string;
 }
 
 /** Tells the central application of the errors it watches (`docs/hooks.md`, section 6.8). */
@@ -66,6 +77,26 @@ const log = logger.named('leyyo.hub.ErrorHub');
 /** A watched name: an FQN or a name, `prefix.*`, or `*`. */
 const NAME = /^(\*|[A-Za-z0-9_$-]+(\.[A-Za-z0-9_$-]+)*(\.\*)?)$/;
 
+/**
+ * The names with an open window at most; an error of another name past it goes up on its own
+ * (within `HUB_ERRORS_MAX_PER_SECOND`) or is dropped and counted in a warning, so the windows
+ * never grow without end. With `HUB_ERRORS_WINDOW_MS=0` an error past the limit per second is
+ * dropped the same way.
+ */
+const MAX_WINDOWS = 1000;
+
+/** The window of one name: until when it is open and the errors counted in it. */
+interface ErrorWindow {
+  /** When the window ends, in epoch ms. */
+  until: number;
+  /** The errors created in the window and not sent on their own. */
+  count: number;
+  /** The last of them, sent with the count when the window ends. */
+  last?: ErrorRaised;
+  /** When the first of them was created. */
+  firstAt?: string;
+}
+
 class ErrorHubImpl implements ErrorHub {
   private readonly _names = new Set<string>();
   /**
@@ -81,6 +112,15 @@ class ErrorHubImpl implements ErrorHub {
    * creates is never heard again: it would be told, fail again and loop.
    */
   private readonly _sending = new AsyncLocalStorage<true>();
+  /** The open windows per name (`HUB_ERRORS_WINDOW_MS`). */
+  private readonly _windows = new Map<string, ErrorWindow>();
+  /** The timer that ends the windows; only while one is open. */
+  private _timer: NodeJS.Timeout | undefined;
+  /** The second the sends are counted for, and how many went up in it. */
+  private _second = 0;
+  private _sentInSecond = 0;
+  /** The errors dropped since the last warning, because every window was taken. */
+  private _dropped = 0;
 
   get watched(): readonly string[] {
     return [...this._names].sort();
@@ -152,6 +192,11 @@ class ErrorHubImpl implements ErrorHub {
     this._names.clear();
     this._byClass = new WeakMap();
     this._version = -1;
+    this._windows.clear();
+    this._stopTimer();
+    this._second = 0;
+    this._sentInSecond = 0;
+    this._dropped = 0;
     setErrorWatcher(undefined);
   }
 
@@ -190,9 +235,136 @@ class ErrorHubImpl implements ErrorHub {
       ...(correlationId === undefined ? {} : { correlationId }),
       at: new Date().toISOString(),
     };
+    this._fold(name, raised);
+  }
+
+  /**
+   * Sends an error now, or counts it in the window of its name (`HUB_ERRORS_WINDOW_MS`), or past
+   * the limit per second (`HUB_ERRORS_MAX_PER_SECOND`).
+   */
+  private _fold(name: string, raised: ErrorRaised): void {
+    const { windowMs } = config.get(HubErrorsConfig);
+    const now = Date.now();
+    const open = this._windows.get(name);
+    if (open !== undefined) {
+      this._count(open, raised);
+      return;
+    }
+    if (windowMs <= 0 || this._windows.size >= MAX_WINDOWS) {
+      if (this._canSend(now)) {
+        this._send(name, raised);
+      } else {
+        this._dropped++;
+      }
+      return;
+    }
+    const window: ErrorWindow = { until: now + windowMs, count: 0 };
+    this._windows.set(name, window);
+    if (this._canSend(now)) {
+      this._send(name, raised);
+    } else {
+      this._count(window, raised);
+    }
+    this._startTimer(windowMs);
+  }
+
+  /** Counts an error in a window, as its last one. */
+  private _count(window: ErrorWindow, raised: ErrorRaised): void {
+    window.count++;
+    window.last = raised;
+    window.firstAt ??= raised.at;
+  }
+
+  /** Whether one more message fits into the current second; counts it when it does. */
+  private _canSend(now: number): boolean {
+    const maxPerSecond = config.get(HubErrorsConfig).maxPerSecond;
+    if (maxPerSecond <= 0) {
+      return true;
+    }
+    const second = Math.floor(now / 1000);
+    if (second !== this._second) {
+      this._second = second;
+      this._sentInSecond = 0;
+      this._warnDropped();
+    }
+    if (this._sentInSecond >= maxPerSecond) {
+      return false;
+    }
+    this._sentInSecond++;
+    return true;
+  }
+
+  /**
+   * Ends the windows whose time is up: one message for the errors counted in each; a window that
+   * counted some opens again, so a flood that goes on is one message per window. A window whose
+   * message does not fit into the second waits for the next tick.
+   */
+  private _endWindows(): void {
+    const now = Date.now();
+    const windowMs = config.get(HubErrorsConfig).windowMs;
+    for (const [name, window] of this._windows) {
+      if (window.until > now) {
+        continue;
+      }
+      if (window.count === 0 || window.last === undefined) {
+        this._windows.delete(name);
+        continue;
+      }
+      if (!this._canSend(now)) {
+        continue;
+      }
+      const { last, count, firstAt } = window;
+      this._send(name, { ...last, count, ...(firstAt === undefined ? {} : { firstAt }) });
+      this._windows.set(name, { until: now + Math.max(windowMs, 1), count: 0 });
+    }
+    this._warnDropped();
+    if (this._windows.size === 0) {
+      this._stopTimer();
+    }
+  }
+
+  /** Writes one warning for the errors dropped since the last one. */
+  private _warnDropped(): void {
+    if (this._dropped > 0) {
+      log.warn('watched errors were dropped: past the limit per second, no window left', {
+        dropped: this._dropped,
+        maxWindows: MAX_WINDOWS,
+      });
+      this._dropped = 0;
+    }
+  }
+
+  /** Starts the timer that ends the windows, unless it runs; it never keeps the process alive. */
+  private _startTimer(windowMs: number): void {
+    if (this._timer !== undefined) {
+      return;
+    }
+    this._timer = setInterval(
+      () => {
+        this._endWindows();
+      },
+      Math.min(Math.max(windowMs, 1), 1000),
+    );
+    this._timer.unref();
+  }
+
+  /** Stops the timer of the windows. */
+  private _stopTimer(): void {
+    if (this._timer !== undefined) {
+      clearInterval(this._timer);
+      this._timer = undefined;
+    }
+  }
+
+  /** Sends one message on `errors.raised`; a failure is logged, never thrown. */
+  private _send(name: string, raised: ErrorRaised): void {
+    const transport = hub.transportOf('errors');
+    if (transport === undefined) {
+      return;
+    }
     // Never in the way: the error goes on whether this is sent or not.
     const fail = (e: unknown): void => {
-      log.warn('a watched error could not be told', { name, cause: e });
+      log.warn('a watched error could not be told', e, { name });
     };
     try {
       // Signed with HUB_REPORT_KEY when it is set, as everything a service sends up.

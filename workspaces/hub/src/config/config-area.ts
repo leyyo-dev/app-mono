@@ -140,7 +140,7 @@ export class ConfigArea {
       .catch((e: unknown) => {
         logger
           .named('leyyo.hub.ConfigArea')
-          .warn('the results of a change could not be told', { version: values.version, cause: e });
+          .warn('the results of a change could not be told', e, { version: values.version });
       });
   }
 
