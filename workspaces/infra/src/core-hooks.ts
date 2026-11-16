@@ -1,4 +1,4 @@
-import * as core from '@leyyo/core';
+import { drainNeeds, healthChecks, metricFactory } from '@leyyo/core';
 import { health, type HealthService } from './health/health.service.ts';
 import { metrics, type MetricsService } from './metrics/metrics.service.ts';
 import { shutdown, type Shutdown } from './shutdown.ts';
@@ -10,52 +10,27 @@ interface InfraParts {
   readonly shutdown: Shutdown;
 }
 
-/** A contract of the core that takes one backend (`healthChecks`, `metricFactory`, `drainNeeds`). */
-interface CoreHook {
-  use(backend: object): void;
-}
-
 /**
  * Plugs the health service, the metrics and the shutdown of the package into the contracts of
  * `@leyyo/core` (`healthChecks`, `metricFactory`, `drainNeeds`), so the packages of the outside
  * systems register their checks, create their metrics and tell their drain needs through the core
- * and never import this package. A core without the contracts (2.0.3 and
- * earlier) is left as it is.
+ * and never import this package.
  * @internal
  */
 export interface CoreHooks {
   /**
    * Plugs `parts` (the shared `health`, `metrics` and `shutdown` by default) into the core; again
-   * with the same parts it does nothing. Answers whether the core has the contracts.
+   * with the same parts it does nothing.
    * @throws {DeveloperError} the `taken` keys of the core when other backends are plugged in.
    */
-  plug(parts?: InfraParts): boolean;
+  plug(parts?: InfraParts): void;
 }
 
 class CoreHooksImpl implements CoreHooks {
-  plug(parts: InfraParts = { health, metrics, shutdown }): boolean {
-    const healthChecks = this._find('healthChecks');
-    const metricFactory = this._find('metricFactory');
-    const drainNeeds = this._find('drainNeeds');
-    if (healthChecks === undefined || metricFactory === undefined || drainNeeds === undefined) {
-      return false;
-    }
+  plug(parts: InfraParts = { health, metrics, shutdown }): void {
     healthChecks.use(parts.health);
     metricFactory.use(parts.metrics);
     drainNeeds.use(parts.shutdown);
-    return true;
-  }
-
-  /**
-   * The contract of the core by its export name; read from the namespace, so an older core
-   * without it loads too.
-   */
-  private _find(name: string): CoreHook | undefined {
-    const value = (core as Readonly<Record<string, unknown>>)[name];
-    if (typeof value !== 'object' || value === null) {
-      return undefined;
-    }
-    return typeof (value as Partial<CoreHook>).use === 'function' ? (value as CoreHook) : undefined;
   }
 }
 
