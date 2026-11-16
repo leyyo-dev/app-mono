@@ -1,5 +1,4 @@
 import { Injectable, OnDrain, OnReady, OnShutdown } from '@leyyo/core';
-import { httpServerMetrics } from '@leyyo/server';
 import { coreHooks } from './core-hooks.ts';
 import { health } from './health/health.service.ts';
 import { metrics } from './metrics/metrics.service.ts';
@@ -19,7 +18,7 @@ export class InfraHost {
 
   /**
    * Plugs the package into the contracts of the core again (a test reset of the core unplugs it;
-   * otherwise nothing changes), starts the metrics (the HTTP server's request metrics with them),
+   * otherwise nothing changes), starts the metrics (the HTTP server's request metrics reach them through `metricFactory` of the core),
    * marks the service started, warns about drain needs longer than the force exit and takes the
    * shutdown signals.
    */
@@ -27,7 +26,6 @@ export class InfraHost {
   start(): void {
     coreHooks.plug();
     metrics.start();
-    httpServerMetrics.attach(metrics);
     health.markStarted();
     // Drain needs told before the config was loaded are checked now.
     shutdown.check();
