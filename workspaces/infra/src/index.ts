@@ -1,5 +1,6 @@
 import './guard.ts';
 import './literals.ts';
+import './core-hooks.ts';
 
 export { InfraConfig } from './config/infra.config.ts';
 export { ComponentStatusItems, type ComponentStatus } from './health/component-status.ts';

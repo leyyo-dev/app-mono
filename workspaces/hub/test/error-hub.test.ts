@@ -1,4 +1,4 @@
-import { afterEach, describe, test } from 'vitest';
+import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
   BaseError,
@@ -16,6 +16,7 @@ import { errorHub, hubAreas, type ErrorRaised } from '@leyyo/app-hub';
 hubAreas.errors();
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await hub.stop();
   await testResets.$testRun();
 });
@@ -276,5 +277,25 @@ describe('[1.1] watched errors', () => {
     const product = central.sent.at(-1)?.data as ErrorRaised;
     testMatch.like(product, { params: { sku: 'a' }, count: 1 });
     assert.equal(made.length, 2);
+  });
+
+  test('[1.1.11] a watcher that fails never replaces the error being made; it is warned about once', async () => {
+    config.load({ sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true' })] });
+    const central = testTool.transport();
+    central.answer = { on: ['com.acme.*'], off: [] };
+    hub.use(central);
+    await hub.start();
+    const lines = logger.$testCapture();
+    vi.spyOn(hub, 'transportOf').mockImplementation(() => {
+      throw new BaseError('transport lookup failed');
+    });
+    const first = new InvoiceLockedError({ invoiceId: 1 });
+    const second = new ProductMissingError();
+    assert.ok(first instanceof InvoiceLockedError);
+    assert.ok(second instanceof ProductMissingError);
+    assert.equal(
+      lines.filter((l) => l.message === 'a watched error could not be looked at').length,
+      1,
+    );
   });
 });

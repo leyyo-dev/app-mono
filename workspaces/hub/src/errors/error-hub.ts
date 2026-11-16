@@ -121,6 +121,8 @@ class ErrorHubImpl implements ErrorHub {
   private _sentInSecond = 0;
   /** The errors dropped since the last warning, because every window was taken. */
   private _dropped = 0;
+  /** Whether a failure of the watcher was logged already. */
+  private _hasFailed = false;
 
   get watched(): readonly string[] {
     return [...this._names].sort();
@@ -179,7 +181,13 @@ class ErrorHubImpl implements ErrorHub {
       this._names.size === 0
         ? undefined
         : (error) => {
-            this._hear(error);
+            // Runs inside the constructor of every error: a failure here never replaces the error
+            // being made, nor ends the process.
+            try {
+              this._hear(error);
+            } catch (e) {
+              this._failed(e);
+            }
           },
     );
   }
@@ -197,7 +205,21 @@ class ErrorHubImpl implements ErrorHub {
     this._second = 0;
     this._sentInSecond = 0;
     this._dropped = 0;
+    this._hasFailed = false;
     setErrorWatcher(undefined);
+  }
+
+  /** Logs a failure of the watcher once; the error being made goes on as it is. */
+  private _failed(e: unknown): void {
+    if (this._hasFailed) {
+      return;
+    }
+    this._hasFailed = true;
+    try {
+      log.warn('a watched error could not be looked at', e);
+    } catch {
+      // Nothing is left to report on.
+    }
   }
 
   private _hear(error: BaseError): void {

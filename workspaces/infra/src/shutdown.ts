@@ -81,24 +81,36 @@ export class Shutdown {
     this._warned.clear();
   }
 
+  /**
+   * Never rejects: a failure anywhere (the config, the log, the stop) ends with 1, and the force
+   * exit ends the process even when its log line throws.
+   */
   private async _run(reason: string, stop: () => Promise<readonly HookReport[]>): Promise<number> {
-    const { drainDelayMs, forceExitAfterMs } = config.get(InfraConfig);
-    health.markShuttingDown(reason);
-    log.info('shutting down', { reason, drainDelayMs, forceExitAfterMs });
     let force: NodeJS.Timeout | undefined;
     try {
+      const { drainDelayMs, forceExitAfterMs } = config.get(InfraConfig);
+      health.markShuttingDown(reason);
+      log.info('shutting down', { reason, drainDelayMs, forceExitAfterMs });
       await delay(drainDelayMs);
       // The limit covers the stop itself, not the drain delay before it: the drain of the
       // services (`@OnDrain`) gets the whole of it.
       // `unref` keeps the timer from holding the process open once everything is closed.
       force = setTimeout(() => {
-        log.fatal('shutdown took too long', { forceExitAfterMs });
+        try {
+          log.fatal('shutdown took too long', { forceExitAfterMs });
+        } catch {
+          // The exit code says it; a log that cannot be written never keeps the process up.
+        }
         process.exit(1);
       }, forceExitAfterMs).unref();
       const reports = await stop();
       return reports.some((r) => r.error !== undefined) ? 1 : 0;
     } catch (e) {
-      log.error('shutdown failed', e);
+      try {
+        log.error('shutdown failed', e);
+      } catch {
+        // The exit code says it; a log that cannot be written never keeps the process up.
+      }
       return 1;
     } finally {
       clearTimeout(force);
