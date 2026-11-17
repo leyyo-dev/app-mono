@@ -25,3 +25,12 @@
   `config/config-area.ts` near 111 mark a version applied before applying it; `errors/error-hub.ts`
   near 425 takes any number as a version (`hubData.isVersioned`); `events/src/local-events.ts` near
   76 awaits listeners without a time limit (audit 3, C7, S5-S7, C8).
+
+## Docs out of date (user, 2026-11-17)
+
+Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
+
+- [10][mid] `workspaces/config/README.md` still writes `@Field('text')`, `@Field('integer')` and
+  `FQN.of('Db')`; the code uses `leyyo.core.PlainText`, `leyyo.core.Integer` and a string FQN.
+- [11][mid] The config-client README says late values carry `actor: config-server`; the code uses
+  `values.actor ?? 'config-server'`, so an actor the server sends wins.
