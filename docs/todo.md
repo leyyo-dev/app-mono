@@ -15,3 +15,13 @@
   are (postponed by the user on 2026-11-13 to the end, with the other impala-rd work). The leyyo
   side is built: `@leyyo/app-config-client`, the contract of `@leyyo/app-types`, the hub channels
   (`docs/design.md`, section 1).
+
+## From the notes (user, 2026-11-17)
+
+- [9][low] **Config and hub answers**: `config-client/src/config-server.ts` near 146 lets a `null`
+  answer through (`body.version` throws a TypeError) and throws a wrong server answer as a
+  `DeveloperError` (a runtime failure, g:err.1.3); `_applyLate` (near 165) applies values without
+  comparing their version with the hub's; `hub/src/logger/logger-area.ts` near 67, 86 and
+  `config/config-area.ts` near 111 mark a version applied before applying it; `errors/error-hub.ts`
+  near 425 takes any number as a version (`hubData.isVersioned`); `events/src/local-events.ts` near
+  76 awaits listeners without a time limit (audit 3, C7, S5-S7, C8).
