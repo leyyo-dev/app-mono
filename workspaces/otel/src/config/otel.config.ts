@@ -15,14 +15,14 @@ export class OtelConfig {
    * The OTLP endpoint of the Collector; traces go to `{endpoint}/v1/traces`
    * (`OTEL_EXPORTER_OTLP_ENDPOINT`).
    */
-  @Field('text') exporterOtlpEndpoint = 'http://localhost:4318';
+  @Field('leyyo.core.PlainText') exporterOtlpEndpoint = 'http://localhost:4318';
   /** The full URL of the traces, over the endpoint (`OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`). */
-  @Field('text | undefined') exporterOtlpTracesEndpoint: string | undefined;
+  @Field('leyyo.core.PlainText | undefined') exporterOtlpTracesEndpoint: string | undefined;
   /**
    * Headers sent with every export, `key=value` pairs separated by commas, e.g. an API key of a
    * vendor (`OTEL_EXPORTER_OTLP_HEADERS`).
    */
-  @Field('text | undefined') @Secret() exporterOtlpHeaders: string | undefined;
+  @Field('leyyo.core.PlainText | undefined') @Secret() exporterOtlpHeaders: string | undefined;
   /** Which calls are traced (`OTEL_TRACES_SAMPLER`). */
   @Field('leyyo.otel.OtelSampler') tracesSampler: OtelSampler = 'parentbased_always_on';
   /** The ratio of the `traceidratio` samplers, from 0 to 1 (`OTEL_TRACES_SAMPLER_ARG`). */

@@ -20,7 +20,7 @@ export class HubLoggerConfig {
    * the others sends them (`docs/hooks.md` of leyyo/common-mono, section 6.12). Without it the
    * area takes `HUB_SIGNING_KEY`.
    */
-  @Field('text | undefined') @Secret() signingKey: string | undefined;
+  @Field('leyyo.core.PlainText | undefined') @Secret() signingKey: string | undefined;
   /** `HUB_LOGGER_PREVIOUS_SIGNING_KEY`: the key before it, accepted while a rotation runs. */
-  @Field('text | undefined') @Secret() previousSigningKey: string | undefined;
+  @Field('leyyo.core.PlainText | undefined') @Secret() previousSigningKey: string | undefined;
 }

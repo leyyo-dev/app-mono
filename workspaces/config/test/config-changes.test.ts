@@ -28,16 +28,16 @@ import {
   validate: (v) => Number(v['poolSize']) !== 13,
 })
 class DbConfig {
-  @Field('text') @ConfigKey() @Sealed() host = 'db.local';
-  @Field('text') @Secret() @ConfigKey() password!: string;
-  @Field('integer') @ConfigKey({ validate: (v) => Number(v) <= 100 }) poolSize = 10;
-  @Field('integer') @ConfigKey() timeoutMs = 1_000;
-  @Field('integer') port = 5432;
+  @Field('leyyo.core.PlainText') @ConfigKey() @Sealed() host = 'db.local';
+  @Field('leyyo.core.PlainText') @Secret() @ConfigKey() password!: string;
+  @Field('leyyo.core.Integer') @ConfigKey({ validate: (v) => Number(v) <= 100 }) poolSize = 10;
+  @Field('leyyo.core.Integer') @ConfigKey() timeoutMs = 1_000;
+  @Field('leyyo.core.Integer') port = 5432;
 }
 
 @Config('config.test.Cache', { prefix: 'CHG_CACHE', path: 'config.test.cache' })
 class CacheConfig {
-  @Field('integer') @ConfigKey() ttlMs = 60_000;
+  @Field('leyyo.core.Integer') @ConfigKey() ttlMs = 60_000;
 }
 
 const load = (): void => {

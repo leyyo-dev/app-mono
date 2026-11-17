@@ -9,7 +9,7 @@ import { ConfigServerMemory } from '@leyyo/app-config-client/testing';
 
 @Config('test.server.Orders', { prefix: 'SRV_TEST_ORDERS', path: 'test.server.orders' })
 class OrdersConfig {
-  @Field('integer') @ConfigKey() pageSize = 20;
+  @Field('leyyo.core.Integer') @ConfigKey() pageSize = 20;
 }
 
 afterEach(() => {

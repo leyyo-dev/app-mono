@@ -7,5 +7,5 @@ export class HubMessagingConfig {
    * `HUB_MESSAGING_COMMANDS`: the messaging areas whose readers take the commands of the hub
    * (`broker;queue`); none by default (`docs/hooks.md` of leyyo/common-mono, section 7.4).
    */
-  @Field('List<text>') commands: string[] = [];
+  @Field('List<leyyo.core.PlainText>') commands: string[] = [];
 }

@@ -8,8 +8,8 @@ import type { ConfigResultsReport } from '@leyyo/app-types';
 
 @Config('test.hub.Orders', { prefix: 'HUB_TEST_ORDERS', path: 'test.hub.orders' })
 class OrdersConfig {
-  @Field('integer') @ConfigKey() pageSize = 20;
-  @Field('text') @ConfigKey() @Sealed() url = 'http://orders';
+  @Field('leyyo.core.Integer') @ConfigKey() pageSize = 20;
+  @Field('leyyo.core.PlainText') @ConfigKey() @Sealed() url = 'http://orders';
 }
 
 hubAreas.config(configChanges);

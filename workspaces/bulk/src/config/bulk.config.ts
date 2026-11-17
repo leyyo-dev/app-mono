@@ -4,7 +4,7 @@ import { Config, Field } from '@leyyo/core';
 @Config('leyyo.bulk.BulkConfig', { prefix: 'BULK' })
 export class BulkConfig {
   /** The most entries of one bulk request; more is answered with 413 (`BULK_MAX_ENTRIES`). */
-  @Field('integer') maxEntries = 50;
+  @Field('leyyo.core.Integer') maxEntries = 50;
   /** Entries handled at the same time (`BULK_CONCURRENCY`). */
-  @Field('integer') concurrency = 10;
+  @Field('leyyo.core.Integer') concurrency = 10;
 }

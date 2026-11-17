@@ -26,10 +26,10 @@ const routeDef = defineEndpoint<string>({ fqn: 'otel-test.Route', context: 'http
 const Route = routeDef.factory((path: string) => routeDef.decorate(path));
 
 const call = defineAslRules<{ method: string; route: string; userId: string }>('otel-test.Call', {
-  method: { type: 'text', attribute: 'http.request.method' },
-  route: { type: 'text', attribute: 'http.route' },
+  method: { type: 'leyyo.core.PlainText', attribute: 'http.request.method' },
+  route: { type: 'leyyo.core.PlainText', attribute: 'http.route' },
   // Personal data is never a span attribute; @leyyo/core refuses pii with attribute.
-  userId: { type: 'text', pii: true },
+  userId: { type: 'leyyo.core.PlainText', pii: true },
 });
 
 const outgoing: Record<string, string>[] = [];
