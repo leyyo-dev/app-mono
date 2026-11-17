@@ -34,3 +34,21 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   `FQN.of('Db')`; the code uses `leyyo.core.PlainText`, `leyyo.core.Integer` and a string FQN.
 - [11][mid] The config-client README says late values carry `actor: config-server`; the code uses
   `values.actor ?? 'config-server'`, so an actor the server sends wins.
+
+## From the SDK list (user, 2026-11-18)
+
+- [12][mid] Add **feature flags on OpenFeature** (the CNCF standard): one `@leyyo/app-flags` contract
+  (`flags.boolean(key, default)`, `string`, `number`, `object`) whose evaluation context comes
+  from the call (user, tenant, language, the caller's fields); providers for flagd, LaunchDarkly,
+  Unleash, GrowthBook and PostHog through their OpenFeature providers, and an in-memory one for
+  tests. Flag changes reach every pod like config changes.
+- [13][mid] Add **secret sources** for the secret fields of config: AWS Secrets Manager, GCP Secret
+  Manager, Azure Key Vault and HashiCorp Vault / OpenBao, each a source next to the environment and
+  the mounted files (the config server never stores secrets); refresh on rotation, and a secret
+  never reaches logs, `configChanges.schema()` or the hub.
+- [14][low] Add a **Sentry exporter** for the watched errors (`hubAreas.errors`): a folded error
+  goes to Sentry with its params (PII redacted), the call's context and the release. Datadog, New
+  Relic, Axiom and Honeycomb need no package: they read OTLP from `@leyyo/app-otel`; say so in
+  its README and in `docs/use-cases.md`.
+- [15][low] Add a **product analytics sink**: events of `@leyyo/app-events` chosen by name sent
+  to PostHog, Segment, Mixpanel or Amplitude, with the user from the call and PII left out.
