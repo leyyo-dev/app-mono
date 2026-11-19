@@ -1,5 +1,7 @@
 import { config, logger, systemInfo, type HubArea, type Logger } from '@leyyo/core';
 
+const log = logger.named('leyyo.hub.HubData');
+
 /** What a change of the central application names: the service it is for and its version. */
 export interface VersionedData {
   /** The service it is for; every service without it. */
@@ -109,9 +111,7 @@ class HubDataImpl implements HubData {
       // newer changes. A central application that restarts with a lower counter is followed again
       // when a pod starts: its resync takes the whole state while nothing is applied (-1). Until
       // then this warning shows the gap.
-      logger
-        .named('leyyo.hub.HubData')
-        .warn('an older version of the hub is skipped', { area, version: data.version, applied });
+      log.warn('an older version of the hub is skipped', { area, version: data.version, applied });
     }
     return data.version > applied;
   }

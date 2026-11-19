@@ -149,7 +149,8 @@ export class ChangeApplierImpl implements ChangeApplier {
     private readonly _access: () => ChangeAccess,
     kind: string,
   ) {
-    this._log = logger.named(`leyyo.config.${kind === 'config' ? 'Config' : 'Settings'}Changes`);
+    // One logger for both kinds; the kind goes into the fields of every line (y:log.3.4).
+    this._log = logger.named('leyyo.config.ChangeApplier').child({ kind });
   }
 
   get audit(): readonly ChangeAuditEntry[] {

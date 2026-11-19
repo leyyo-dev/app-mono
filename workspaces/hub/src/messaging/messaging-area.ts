@@ -9,6 +9,8 @@ import {
 import { hubData } from '../hub-data.ts';
 import { HubMessagingConfig } from '../config/hub-messaging.config.ts';
 
+const log = logger.named('leyyo.hub.MessagingArea');
+
 /**
  * The reader commands of the hub for the messaging areas (`docs/hooks.md` of leyyo/common-mono,
  * section 7.4): for every area its base registered on `messagingCommandTool`, it listens to
@@ -19,7 +21,6 @@ import { HubMessagingConfig } from '../config/hub-messaging.config.ts';
 export class MessagingArea {
   /** Joins the hub for every messaging area registered so far and for each one registered later. */
   join(): void {
-    const log = logger.named('leyyo.hub.MessagingArea');
     const tool = messagingCommandTool.$leyyo;
     tool.onRegister((area) => {
       const isOn = (): boolean => config.get(HubMessagingConfig).commands.includes(area);

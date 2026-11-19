@@ -8,6 +8,8 @@ import {
 } from '@leyyo/core';
 import { ChangeApplierImpl, type ChangeApplier } from './change-applier.ts';
 
+const log = logger.named('leyyo.config.SettingsChanges');
+
 /** Applies changes of settings while running, and the changes of their files. */
 export interface SettingsChangeApplier extends ChangeApplier {
   /**
@@ -26,7 +28,6 @@ class SettingsChangeApplierImpl extends ChangeApplierImpl implements SettingsCha
   }
 
   watch(): () => void {
-    const log = logger.named('leyyo.config.SettingsChanges');
     let seen = this._readFiles();
     return packageAssets.watch('settings', () => {
       let now: SettingsValues;

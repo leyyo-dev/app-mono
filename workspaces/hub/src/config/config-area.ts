@@ -7,6 +7,8 @@ import type {
 import { hubData } from '../hub-data.ts';
 import { HubConfigConfig } from './hub-config.config.ts';
 
+const log = logger.named('leyyo.hub.ConfigArea');
+
 /** Values by section name and key: `{ "mrp.work-orders": { "timeout": 40 } }`. */
 type SectionValues = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 
@@ -49,7 +51,6 @@ export class ConfigArea {
 
   /** The area to register on the hub. */
   area(): HubArea {
-    const log = logger.named('leyyo.hub.ConfigArea');
     const isOn = (): boolean => config.get(HubConfigConfig).canChange;
     const area: HubArea = {
       name: 'config',
@@ -138,9 +139,7 @@ export class ConfigArea {
     await Promise.resolve()
       .then(() => transport.send('config.results', hubSigning.signReport('config.results', report)))
       .catch((e: unknown) => {
-        logger
-          .named('leyyo.hub.ConfigArea')
-          .warn('the results of a change could not be told', e, { version: values.version });
+        log.warn('the results of a change could not be told', e, { version: values.version });
       });
   }
 

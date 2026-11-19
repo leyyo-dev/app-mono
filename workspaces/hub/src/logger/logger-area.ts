@@ -2,6 +2,8 @@ import { config, logger, systemInfo, type HubArea, type LogLevel } from '@leyyo/
 import { hubData, type VersionedData } from '../hub-data.ts';
 import { HubLoggerConfig } from '../config/hub-logger.config.ts';
 
+const log = logger.named('leyyo.hub.LoggerArea');
+
 /** A level patch: a level sets a rule, `null` removes it. */
 type LevelPatch = Readonly<Record<string, LogLevel | null>>;
 
@@ -44,7 +46,6 @@ export class LoggerArea {
 
   /** The area to register on the hub. */
   area(): HubArea {
-    const log = logger.named('leyyo.hub.LoggerArea');
     const isOn = (): boolean => config.get(HubLoggerConfig).canSetLevels;
     const area: HubArea = {
       name: 'logger',
