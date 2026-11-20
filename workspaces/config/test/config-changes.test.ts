@@ -246,6 +246,45 @@ describe('[1.1] applying a change', () => {
     // The field listener took 77, took it back, then took 30.
     testMatch.same(calls, [77, 10, 30]);
   });
+
+  test('[1.1.10] a sealed key and a bad value refuse the change; a good value reaches the listener (site card config-while-running)', async () => {
+    const resized: (readonly [number, number])[] = [];
+    // leyyo-sample-start: app#1
+    @Config('velo.orders.Db', { prefix: 'DB', path: 'orders.db' })
+    class DbConfig {
+      @Field('leyyo.core.PlainText') @ConfigKey() @Sealed() host = 'db.local';
+      @Field('leyyo.core.Integer') @ConfigKey({ validate: (v) => Number(v) <= 100 }) poolSize = 10;
+    }
+
+    @Injectable()
+    class Pool {
+      @OnConfigChange(DbConfig, 'poolSize') resize(next: number, previous: number) {
+        resized.push([previous, next]);
+      }
+    }
+    // leyyo-sample-end
+    load();
+    const lifecycle = testTool.lifecycle([Pool]);
+    await lifecycle.start();
+    const [refused] = await configChanges.apply(
+      { 'orders.db': { poolSize: 500, host: 'evil.local' } },
+      { actor: 'ops' },
+    );
+    assert.equal(refused?.outcome, 'refused');
+    assert.ok(refused.error instanceof ConfigChangeRefusedError);
+    testMatch.like(refused.error.params, { $status: 422, section: 'orders.db' });
+    testMatch.like(config.get(DbConfig), { host: 'db.local', poolSize: 10 });
+    testMatch.same(resized, []);
+    // A good value is taken; the sealed host is still dropped.
+    const [applied] = await configChanges.apply(
+      { 'orders.db': { poolSize: 20, host: 'evil.local' } },
+      { actor: 'ops' },
+    );
+    assert.equal(applied?.outcome, 'applied');
+    testMatch.like(config.get(DbConfig), { host: 'db.local', poolSize: 20 });
+    testMatch.same(resized, [[10, 20]]);
+    await lifecycle.stop();
+  });
 });
 
 describe('[1.2] schema, remote sources and the lifecycle', () => {
