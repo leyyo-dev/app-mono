@@ -21,46 +21,46 @@ afterEach(async () => {
   await testResets.$testRun();
 });
 
-@ErrorDef({ fqn: 'com.acme.invoice.InvoiceLockedError' })
+@ErrorDef({ fqn: 'velo.invoice.InvoiceLockedError' })
 class InvoiceLockedError extends BaseError {}
 
-@ErrorDef({ fqn: 'com.acme.product.ProductMissingError' })
+@ErrorDef({ fqn: 'velo.product.ProductMissingError' })
 class ProductMissingError extends BaseError {}
 
 describe('[1.1] watched errors', () => {
   test('[1.1.1] the errors named on go up when they are created, off stops them, the start takes the whole list', async () => {
     config.load({ sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true' })] });
     const central = testTool.transport();
-    central.answer = { on: ['com.acme.invoice.*'], off: [] };
+    central.answer = { on: ['velo.invoice.*'], off: [] };
     hub.use(central);
     await hub.start();
     assert.ok(central.asked.includes('errors.watched'));
-    testMatch.same(errorHub.watched, ['com.acme.invoice.*']);
+    testMatch.same(errorHub.watched, ['velo.invoice.*']);
     const raised = (): string[] =>
       central.sent
         .filter((s) => s.channel === 'errors.raised')
         .map((s) => (s.data as { name: string }).name);
     const _first = new InvoiceLockedError({ invoiceId: 7 });
     const _other = new ProductMissingError();
-    testMatch.same(raised(), ['com.acme.invoice.InvoiceLockedError']);
+    testMatch.same(raised(), ['velo.invoice.InvoiceLockedError']);
     testMatch.like(central.sent.find((s) => s.channel === 'errors.raised')?.data, {
       message: '',
       params: { invoiceId: 7 },
     });
     const change = central.handlers.get('errors.watch-changed');
     await change?.({
-      on: ['com.acme.product.ProductMissingError', 'not valid!'],
-      off: ['com.acme.invoice.*'],
+      on: ['velo.product.ProductMissingError', 'not valid!'],
+      off: ['velo.invoice.*'],
     });
-    testMatch.same(errorHub.watched, ['com.acme.product.ProductMissingError']);
+    testMatch.same(errorHub.watched, ['velo.product.ProductMissingError']);
     const _again = new InvoiceLockedError();
     const _wrapped = ProductMissingError.from(new Error('gone'));
     testMatch.same(raised(), [
-      'com.acme.invoice.InvoiceLockedError',
-      'com.acme.product.ProductMissingError',
+      'velo.invoice.InvoiceLockedError',
+      'velo.product.ProductMissingError',
     ]);
     await change?.({ service: 'another-service', on: ['*'] });
-    await change?.({ off: ['com.acme.product.ProductMissingError'] });
+    await change?.({ off: ['velo.product.ProductMissingError'] });
     testMatch.same(errorHub.watched, []);
     assert.equal([_first, _other, _again, _wrapped].length, 4);
   });
@@ -68,7 +68,7 @@ describe('[1.1] watched errors', () => {
   test('[1.1.2] an error made from one told of already is not told again, however deep', async () => {
     config.load({ sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true' })] });
     const central = testTool.transport();
-    central.answer = { on: ['com.acme.*'], off: [] };
+    central.answer = { on: ['velo.*'], off: [] };
     hub.use(central);
     await hub.start();
     const first = new InvoiceLockedError({ invoiceId: 7 });
@@ -79,10 +79,7 @@ describe('[1.1] watched errors', () => {
     const raised = central.sent
       .filter((s) => s.channel === 'errors.raised')
       .map((s) => (s.data as { name: string }).name);
-    testMatch.same(raised, [
-      'com.acme.invoice.InvoiceLockedError',
-      'com.acme.product.ProductMissingError',
-    ]);
+    testMatch.same(raised, ['velo.invoice.InvoiceLockedError', 'velo.product.ProductMissingError']);
     assert.equal([again, deeper, cast, fresh].length, 4);
   });
 
@@ -103,8 +100,8 @@ describe('[1.1] watched errors', () => {
     testMatch.same(
       told?.items?.map((i) => [i.name, i.params]),
       [
-        ['com.acme.invoice.InvoiceLockedError', { invoiceId: 1 }],
-        ['com.acme.product.ProductMissingError', { sku: 'a' }],
+        ['velo.invoice.InvoiceLockedError', { invoiceId: 1 }],
+        ['velo.product.ProductMissingError', { sku: 'a' }],
       ],
     );
     testMatch.like(told, {
@@ -117,7 +114,7 @@ describe('[1.1] watched errors', () => {
   test('[1.1.4] errors the transport creates while telling one are not watched: no loop', async () => {
     config.load({ sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true' })] });
     const central = testTool.transport();
-    central.answer = { on: ['com.acme.*'], off: [] };
+    central.answer = { on: ['velo.*'], off: [] };
     hub.use(central);
     await hub.start();
     let sends = 0;
@@ -204,7 +201,7 @@ describe('[1.1] watched errors', () => {
       sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true', HUB_REPORT_KEY: 'r'.repeat(32) })],
     });
     const central = testTool.transport();
-    central.answer = { on: ['com.acme.invoice.*'], off: [] };
+    central.answer = { on: ['velo.invoice.*'], off: [] };
     hub.use(central);
     await hub.start();
     const _error = new InvoiceLockedError({ invoiceId: 8 });
@@ -213,7 +210,7 @@ describe('[1.1] watched errors', () => {
     const opened = hubSigning.openReport('errors.raised', sent);
     assert.equal(opened.ok, true);
     testMatch.like(opened.data, {
-      name: 'com.acme.invoice.InvoiceLockedError',
+      name: 'velo.invoice.InvoiceLockedError',
       params: { invoiceId: 8 },
     });
     assert.ok(_error instanceof InvoiceLockedError);
@@ -224,7 +221,7 @@ describe('[1.1] watched errors', () => {
       sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true', HUB_ERRORS_WINDOW_MS: '40' })],
     });
     const central = testTool.transport();
-    central.answer = { on: ['com.acme.invoice.*'], off: [] };
+    central.answer = { on: ['velo.invoice.*'], off: [] };
     hub.use(central);
     await hub.start();
     const raised = (): ErrorRaised[] =>
@@ -238,7 +235,7 @@ describe('[1.1] watched errors', () => {
     const [first, folded] = raised();
     assert.equal(first?.count, undefined);
     testMatch.like(folded, {
-      name: 'com.acme.invoice.InvoiceLockedError',
+      name: 'velo.invoice.InvoiceLockedError',
       params: { invoiceId: 5 },
       count: 4,
       firstAt: testMatch.anyOf(String),
@@ -260,7 +257,7 @@ describe('[1.1] watched errors', () => {
       ],
     });
     const central = testTool.transport();
-    central.answer = { on: ['com.acme.*'], off: [] };
+    central.answer = { on: ['velo.*'], off: [] };
     hub.use(central);
     await hub.start();
     const names = (): string[] =>
@@ -268,11 +265,11 @@ describe('[1.1] watched errors', () => {
         .filter((s) => s.channel === 'errors.raised')
         .map((s) => (s.data as ErrorRaised).name);
     const made = [new InvoiceLockedError(), new ProductMissingError({ sku: 'a' })];
-    testMatch.same(names(), ['com.acme.invoice.InvoiceLockedError']);
+    testMatch.same(names(), ['velo.invoice.InvoiceLockedError']);
     await testTool.settle(1200);
     testMatch.same(names(), [
-      'com.acme.invoice.InvoiceLockedError',
-      'com.acme.product.ProductMissingError',
+      'velo.invoice.InvoiceLockedError',
+      'velo.product.ProductMissingError',
     ]);
     const product = central.sent.at(-1)?.data as ErrorRaised;
     testMatch.like(product, { params: { sku: 'a' }, count: 1 });
@@ -282,7 +279,7 @@ describe('[1.1] watched errors', () => {
   test('[1.1.11] a watcher that fails never replaces the error being made; it is warned about once', async () => {
     config.load({ sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true' })] });
     const central = testTool.transport();
-    central.answer = { on: ['com.acme.*'], off: [] };
+    central.answer = { on: ['velo.*'], off: [] };
     hub.use(central);
     await hub.start();
     const lines = logger.$testCapture();
