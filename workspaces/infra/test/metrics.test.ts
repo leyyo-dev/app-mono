@@ -1,10 +1,11 @@
 import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { config, DeveloperError, getFqn } from '@leyyo/core';
+import { config, DeveloperError, getFqn, testResets } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   InfraController,
   InfraMetricsController,
+  metrics,
   metricsAccess,
   MetricsService,
 } from '@leyyo/app-infra';
@@ -75,5 +76,16 @@ describe('[2.1] metrics', () => {
   test('[2.1.5] the infra controllers have Leyyo FQNs, so a bulk request never reaches them', () => {
     assert.equal(getFqn(InfraController), 'leyyo.infra.InfraController');
     assert.equal(getFqn(InfraMetricsController), 'leyyo.infra.InfraMetricsController');
+  });
+
+  test('[2.1.6] the resets of a test forget the metrics, so the next application creates them again', async () => {
+    const spec = { name: 'test_resets_total', help: 'Created twice', labelNames: [] };
+    metrics.createCounter(spec);
+    assert.equal(
+      testTool.codeOf(() => metrics.createCounter(spec)),
+      'leyyo.infra.metrics.duplicate',
+    );
+    await testResets.$testRun();
+    assert.doesNotThrow(() => metrics.createCounter(spec));
   });
 });

@@ -1,4 +1,4 @@
-import { CommonConfig, config, DeveloperError, systemInfo } from '@leyyo/core';
+import { CommonConfig, config, DeveloperError, systemInfo, testResets } from '@leyyo/core';
 import {
   collectDefaultMetrics,
   Counter,
@@ -77,6 +77,15 @@ export class MetricsService {
     return new Histogram<T>({ ...config, registers: [this.registry] });
   }
 
+  /**
+   * Forgets every metric and the start, so the next application of a test creates its metrics
+   * again; the HTTP server forgets its own at the same reset. Only for tests.
+   */
+  $testReset(): void {
+    this.registry.clear();
+    this._isStarted = false;
+  }
+
   private _claim(name: string): void {
     if (this.registry.getSingleMetric(name) !== undefined) {
       throw new DeveloperError('leyyo.infra.metrics.duplicate', {
@@ -90,3 +99,8 @@ export class MetricsService {
 
 /** The metrics of the process: `metrics.createCounter({ name, help, labelNames })`. */
 export const metrics = new MetricsService();
+
+// Back to the start in a test: testResets.$testRun() of @leyyo/core.
+testResets.register('leyyo.app-infra.metrics', () => {
+  metrics.$testReset();
+});
