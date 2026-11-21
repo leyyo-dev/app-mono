@@ -1,4 +1,4 @@
-// samet-define:literal
+// leyyo-define:literal
 const ITEMS = ['applied', 'unchanged', 'refused', 'rolled-back'] as const;
 /** How a change of a section ended. */
 export type ChangeOutcome = (typeof ITEMS)[number];

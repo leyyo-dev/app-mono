@@ -1,4 +1,4 @@
-// samet-define:literal
+// leyyo-define:literal
 const ITEMS = ['starting', 'ready', 'draining'] as const;
 /** Where the service is in its life: before the start, serving, going down. */
 export type ServiceStage = (typeof ITEMS)[number];

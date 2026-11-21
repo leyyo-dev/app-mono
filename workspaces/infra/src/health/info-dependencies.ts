@@ -1,4 +1,4 @@
-// samet-define:literal
+// leyyo-define:literal
 const ITEMS = ['none', 'declared', 'resolved'] as const;
 /**
  * Which dependencies `/infra/info` lists: none, the ranges package.json names, or the versions

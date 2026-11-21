@@ -1,4 +1,4 @@
-// samet-define:literal
+// leyyo-define:literal
 const ITEMS = ['UP', 'DOWN'] as const;
 /** Status of a single component. */
 export type ComponentStatus = (typeof ITEMS)[number];

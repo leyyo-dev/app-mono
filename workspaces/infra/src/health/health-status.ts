@@ -1,4 +1,4 @@
-// samet-define:literal
+// leyyo-define:literal
 const ITEMS = ['UP', 'DOWN', 'DEGRADED'] as const;
 /** Overall status of a service. */
 export type HealthStatus = (typeof ITEMS)[number];
