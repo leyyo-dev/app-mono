@@ -22,6 +22,16 @@
 <!-- banner:end -->
 <!-- prettier-ignore-end -->
 
+🟩 leyyo
+🟩 app
+🟩 config
+🟩 settings
+
+🟦 typescript
+
+🟥 x-be-component
+🟥 x-mr-child
+
 # @leyyo/app-config
 
 Changes of config and settings while the application runs. Moved out of leyyo/core

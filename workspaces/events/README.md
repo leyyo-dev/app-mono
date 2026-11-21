@@ -20,6 +20,16 @@
 <!-- banner:end -->
 <!-- prettier-ignore-end -->
 
+🟩 leyyo
+🟩 app
+🟩 events
+🟩 local-events
+
+🟦 typescript
+
+🟥 x-be-component
+🟥 x-mr-child
+
 # @leyyo/app-events
 
 In-process events: one part of a service tells the others that something happened, without a

@@ -14,6 +14,17 @@
 <!-- banner:end -->
 <!-- prettier-ignore-end -->
 
+🟩 leyyo
+🟩 app
+🟩 hub
+🟩 errors
+🟩 config
+
+🟦 typescript
+
+🟥 x-be-component
+🟥 x-mr-child
+
 # @leyyo/app-hub
 
 The areas of the hub (`docs/hooks.md` of leyyo/common-mono, section 6) beyond the core contract,
