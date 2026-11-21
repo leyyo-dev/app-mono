@@ -2,26 +2,20 @@ import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { config, DeveloperError, getFqn, testResets } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import {
-  InfraController,
-  InfraMetricsController,
-  metrics,
-  metricsAccess,
-  MetricsService,
-} from '@leyyo/app-infra';
+import { InfraController, InfraMetricsController, metrics, metricsAccess } from '@leyyo/app-infra';
 
 function load(values: Record<string, unknown> = {}): void {
   config.load({ sources: [testTool.source(values)] });
 }
 
 afterEach(() => {
+  metrics.$testReset();
   config.$testReset();
 });
 
 describe('[2.1] metrics', () => {
   test('[2.1.1] metrics are rendered in the Prometheus text format with the service and env labels', async () => {
     load({ DEPLOY_ENV: 'staging', INFRA_COLLECT_DEFAULT_METRICS: 'false' });
-    const metrics = new MetricsService();
     const created = metrics.createCounter({
       name: 'orders_created_total',
       help: 'Number of created orders',
@@ -37,14 +31,12 @@ describe('[2.1] metrics', () => {
 
   test('[2.1.2] the process metrics are collected unless turned off', async () => {
     load();
-    const metrics = new MetricsService();
     metrics.start();
     metrics.start();
     assert.ok((await metrics.render()).includes('process_cpu_user_seconds_total'));
   });
 
   test('[2.1.3] a metric name is taken once', () => {
-    const metrics = new MetricsService();
     metrics.createGauge({ name: 'queue_size', help: 'Size of the queue' });
     const error = testTool.errorOf(() =>
       metrics.createHistogram({ name: 'queue_size', help: 'Again' }),

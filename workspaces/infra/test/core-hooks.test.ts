@@ -2,7 +2,7 @@ import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { config, DeveloperError, drainNeeds, healthChecks, metricFactory } from '@leyyo/core';
 import { testTool } from '@leyyo/core/testing';
-import { health, HealthService, MetricsService, Shutdown } from '@leyyo/app-infra';
+import { health, metrics, shutdown } from '@leyyo/app-infra';
 import { coreHooks } from '../src/core-hooks.ts';
 
 /** Unplugs every backend and forgets what the core kept. */
@@ -55,11 +55,7 @@ describe('[7.1] the contracts of the core', () => {
       labelNames: ['kind'],
     });
     drainNeeds.need('scheduler', 1_000);
-    const parts = {
-      health: new HealthService(),
-      metrics: new MetricsService(),
-      shutdown: new Shutdown(),
-    };
+    const parts = { health, metrics, shutdown };
     coreHooks.plug(parts);
     // Plugging the same parts again changes nothing.
     assert.doesNotThrow(() => {
@@ -73,10 +69,11 @@ describe('[7.1] the contracts of the core', () => {
   });
 
   test('[7.1.4] other parts while the shared ones are plugged in are refused', () => {
+    // Parts other than the shared ones: objects of their own over the shared instances.
     const parts = {
-      health: new HealthService(),
-      metrics: new MetricsService(),
-      shutdown: new Shutdown(),
+      health: Object.create(health) as typeof health,
+      metrics: Object.create(metrics) as typeof metrics,
+      shutdown: Object.create(shutdown) as typeof shutdown,
     };
     assert.equal(
       testTool.codeOf(() => {

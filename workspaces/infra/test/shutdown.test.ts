@@ -2,7 +2,7 @@ import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { BaseError, config, Logger, logger, type HookReport } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { health, shutdown as processShutdown, Shutdown } from '@leyyo/app-infra';
+import { health, shutdown } from '@leyyo/app-infra';
 
 function load(values: Record<string, unknown> = {}): void {
   config.load({ sources: [testTool.source(values)] });
@@ -10,7 +10,7 @@ function load(values: Record<string, unknown> = {}): void {
 
 afterEach(() => {
   vi.restoreAllMocks();
-  processShutdown.$testReset();
+  shutdown.$testReset();
   logger.$testReset();
   config.$testReset();
 });
@@ -18,7 +18,6 @@ afterEach(() => {
 describe('[3.1] graceful shutdown', () => {
   test('[3.1.1] the readiness fails first, the application stops after the drain delay, once', async () => {
     load({ INFRA_DRAIN_DELAY_MS: '20', INFRA_CACHE_TTL_MS: '0' });
-    const shutdown = new Shutdown();
     const steps: string[] = [];
     const stop = async (): Promise<readonly HookReport[]> => {
       steps.push(`stop ${(await health.check()).status}`);
@@ -44,11 +43,8 @@ describe('[3.1] graceful shutdown', () => {
       durationMs: 1,
       error: new BaseError('closing failed'),
     };
-    assert.equal(await new Shutdown().run('test', () => Promise.resolve([failed])), 1);
-    assert.equal(
-      await new Shutdown().run('test', () => Promise.reject(new BaseError('stop failed'))),
-      1,
-    );
+    assert.equal(await shutdown.run('test', () => Promise.resolve([failed])), 1);
+    assert.equal(await shutdown.run('test', () => Promise.reject(new BaseError('stop failed'))), 1);
   });
 
   test('[3.1.3] the force exit is counted after the drain delay, so the stop gets all of it', async () => {
@@ -61,14 +57,13 @@ describe('[3.1] graceful shutdown', () => {
           resolve([]);
         }, 100);
       });
-    assert.equal(await new Shutdown().run('received SIGTERM', stop), 0);
+    assert.equal(await shutdown.run('received SIGTERM', stop), 0);
     assert.equal(exit.mock.calls.length, 0);
   });
 
   test('[3.1.4] a drain need longer than the force exit is warned about once', () => {
     load({ INFRA_DRAIN_DELAY_MS: '5000', INFRA_FORCE_EXIT_AFTER_MS: '10000' });
     const lines = logger.$testCapture();
-    const shutdown = new Shutdown();
     shutdown.need('quick', 5_000);
     shutdown.need('scheduler', 60_000);
     shutdown.check();
@@ -87,7 +82,7 @@ describe('[3.1] graceful shutdown', () => {
 
   test('[3.1.5] a shutdown without a loaded config ends with 1, never rejects', async () => {
     const lines = logger.$testCapture();
-    assert.equal(await new Shutdown().run('received SIGTERM', () => Promise.resolve([])), 1);
+    assert.equal(await shutdown.run('received SIGTERM', () => Promise.resolve([])), 1);
     assert.ok(lines.some((l) => l.message === 'shutdown failed'));
   });
 
@@ -100,7 +95,7 @@ describe('[3.1] graceful shutdown', () => {
           resolve([]);
         }, 60);
       });
-    const running = new Shutdown().run('received SIGTERM', stop);
+    const running = shutdown.run('received SIGTERM', stop);
     await testTool.settle(5);
     const fatal = Object.getOwnPropertyDescriptor(Logger.prototype, 'fatal');
     assert.ok(fatal !== undefined);

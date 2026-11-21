@@ -4,7 +4,6 @@ import { InfraConfig } from './config/infra.config.ts';
 import { health } from './health/health.service.ts';
 
 const log = logger.named('leyyo.infra.Shutdown');
-
 /**
  * The graceful shutdown: the readiness probe fails first, the load balancer gets
  * `INFRA_DRAIN_DELAY_MS` to notice it, then the lifecycle stops (the HTTP server closes when the
@@ -12,18 +11,9 @@ const log = logger.named('leyyo.infra.Shutdown');
  * longer than `INFRA_FORCE_EXIT_AFTER_MS`, counted from the end of the drain delay, ends the
  * process with 1; the whole shutdown takes at most the sum of both.
  */
-export class Shutdown {
-  private _running: Promise<number> | undefined;
-  /** What each owner needs to drain, in milliseconds (`need`). */
-  private readonly _needs = new Map<string, number>();
-  /** The owners already warned about. */
-  private readonly _warned = new Set<string>();
-
+export interface Shutdown {
   /** Whether a shutdown has started. */
-  get isRunning(): boolean {
-    return this._running !== undefined;
-  }
-
+  readonly isRunning: boolean;
   /**
    * Tells how long `owner` needs to drain at most (a scheduler: its wait for the running runs and
    * the final writes). A need longer than `INFRA_FORCE_EXIT_AFTER_MS` is warned about once, when
@@ -32,6 +22,34 @@ export class Shutdown {
    * @param owner Who drains, for the log: `scheduler`.
    * @param ms The longest time its drain takes.
    */
+  need(owner: string, ms: number): void;
+  /**
+   * Warns once per owner whose drain need (`need`) is longer than `INFRA_FORCE_EXIT_AFTER_MS`;
+   * the infra host calls it when the application gets ready.
+   */
+  check(): void;
+  /**
+   * Shuts the application down once; later calls get the same result. Resolves with the exit
+   * code: 0, or 1 when a hook failed.
+   * @param reason Why the service goes down, shown by the readiness probe.
+   * @param stop Stops the application; the global lifecycle by default.
+   */
+  run(reason: string, stop?: () => Promise<readonly HookReport[]>): Promise<number>;
+  /** Back to how it was created: no run, no needs, no warnings. Only for tests. */
+  $testReset(): void;
+}
+
+class ShutdownImpl implements Shutdown {
+  private _running: Promise<number> | undefined;
+  /** What each owner needs to drain, in milliseconds (`need`). */
+  private readonly _needs = new Map<string, number>();
+  /** The owners already warned about. */
+  private readonly _warned = new Set<string>();
+
+  get isRunning(): boolean {
+    return this._running !== undefined;
+  }
+
   need(owner: string, ms: number): void {
     this._needs.set(owner, ms);
     if (config.isLoaded) {
@@ -39,10 +57,6 @@ export class Shutdown {
     }
   }
 
-  /**
-   * Warns once per owner whose drain need (`need`) is longer than `INFRA_FORCE_EXIT_AFTER_MS`;
-   * the infra host calls it when the application gets ready.
-   */
   check(): void {
     const { drainDelayMs, forceExitAfterMs } = config.get(InfraConfig);
     for (const [owner, needMs] of this._needs) {
@@ -61,12 +75,6 @@ export class Shutdown {
     }
   }
 
-  /**
-   * Shuts the application down once; later calls get the same result. Resolves with the exit
-   * code: 0, or 1 when a hook failed.
-   * @param reason Why the service goes down, shown by the readiness probe.
-   * @param stop Stops the application; the global lifecycle by default.
-   */
   run(
     reason: string,
     stop: () => Promise<readonly HookReport[]> = () => lifecycle.stop(),
@@ -75,8 +83,8 @@ export class Shutdown {
     return this._running;
   }
 
-  /** Forgets the needs and the warnings, so a test starts again. Only for tests. */
   $testReset(): void {
+    this._running = undefined;
     this._needs.clear();
     this._warned.clear();
   }
@@ -119,7 +127,7 @@ export class Shutdown {
 }
 
 /** The shutdown of the process. */
-export const shutdown = new Shutdown();
+export const shutdown: Shutdown = new ShutdownImpl();
 
 // Back to the start in a test: testResets.$testRun() of @leyyo/core.
 testResets.register('leyyo.app-infra.shutdown', () => {

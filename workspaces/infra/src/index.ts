@@ -10,7 +10,7 @@ export { InfoDependenciesItems, type InfoDependencies } from './health/info-depe
 export { serviceDependencies, type ServiceDependencies } from './health/service-dependencies.ts';
 export {
   health,
-  HealthService,
+  type HealthService,
   type CheckResult,
   type ComponentReport,
   type HealthCheck,
@@ -32,6 +32,6 @@ export {
   type MetricsAccessRequest,
 } from './metrics/metrics-access.ts';
 export { MetricsUnauthorizedError } from './metrics/metrics-unauthorized.error.ts';
-export { metrics, MetricsService } from './metrics/metrics.service.ts';
+export { metrics, type MetricsService } from './metrics/metrics.service.ts';
 export { prometheus } from './prometheus.ts';
-export { Shutdown, shutdown } from './shutdown.ts';
+export { type Shutdown, shutdown } from './shutdown.ts';

@@ -13,8 +13,8 @@ import {
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
+  health,
   HealthCheckTimeoutError,
-  HealthService,
   serviceDependencies,
   serviceInfoReader,
 } from '@leyyo/app-infra';
@@ -24,13 +24,13 @@ function load(values: Record<string, unknown> = {}): void {
 }
 
 afterEach(() => {
+  health.$testReset();
   config.$testReset();
 });
 
 describe('[1.1] health checks', () => {
   test('[1.1.1] all checks up is UP; a failing non-critical one is DEGRADED, a critical one DOWN', async () => {
     load({ INFRA_CACHE_TTL_MS: '0' });
-    const health = new HealthService();
     let isCacheUp = true;
     let isDbUp = true;
     health.register({
@@ -59,7 +59,6 @@ describe('[1.1] health checks', () => {
 
   test('[1.1.2] a check that runs out of time is DOWN and its signal is aborted', async () => {
     load({ INFRA_CACHE_TTL_MS: '0' });
-    const health = new HealthService();
     let reason: unknown;
     health.register({
       name: 'slow',
@@ -80,7 +79,6 @@ describe('[1.1] health checks', () => {
 
   test('[1.1.3] reports are cached; concurrent calls share one run', async () => {
     load({ INFRA_CACHE_TTL_MS: '60000' });
-    const health = new HealthService();
     let runs = 0;
     health.register({
       name: 'db',
@@ -96,7 +94,6 @@ describe('[1.1] health checks', () => {
 
   test('[1.1.4] once shutting down every report is DOWN with the reason, without running checks', async () => {
     load();
-    const health = new HealthService();
     let runs = 0;
     health.register({
       name: 'db',
@@ -114,7 +111,6 @@ describe('[1.1] health checks', () => {
   });
 
   test('[1.1.5] check names are kebab-case and registered once', () => {
-    const health = new HealthService();
     const check = (): Promise<void> => Promise.resolve();
     assert.equal(
       testTool.codeOf(() => {
@@ -149,11 +145,7 @@ describe('[1.1] health checks', () => {
       stage: 'starting',
     });
     assert.equal(typeof serviceInfoReader.read().uptimeSeconds, 'number');
-    testMatch.same(Object.keys(await new HealthService().check()).sort(), [
-      'components',
-      'status',
-      'timestamp',
-    ]);
+    testMatch.same(Object.keys(await health.check()).sort(), ['components', 'status', 'timestamp']);
     config.$testReset();
     load();
     assert.equal(serviceInfoReader.read().environment, undefined);
@@ -161,7 +153,7 @@ describe('[1.1] health checks', () => {
 
   test('[1.1.7] $testReset forgets the checks, the cached report and the state', async () => {
     load();
-    const service = new HealthService();
+    const service = health;
     service.register({ name: 'db', check: () => Promise.resolve() });
     service.markStarted();
     await service.check();
@@ -251,7 +243,7 @@ describe('[1.1] health checks', () => {
       unavailable,
     });
     db.use('OrderRepo');
-    const service = new HealthService();
+    const service = health;
     service.register({
       name: 'cache',
       critical: false,
@@ -281,7 +273,7 @@ describe('[1.1] health checks', () => {
     load({ INFRA_CACHE_TTL_MS: '0' });
     const lines = logger.$testCapture();
     try {
-      const service = new HealthService();
+      const service = health;
       service.register({
         name: 'db',
         check: () => Promise.reject(new Error('connect ECONNREFUSED db-admin@10.0.0.9:5432')),

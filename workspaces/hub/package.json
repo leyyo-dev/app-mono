@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/app-hub",
-  "version": "2.0.7",
+  "version": "2.0.8",
   "description": "The hub areas of the Leyyo platform beyond the core: the errors the central application watches, the logger levels and the config values it sets",
   "keywords": [
     "leyyo",

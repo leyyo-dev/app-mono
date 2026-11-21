@@ -59,32 +59,48 @@ export interface HealthReport {
 const log = logger.named('leyyo.infra.HealthService');
 
 const CHECK_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-
 /**
  * Runs the registered health checks and keeps the startup and shutdown state of the service.
  * The infra endpoints and the lifecycle use the shared instance, `health`.
  */
-export class HealthService {
+export interface HealthService {
+  /** Whether the application has started (the startup probe). */
+  readonly isStarted: boolean;
+  /** Whether the service is going down; every report is then `DOWN`. */
+  readonly isShuttingDown: boolean;
+  /**
+   * Adds a check.
+   * @throws {DeveloperError} `leyyo.infra.health.invalid-check-name`, `leyyo.infra.health.duplicate-check`.
+   */
+  register(check: HealthCheck): void;
+  /** Marks the application as started; the lifecycle does it when it gets ready. */
+  markStarted(): void;
+  /** From now on every report is `DOWN` with the given reason, without running the checks. */
+  markShuttingDown(reason: string): void;
+  /**
+   * Only for tests: forgets every check, the cached report and the startup and shutdown state,
+   * so a test of a library that registers on the shared `health` leaves nothing behind.
+   */
+  $testReset(): void;
+  /** Returns the cached report, or runs all checks in parallel; concurrent calls share one run. */
+  check(): Promise<HealthReport>;
+}
+
+class HealthServiceImpl implements HealthService {
   private readonly _checks = new Map<string, HealthCheck>();
   private _isStarted = false;
   private _shutdownReason: string | undefined;
   private _cached: { report: HealthReport; expiresAt: number } | undefined;
   private _pending: Promise<HealthReport> | undefined;
 
-  /** Whether the application has started (the startup probe). */
   get isStarted(): boolean {
     return this._isStarted;
   }
 
-  /** Whether the service is going down; every report is then `DOWN`. */
   get isShuttingDown(): boolean {
     return this._shutdownReason !== undefined;
   }
 
-  /**
-   * Adds a check.
-   * @throws {DeveloperError} `leyyo.infra.health.invalid-check-name`, `leyyo.infra.health.duplicate-check`.
-   */
   register(check: HealthCheck): void {
     if (!CHECK_NAME.test(check.name)) {
       throw new DeveloperError('leyyo.infra.health.invalid-check-name', {
@@ -104,21 +120,15 @@ export class HealthService {
     this._cached = undefined;
   }
 
-  /** Marks the application as started; the lifecycle does it when it gets ready. */
   markStarted(): void {
     this._isStarted = true;
   }
 
-  /** From now on every report is `DOWN` with the given reason, without running the checks. */
   markShuttingDown(reason: string): void {
     this._shutdownReason ??= reason;
     this._cached = undefined;
   }
 
-  /**
-   * Only for tests: forgets every check, the cached report and the startup and shutdown state,
-   * so a test of a library that registers on the shared `health` leaves nothing behind.
-   */
   $testReset(): void {
     this._checks.clear();
     this._isStarted = false;
@@ -127,7 +137,6 @@ export class HealthService {
     this._pending = undefined;
   }
 
-  /** Returns the cached report, or runs all checks in parallel; concurrent calls share one run. */
   async check(): Promise<HealthReport> {
     if (this._shutdownReason !== undefined) {
       return this._report('DOWN', {}, this._shutdownReason);
@@ -247,7 +256,7 @@ export class HealthService {
 }
 
 /** The health of the process: register checks here, `health.register({ name, check })`. */
-export const health = new HealthService();
+export const health: HealthService = new HealthServiceImpl();
 
 // Back to the start in a test: testResets.$testRun() of @leyyo/core.
 testResets.register('leyyo.app-infra.health', () => {
