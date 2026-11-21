@@ -1,10 +1,10 @@
 import type { ConfigServerValues } from '@leyyo/app-types';
-import type { MemoryHttpClientHandler } from '@leyyo/http';
+import type { MemoryHttpClientHandler } from '@leyyo/http/testing';
 
 /**
  * A config server in memory, for tests: the values per service and environment, answered to
  * `GET /services/{service}/values?environment=...` through `MemoryHttpClientProvider` of
- * `@leyyo/http` (`.handle(server.handler)`); `isDown` answers 503.
+ * `@leyyo/http/testing` (`.handle(server.handler)`); `isDown` answers 503.
  */
 export class ConfigServerMemory {
   /** Answers 503 while it is `true`, as a server that cannot be reached. */

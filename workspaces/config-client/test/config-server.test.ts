@@ -3,7 +3,8 @@ import { strict as assert } from 'node:assert';
 import { Config, config, ConfigKey, connections, Field, provider } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { configChanges } from '@leyyo/app-config';
-import { HttpClient, httpClients, MemoryHttpClientProvider } from '@leyyo/http';
+import { HttpClient, httpClients } from '@leyyo/http';
+import { MemoryHttpClientProvider } from '@leyyo/http/testing';
 import { configServer } from '@leyyo/app-config-client';
 import { ConfigServerMemory } from '@leyyo/app-config-client/testing';
 

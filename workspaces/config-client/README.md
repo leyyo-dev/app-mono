@@ -52,4 +52,4 @@ configServer.use({ client: 'config-server', environment: 'prod' });
 - Changes while running and the results of every pod go on the hub (`hubAreas.config` of
   `@leyyo/app-hub`, `config.values-changed` and `config.results`).
 - `ConfigServerMemory` of `@leyyo/app-config-client/testing` answers through
-  `MemoryHttpClientProvider` of `@leyyo/http`: `.set(service, environment, values)`, `isDown`.
+  `MemoryHttpClientProvider` of `@leyyo/http/testing`: `.set(service, environment, values)`, `isDown`.
