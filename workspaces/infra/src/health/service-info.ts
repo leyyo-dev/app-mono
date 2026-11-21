@@ -60,17 +60,24 @@ export type ServiceInfoPart = () => Readonly<Record<string, unknown>>;
 const PART_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 const log = logger.named('leyyo.infra.ServiceInfo');
-
 /** Reads the {@link ServiceInfo} of the running service. */
-class ServiceInfoReader {
-  private readonly _parts = new Map<string, ServiceInfoPart>();
-
+export interface ServiceInfoReader {
   /**
    * Adds a part of a package under its name (`scheduler`, `graphdb`), read on every request of
    * `/infra/info`; a part that throws is logged and left out. A package adds it only when the
    * application has imported `@leyyo/app-infra` (`packageGuard.has('@leyyo/app-infra')`).
    * @throws {DeveloperError} `leyyo.infra.info.invalid-part-name`, `leyyo.infra.info.duplicate-part`.
    */
+  addPart(name: string, part: ServiceInfoPart): void;
+  /** Forgets the parts. Only for tests. */
+  $testReset(): void;
+  /** The values that are set; the config values only once the config is loaded. */
+  read(): ServiceInfo;
+}
+
+class ServiceInfoReaderImpl implements ServiceInfoReader {
+  private readonly _parts = new Map<string, ServiceInfoPart>();
+
   addPart(name: string, part: ServiceInfoPart): void {
     if (!PART_NAME.test(name)) {
       throw new DeveloperError('leyyo.infra.info.invalid-part-name', {
@@ -89,12 +96,10 @@ class ServiceInfoReader {
     this._parts.set(name, part);
   }
 
-  /** Forgets the parts. Only for tests. */
   $testReset(): void {
     this._parts.clear();
   }
 
-  /** The values that are set; the config values only once the config is loaded. */
   read(): ServiceInfo {
     const info: ServiceInfo = {
       hostname: systemInfo.hostname,
@@ -169,7 +174,7 @@ class ServiceInfoReader {
 }
 
 /** Reads the service info of the process. */
-export const serviceInfoReader = new ServiceInfoReader();
+export const serviceInfoReader: ServiceInfoReader = new ServiceInfoReaderImpl();
 
 // Back to the start in a test: testResets.$testRun() of @leyyo/core.
 testResets.register('leyyo.infra.service-info', () => {

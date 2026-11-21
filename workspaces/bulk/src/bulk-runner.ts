@@ -53,18 +53,21 @@ const NOT_INHERITED = new Set([
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
-
 /**
  * Runs the entries of a bulk request through the routes of the HTTP server, at most
  * `BULK_CONCURRENCY` at a time; each entry is a request of its own with the bulk request's
  * headers under its own, and fails alone.
  */
-class BulkRunner {
+export interface BulkRunner {
   /**
    * The results by the keys of the entries.
    * @throws {BulkBodyInvalidError} when the body is not entries by key.
    * @throws {BulkTooLargeError} when there are more than `BULK_MAX_ENTRIES` entries.
    */
+  run(request: HttpRequest): Promise<BulkResponseBody>;
+}
+
+class BulkRunnerImpl implements BulkRunner {
   async run(request: HttpRequest): Promise<BulkResponseBody> {
     const { maxEntries, concurrency } = config.get(BulkConfig);
     const entries = Object.entries(this._read(request.body, maxEntries));
@@ -262,4 +265,4 @@ class BulkRunner {
 }
 
 /** Runs bulk requests. */
-export const bulkRunner = new BulkRunner();
+export const bulkRunner: BulkRunner = new BulkRunnerImpl();
