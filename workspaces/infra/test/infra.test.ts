@@ -15,7 +15,7 @@ import {
 
 const TOKEN = 'metrics-token';
 
-describe('[4.1] infra endpoints', () => {
+describe('infra endpoints', () => {
   let memory: MemoryHttpProvider;
   let lifecycle: Lifecycle;
   const get = (path: string, headers?: Record<string, string>) =>
@@ -43,7 +43,7 @@ describe('[4.1] infra endpoints', () => {
     config.$testReset();
   });
 
-  test('[4.1.1] probes before and after the start: startup and readiness follow the lifecycle', async () => {
+  test('[app-t115] probes before and after the start: startup and readiness follow the lifecycle', async () => {
     testMatch.same(new InfraController().startup(undefined), { status: 'DOWN' });
     const listeners = SHUTDOWN_SIGNALS.map((s) => process.listenerCount(s));
     await lifecycle.start();
@@ -65,7 +65,7 @@ describe('[4.1] infra endpoints', () => {
     assert.equal(typeof (info.body as { hostname: unknown }).hostname, 'string');
   });
 
-  test('[4.1.2] metrics are text, behind the bearer token', async () => {
+  test('[app-t116] metrics are text, behind the bearer token', async () => {
     metrics.createCounter({ name: 'infra_test_total', help: 'A test counter' }).inc();
     const denied = await get('/metrics');
     assert.equal(denied.status, 401);
@@ -84,7 +84,7 @@ describe('[4.1] infra endpoints', () => {
     );
   });
 
-  test('[4.1.3] draining fails the readiness; the signals are let go at shutdown', async () => {
+  test('[app-t117] draining fails the readiness; the signals are let go at shutdown', async () => {
     const listeners = SHUTDOWN_SIGNALS.map((s) => process.listenerCount(s));
     await lifecycle.stop();
     const ready = await get('/ready');
@@ -96,7 +96,7 @@ describe('[4.1] infra endpoints', () => {
     );
   });
 
-  test('[4.1.4] metricsAccess puts another check in the place of the token, with its own challenge', async () => {
+  test('[app-t118] metricsAccess puts another check in the place of the token, with its own challenge', async () => {
     const seen: (string | undefined)[] = [];
     metricsAccess.use(({ headers }) => {
       seen.push(headers['api-key']);
@@ -120,8 +120,8 @@ describe('[4.1] infra endpoints', () => {
   });
 });
 
-describe('[4.2] one copy per process', () => {
-  test('[4.2.1] the key is set on globalThis under the shared symbol', () => {
+describe('one copy per process', () => {
+  test('[app-t119] the key is set on globalThis under the shared symbol', () => {
     assert.equal(
       (globalThis as Record<symbol, unknown>)[Symbol.for('@leyyo/app-infra/registry')],
       true,
@@ -129,7 +129,7 @@ describe('[4.2] one copy per process', () => {
     assert.equal(packageGuard.has('@leyyo/app-infra'), true);
   });
 
-  test('[4.2.2] importing the package again throws a duplicate-package error with its name', async () => {
+  test('[app-t120] importing the package again throws a duplicate-package error with its name', async () => {
     vi.resetModules();
     packageGuard.$testReset('@leyyo/core');
     const error = await testTool.rejectionOf(import('@leyyo/app-infra'));

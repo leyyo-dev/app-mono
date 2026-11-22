@@ -16,8 +16,8 @@ afterEach(async () => {
   hub.$testReset();
 });
 
-describe('[2.1] the logger area of the hub', () => {
-  test('[2.1.1] the logger area listens, takes its state, then declares its loggers', async () => {
+describe('the logger area of the hub', () => {
+  test('[app-t94] the logger area listens, takes its state, then declares its loggers', async () => {
     config.load({ sources: [testTool.source({ HUB_LOGGER_CAN_SET_LEVELS: 'true' })] });
     logger.named('test.hub.Orders').isEnabled('info');
     const transport = testTool.transport();
@@ -53,7 +53,7 @@ describe('[2.1] the logger area of the hub', () => {
     assert.equal(transport.handlers.size, 0);
   });
 
-  test('[2.1.2] with HUB_LOGGER_SHOULD_FETCH_ON_START off, or the hub down, the pod starts with its own levels', async () => {
+  test('[app-t95] with HUB_LOGGER_SHOULD_FETCH_ON_START off, or the hub down, the pod starts with its own levels', async () => {
     config.load({
       sources: [
         testTool.source({
@@ -86,7 +86,7 @@ describe('[2.1] the logger area of the hub', () => {
     await again.stop();
   });
 
-  test('[2.1.3] a version that is no safe whole number is skipped; an older one is logged', async () => {
+  test('[app-t96] a version that is no safe whole number is skipped; an older one is logged', async () => {
     config.load({
       sources: [
         testTool.source({
@@ -120,7 +120,7 @@ describe('[2.1] the logger area of the hub', () => {
     await lifecycle.stop();
   });
 
-  test('[2.1.4] off by default: the levels channel is not listened to and the state not asked', async () => {
+  test('[app-t97] off by default: the levels channel is not listened to and the state not asked', async () => {
     config.load({ sources: [testTool.source()] });
     const transport = testTool.transport();
     hub.use(transport);
@@ -138,7 +138,7 @@ describe('[2.1] the logger area of the hub', () => {
     await lifecycle.stop();
   });
 
-  test('[2.1.5] a change is audited before it applies, through a logger OTA never reaches', async () => {
+  test('[app-t98] a change is audited before it applies, through a logger OTA never reaches', async () => {
     config.load({
       sources: [
         testTool.source({

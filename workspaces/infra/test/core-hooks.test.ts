@@ -20,15 +20,15 @@ afterEach(() => {
   config.$testReset();
 });
 
-describe('[7.1] the contracts of the core', () => {
-  test('[7.1.1] plugging in the shared parts again does nothing', () => {
+describe('the contracts of the core', () => {
+  test('[app-t100] plugging in the shared parts again does nothing', () => {
     assert.doesNotThrow(() => {
       coreHooks.plug();
     });
     assert.equal(healthChecks.isOn, true);
   });
 
-  test('[7.1.2] the import plugs in the shared health, metrics and shutdown', async () => {
+  test('[app-t101] the import plugs in the shared health, metrics and shutdown', async () => {
     assert.equal(healthChecks.isOn, true);
     assert.equal(metricFactory.isOn, true);
     assert.equal(drainNeeds.isOn, true);
@@ -42,7 +42,7 @@ describe('[7.1] the contracts of the core', () => {
     assert.equal(report.components['core-hooks-check']?.status, 'UP');
   });
 
-  test('[7.1.3] the parts get what was registered, created and told before', async () => {
+  test('[app-t102] the parts get what was registered, created and told before', async () => {
     resetCore();
     config.load({ sources: [testTool.source({ INFRA_CACHE_TTL_MS: '0' })] });
     healthChecks.register({
@@ -68,7 +68,7 @@ describe('[7.1] the contracts of the core', () => {
     assert.equal(await healthChecks.isReady(), false);
   });
 
-  test('[7.1.4] other parts while the shared ones are plugged in are refused', () => {
+  test('[app-t103] other parts while the shared ones are plugged in are refused', () => {
     // Parts other than the shared ones: objects of their own over the shared instances.
     const parts = {
       health: Object.create(health) as typeof health,

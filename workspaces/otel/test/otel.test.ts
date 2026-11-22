@@ -11,6 +11,7 @@ import {
   defineEndpoint,
   defineHost,
   logger,
+  Output,
   propagation,
   testResets,
   tracing,
@@ -37,6 +38,7 @@ const outgoing: Record<string, string>[] = [];
 @Controller()
 class OrderController {
   @Route('/orders/:orderId')
+  @Output('string')
   get(): string {
     call.setAll({ method: 'GET', route: '/orders/:orderId', userId: 'u-1' });
     logger.named('otel-test').info('reading the order');
@@ -88,8 +90,8 @@ afterEach(async () => {
   await testResets.$testRun();
 });
 
-describe('[1.1] OtelConfig', () => {
-  test('[1.1.1] reads the keys of the OpenTelemetry specification, with defaults', () => {
+describe('OtelConfig', () => {
+  test('[app-t136] reads the keys of the OpenTelemetry specification, with defaults', () => {
     load({
       OTEL_EXPORTER_OTLP_ENDPOINT: 'http://collector:4318',
       OTEL_TRACES_SAMPLER: 'parentbased_traceidratio',
@@ -104,7 +106,7 @@ describe('[1.1] OtelConfig', () => {
     });
   });
 
-  test('[1.1.2] an unknown sampler is refused', () => {
+  test('[app-t137] an unknown sampler is refused', () => {
     assert.throws(() => {
       load({ OTEL_TRACES_SAMPLER: 'sometimes' });
       config.get(OtelConfig);
@@ -112,8 +114,8 @@ describe('[1.1] OtelConfig', () => {
   });
 });
 
-describe('[1.2] spans of the calls', () => {
-  test('[1.2.1] a call is a server span named after its method and route, child of the caller', async () => {
+describe('spans of the calls', () => {
+  test('[app-t138] a call is a server span named after its method and route, child of the caller', async () => {
     const exporter = open();
     assert.equal(tracing.isOn, true);
     const result = await plan('get').invoke({}, () => {
@@ -134,7 +136,7 @@ describe('[1.2] spans of the calls', () => {
     assert.equal(typeof span.resource.attributes['service.name'], 'string');
   });
 
-  test('[1.2.2] outgoing headers and log lines carry the trace of the call', async () => {
+  test('[app-t139] outgoing headers and log lines carry the trace of the call', async () => {
     const exporter = open();
     const lines = logger.$testCapture();
     await plan('get').invoke({});
@@ -145,7 +147,7 @@ describe('[1.2] spans of the calls', () => {
     testMatch.like(line?.context, { traceId: ids?.traceId, spanId: ids?.spanId });
   });
 
-  test('[1.2.3] a refused call (4xx) is no error of the span; a failure (5xx) is', async () => {
+  test('[app-t140] a refused call (4xx) is no error of the span; a failure (5xx) is', async () => {
     const exporter = open();
     await plan('locked').invoke({});
     await plan('broken').invoke({});
@@ -156,7 +158,7 @@ describe('[1.2] spans of the calls', () => {
     assert.equal(broken?.attributes['error.type'], 'BaseError');
   });
 
-  test('[1.2.4] spans of work below the call are its children', async () => {
+  test('[app-t141] spans of work below the call are its children', async () => {
     const exporter = open();
     await asl.$test({}, async () => {
       const outer = tracing.start('operation');
@@ -172,8 +174,8 @@ describe('[1.2] spans of the calls', () => {
   });
 });
 
-describe('[1.3] lifecycle', () => {
-  test('[1.3.1] OTEL_SDK_DISABLED keeps the traces off', async () => {
+describe('lifecycle', () => {
+  test('[app-t142] OTEL_SDK_DISABLED keeps the traces off', async () => {
     load({ OTEL_SDK_DISABLED: 'true' });
     const lifecycle = testTool.lifecycle([OtelHost]);
     await lifecycle.start();
@@ -184,14 +186,14 @@ describe('[1.3] lifecycle', () => {
     }
   });
 
-  test('[1.3.2] the lifecycle starts the OTLP exporter and stops it', async () => {
+  test('[app-t143] the lifecycle starts the OTLP exporter and stops it', async () => {
     load({ OTEL_EXPORTER_OTLP_ENDPOINT: 'http://127.0.0.1:9/' });
     const lifecycle = testTool.lifecycle([OtelHost]);
     await lifecycle.start();
     assert.equal(tracing.isOn, true);
     await lifecycle.stop();
   });
-  test('[1.3.3] a broken header value is a ConfigValueError naming the key, never the value', () => {
+  test('[app-t144] a broken header value is a ConfigValueError naming the key, never the value', () => {
     load({ OTEL_EXPORTER_OTLP_HEADERS: 'api-key=vendor-secret%ZZ' });
     const error = testTool.errorOf(() => {
       new OtelHost().start();

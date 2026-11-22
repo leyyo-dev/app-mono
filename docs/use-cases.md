@@ -39,6 +39,8 @@ INFRA_FORCE_EXIT_AFTER_MS=10000  # the drain after it; exit 1 when it takes long
 **Why it is shaped this way.** The signals are owned in one place; a service never installs its
 own handlers, so two handlers can never race each other or exit early.
 
+**app-u20**
+
 ## Packages tell how long their drain takes: `shutdown.need`
 
 **Situation.** A scheduler waits for its running jobs and their final writes; a queue worker waits
@@ -64,6 +66,8 @@ shutdown.need('scheduler', 60_000); // the wait for running runs and their final
   `INFRA_FORCE_EXIT_AFTER_MS` and of `terminationGracePeriodSeconds`; not after a broken deploy.
 - `@leyyo/scheduler` already calls it, so a team using it gets the warning without knowing the
   scheduler's internals.
+
+**app-u21**
 
 ## A readiness report per connection: `required`, `usedBy`, `DEGRADED`
 
@@ -102,6 +106,8 @@ A failing critical check makes the service `DOWN` (503), a non-critical one `DEG
 starts without an optional connection, retries it in the background and fails fast while it is
 down, so readiness and start-up tell the same story.
 
+**app-u22**
+
 ## Metrics behind a token, and who the pod is: `/infra/metrics`, `/infra/info`
 
 **Situation.** `/metrics` leaks route names, error counts and the versions of libraries; on most
@@ -138,6 +144,8 @@ the uptime and the stage, and the runtime dependencies (`INFRA_INFO_DEPENDENCIES
   own.
 - prom-client is re-exported as `prometheus`, so services never install a second copy.
 
+**app-u23**
+
 ## Serving `/infra` on a port of its own (planned, todo [2])
 
 **Situation.** The probes and the metrics live on the same port as the API. Whatever stands in
@@ -150,6 +158,8 @@ rule exposes them.
 the `/infra` routes on a port of their own: Kubernetes and Prometheus call that port, the Service
 opens only the main one. One port stays the default. Whether it belongs here or to `@leyyo/server`
 (a second listener of the HTTP server provider) is still open.
+
+**app-u24**
 
 ## One span per call, with the same names in logs and traces (`@leyyo/app-otel`)
 
@@ -187,6 +197,8 @@ import '@leyyo/app-otel';
 **Why it is shaped this way.** Metrics stay with `@leyyo/app-infra`; the Collector scrapes its
 Prometheus endpoint, so a service has one way to export each signal.
 
+**app-u25**
+
 ## Bulk requests through the real routes (`@leyyo/app-bulk`)
 
 **Situation.** A screen needs an order, its customer and a list of lines: three calls, each with
@@ -218,6 +230,8 @@ The answer is always 200, with a result per key: its own `status`, `headers` and
   (10) at a time.
 - The shapes (`BulkRequestBody`, `BulkResponseBody`) are in `@leyyo/app-types`, shared with front
   ends.
+
+**app-u26**
 
 ## Config changes while running, with rollback (`@leyyo/app-config`, 2026-11-11)
 
@@ -269,6 +283,8 @@ listens (`config.onChange`, `settings.onChange`, `@OnConfigChange`) and the mark
 package values stay as they were loaded, and a service that needs no runtime changes loads none
 of this code.
 
+**app-u27**
+
 ## A config server client that starts without its server (`@leyyo/app-config-client`, 2026-11-13)
 
 **Situation.** Values per service and environment kept in one place, with history and rollback,
@@ -304,6 +320,8 @@ configServer.use({ client: 'config-server', environment: 'prod' });
 **Why it is shaped this way.** A change refused or rolled back on some pods is not rolled back on
 the others; each pod tells its result, and a rollback is a new change, never an edit of history.
 
+**app-u28**
+
 ## The config server itself (planned, todo [4])
 
 **Situation.** The client and its contract exist; the server that keeps the values per service
@@ -313,6 +331,8 @@ and environment, the history, the rollback and the results of each pod does not 
 impala-rd work, together with how a service and the server prove who they are. Until then the
 client calls with the authorization of the HTTP client the application attached, and the changes
 come signed over the hub.
+
+**app-u29**
 
 ## Pausing readers on every pod from the hub (2026-11-10)
 
@@ -341,6 +361,8 @@ hubAreas.messaging(); // with HUB_MESSAGING_COMMANDS=broker;queue
   (`{area}.paused-readers`), and a reader that starts later starts paused.
 - Off by default: an area not listed is not even listened to.
 
+**app-u30**
+
 ## Log levels from the center, audited before applied (`hubAreas.logger`)
 
 **Situation.** An incident in production needs `debug` on one logger of one service, now, and
@@ -367,6 +389,8 @@ hubAreas.logger(logLevels);
 - Every change is written before it applies, at `warn`, through `leyyo.audit.hub`, and no level
   set over the air reaches the loggers under `leyyo.audit`: a `*: silent` cannot hide itself.
 - Off by default (`HUB_LOGGER_CAN_SET_LEVELS`); a deployment turns it on.
+
+**app-u31**
 
 ## Watched errors, folded (`hubAreas.errors`, 2026-11-10)
 
@@ -396,6 +420,8 @@ hubAreas.errors();
 - An error created while one is being told is never watched, so a failing transport cannot feed
   the watcher with itself.
 
+**app-u32**
+
 ## Hub areas: opt-in, signed, audited (2026-11-15)
 
 **Situation.** Anyone who can publish to the broker could send `logger.levels-changed` with
@@ -424,6 +450,8 @@ areas send up is signed with `HUB_REPORT_KEY`.
 of `docs/hooks.md` in leyyo/common-mono); until the core with it is published, this repository runs
 on the published core, where the opt-in and the audit lines work but the signature is not checked.
 
+**app-u33**
+
 ## At parity with NestJS
 
 - **Local events** (`@leyyo/app-events`): `defineLocalEvent`, `localEvents.emit`,
@@ -433,3 +461,5 @@ on the published core, where the opt-in and the audit lines work but the signatu
   not have.
 - **Prometheus metrics** (`metrics.createCounter(...)`): the same prom-client as
   `@willsoto/nestjs-prometheus`; the gains are the token and the labels described above.
+
+**app-u34**

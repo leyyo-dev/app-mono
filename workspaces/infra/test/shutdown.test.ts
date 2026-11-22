@@ -15,8 +15,8 @@ afterEach(() => {
   config.$testReset();
 });
 
-describe('[3.1] graceful shutdown', () => {
-  test('[3.1.1] the readiness fails first, the application stops after the drain delay, once', async () => {
+describe('graceful shutdown', () => {
+  test('[app-t128] the readiness fails first, the application stops after the drain delay, once', async () => {
     load({ INFRA_DRAIN_DELAY_MS: '20', INFRA_CACHE_TTL_MS: '0' });
     const steps: string[] = [];
     const stop = async (): Promise<readonly HookReport[]> => {
@@ -34,7 +34,7 @@ describe('[3.1] graceful shutdown', () => {
     testMatch.same(steps, ['stop DOWN']);
   });
 
-  test('[3.1.2] a failed hook or a failed stop ends with 1', async () => {
+  test('[app-t129] a failed hook or a failed stop ends with 1', async () => {
     load({ INFRA_DRAIN_DELAY_MS: '0' });
     const failed: HookReport = {
       stage: 'shutdown',
@@ -47,7 +47,7 @@ describe('[3.1] graceful shutdown', () => {
     assert.equal(await shutdown.run('test', () => Promise.reject(new BaseError('stop failed'))), 1);
   });
 
-  test('[3.1.3] the force exit is counted after the drain delay, so the stop gets all of it', async () => {
+  test('[app-t130] the force exit is counted after the drain delay, so the stop gets all of it', async () => {
     load({ INFRA_DRAIN_DELAY_MS: '100', INFRA_FORCE_EXIT_AFTER_MS: '150' });
     const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
     const stop = (): Promise<readonly HookReport[]> =>
@@ -61,7 +61,7 @@ describe('[3.1] graceful shutdown', () => {
     assert.equal(exit.mock.calls.length, 0);
   });
 
-  test('[3.1.4] a drain need longer than the force exit is warned about once', () => {
+  test('[app-t131] a drain need longer than the force exit is warned about once', () => {
     load({ INFRA_DRAIN_DELAY_MS: '5000', INFRA_FORCE_EXIT_AFTER_MS: '10000' });
     const lines = logger.$testCapture();
     shutdown.need('quick', 5_000);
@@ -80,13 +80,13 @@ describe('[3.1] graceful shutdown', () => {
     });
   });
 
-  test('[3.1.5] a shutdown without a loaded config ends with 1, never rejects', async () => {
+  test('[app-t132] a shutdown without a loaded config ends with 1, never rejects', async () => {
     const lines = logger.$testCapture();
     assert.equal(await shutdown.run('received SIGTERM', () => Promise.resolve([])), 1);
     assert.ok(lines.some((l) => l.message === 'shutdown failed'));
   });
 
-  test('[3.1.6] the force exit ends the process even when its log line throws', async () => {
+  test('[app-t133] the force exit ends the process even when its log line throws', async () => {
     load({ INFRA_DRAIN_DELAY_MS: '0', INFRA_FORCE_EXIT_AFTER_MS: '20' });
     const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
     const stop = (): Promise<readonly HookReport[]> =>

@@ -27,8 +27,8 @@ class InvoiceLockedError extends BaseError {}
 @ErrorDef({ fqn: 'velo.product.ProductMissingError' })
 class ProductMissingError extends BaseError {}
 
-describe('[1.1] watched errors', () => {
-  test('[1.1.1] the errors named on go up when they are created, off stops them, the start takes the whole list', async () => {
+describe('watched errors', () => {
+  test('[app-t83] the errors named on go up when they are created, off stops them, the start takes the whole list', async () => {
     config.load({ sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true' })] });
     const central = testTool.transport();
     central.answer = { on: ['velo.invoice.*'], off: [] };
@@ -65,7 +65,7 @@ describe('[1.1] watched errors', () => {
     assert.equal([_first, _other, _again, _wrapped].length, 4);
   });
 
-  test('[1.1.2] an error made from one told of already is not told again, however deep', async () => {
+  test('[app-t84] an error made from one told of already is not told again, however deep', async () => {
     config.load({ sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true' })] });
     const central = testTool.transport();
     central.answer = { on: ['velo.*'], off: [] };
@@ -83,7 +83,7 @@ describe('[1.1] watched errors', () => {
     assert.equal([again, deeper, cast, fresh].length, 4);
   });
 
-  test('[1.1.3] an error goes up as it leaves the service, with the items of a multiple error', async () => {
+  test('[app-t85] an error goes up as it leaves the service, with the items of a multiple error', async () => {
     config.load({ sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true' })] });
     const central = testTool.transport();
     central.answer = { on: ['*'], off: [] };
@@ -111,7 +111,7 @@ describe('[1.1] watched errors', () => {
     assert.notEqual(multiple.name, undefined);
   });
 
-  test('[1.1.4] errors the transport creates while telling one are not watched: no loop', async () => {
+  test('[app-t86] errors the transport creates while telling one are not watched: no loop', async () => {
     config.load({ sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true' })] });
     const central = testTool.transport();
     central.answer = { on: ['velo.*'], off: [] };
@@ -144,7 +144,7 @@ describe('[1.1] watched errors', () => {
     assert.equal(made.length, 3);
   });
 
-  test('[1.1.5] off by default: the watch channel is not listened to and nothing is asked', async () => {
+  test('[app-t87] off by default: the watch channel is not listened to and nothing is asked', async () => {
     config.load({ sources: [testTool.source()] });
     const central = testTool.transport();
     central.answer = { on: ['*'], off: [] };
@@ -155,7 +155,7 @@ describe('[1.1] watched errors', () => {
     testMatch.same(errorHub.watched, []);
   });
 
-  test('[1.1.6] a change of the watched errors is audited before it applies', async () => {
+  test('[app-t88] a change of the watched errors is audited before it applies', async () => {
     config.load({ sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true' })] });
     const central = testTool.transport();
     central.answer = { on: [], off: [] };
@@ -168,7 +168,7 @@ describe('[1.1] watched errors', () => {
     testMatch.like(audited?.fields, { version: 4, on: ['*'], isWhole: false });
   });
 
-  test('[1.1.7] the watched names have a limit; the names past it are skipped with a warning', async () => {
+  test('[app-t89] the watched names have a limit; the names past it are skipped with a warning', async () => {
     config.load({
       sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true', HUB_ERRORS_MAX_WATCHED: '2' })],
     });
@@ -196,7 +196,7 @@ describe('[1.1] watched errors', () => {
     testMatch.same(errorHub.watched, ['com.a.*', 'com.d.*']);
   });
 
-  test('[1.1.8] with HUB_REPORT_KEY a watched error goes up signed, and the central side opens it', async () => {
+  test('[app-t90] with HUB_REPORT_KEY a watched error goes up signed, and the central side opens it', async () => {
     config.load({
       sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true', HUB_REPORT_KEY: 'r'.repeat(32) })],
     });
@@ -216,7 +216,7 @@ describe('[1.1] watched errors', () => {
     assert.ok(_error instanceof InvoiceLockedError);
     hubSigning.$testReset();
   });
-  test('[1.1.9] the errors of one name in a window go up as one message with their count', async () => {
+  test('[app-t91] the errors of one name in a window go up as one message with their count', async () => {
     config.load({
       sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true', HUB_ERRORS_WINDOW_MS: '40' })],
     });
@@ -246,7 +246,7 @@ describe('[1.1] watched errors', () => {
     assert.equal(made.length, 5);
   });
 
-  test('[1.1.10] past the limit per second an error waits in its window instead of being lost', async () => {
+  test('[app-t92] past the limit per second an error waits in its window instead of being lost', async () => {
     config.load({
       sources: [
         testTool.source({
@@ -276,7 +276,7 @@ describe('[1.1] watched errors', () => {
     assert.equal(made.length, 2);
   });
 
-  test('[1.1.11] a watcher that fails never replaces the error being made; it is warned about once', async () => {
+  test('[app-t93] a watcher that fails never replaces the error being made; it is warned about once', async () => {
     config.load({ sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true' })] });
     const central = testTool.transport();
     central.answer = { on: ['velo.*'], off: [] };

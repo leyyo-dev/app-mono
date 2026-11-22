@@ -16,8 +16,8 @@ afterEach(async () => {
   await testResets.$testRun();
 });
 
-describe('[4.1] reader commands', () => {
-  test('[4.1.1] pauses hold only where HUB_MESSAGING_COMMANDS names the area, come again at start and are lifted by a resume', async () => {
+describe('reader commands', () => {
+  test('[app-t99] pauses hold only where HUB_MESSAGING_COMMANDS names the area, come again at start and are lifted by a resume', async () => {
     const calls: string[] = [];
     const control = {
       pause: (c: MessagingReaderCommand) => void calls.push(`pause ${c.target ?? '*'}`),

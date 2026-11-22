@@ -1,4 +1,4 @@
-import { config, Fqn, type HandlerContext } from '@leyyo/core';
+import { config, Fqn, NoInput, RawOutput, type HandlerContext } from '@leyyo/core';
 import { Get } from '@leyyo/common-http';
 import { Controller, HTTP_REQUEST, HTTP_RESPONSE } from '@leyyo/server';
 import { InfraConfig } from './config/infra.config.ts';
@@ -46,14 +46,18 @@ const infraRoutes: InfraRoutes = new InfraRoutesImpl();
 export class InfraController {
   /** Liveness: independent of every dependency, so an outage elsewhere never restarts the pod. */
   @Get('/live')
-  live(_input: unknown, ctx?: HandlerContext): ProbeAnswer {
+  @NoInput()
+  @RawOutput()
+  live(_input: undefined, ctx?: HandlerContext): ProbeAnswer {
     infraRoutes.noStore(ctx);
     return { status: 'UP' };
   }
 
   /** Startup: `UP` once the application is ready, 503 before. */
   @Get('/startup')
-  startup(_input: unknown, ctx?: HandlerContext): ProbeAnswer {
+  @NoInput()
+  @RawOutput()
+  startup(_input: undefined, ctx?: HandlerContext): ProbeAnswer {
     infraRoutes.noStore(ctx);
     if (health.isStarted) {
       return { status: 'UP' };
@@ -64,7 +68,9 @@ export class InfraController {
 
   /** Readiness: the report of the checks; 503 when `DOWN`. */
   @Get('/ready')
-  async ready(_input: unknown, ctx?: HandlerContext): Promise<HealthReport> {
+  @NoInput()
+  @RawOutput()
+  async ready(_input: undefined, ctx?: HandlerContext): Promise<HealthReport> {
     infraRoutes.noStore(ctx);
     const report = await health.check();
     if (report.status === 'DOWN') {
@@ -75,7 +81,9 @@ export class InfraController {
 
   /** Who the service is and how long it has been up; never cached. */
   @Get('/info')
-  info(_input: unknown, ctx?: HandlerContext): ServiceInfo {
+  @NoInput()
+  @RawOutput()
+  info(_input: undefined, ctx?: HandlerContext): ServiceInfo {
     infraRoutes.noStore(ctx);
     return serviceInfoReader.read();
   }
@@ -95,7 +103,9 @@ export class InfraMetricsController {
    * @throws {MetricsUnauthorizedError} when it refuses, with its challenge in `WWW-Authenticate`.
    */
   @Get()
-  async metrics(_input: unknown, ctx?: HandlerContext): Promise<string> {
+  @NoInput()
+  @RawOutput()
+  async metrics(_input: undefined, ctx?: HandlerContext): Promise<string> {
     const response = ctx?.find(HTTP_RESPONSE);
     infraRoutes.noStore(ctx);
     const headers = ctx?.find(HTTP_REQUEST)?.headers ?? {};

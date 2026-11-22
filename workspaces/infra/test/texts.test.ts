@@ -13,8 +13,8 @@ import en from '../src/assets/i18n/en.json' with { type: 'json' };
 // Every exported literal value and error class has an en text (the leyyo `txt` rule).
 const texts = en as Record<string, Record<string, string> | undefined>;
 
-describe('[5.1] en texts', () => {
-  test('[5.1.1] every literal value has a text', () => {
+describe('en texts', () => {
+  test('[app-t134] every literal value has a text', () => {
     for (const [fqn, items] of [
       ['leyyo.infra.HealthStatus', HealthStatusItems],
       ['leyyo.infra.ComponentStatus', ComponentStatusItems],
@@ -27,7 +27,7 @@ describe('[5.1] en texts', () => {
     }
   });
 
-  test('[5.1.2] every error class has a text', () => {
+  test('[app-t135] every error class has a text', () => {
     const errors = texts['leyyo.infra.error'] ?? {};
     for (const cls of [HealthCheckTimeoutError, MetricsUnauthorizedError]) {
       assert.equal(typeof errors[cls.name], 'string', cls.name);

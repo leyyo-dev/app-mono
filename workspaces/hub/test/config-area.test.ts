@@ -22,8 +22,8 @@ afterEach(async () => {
   config.$testReset();
 });
 
-describe('[3.1] the config area of the hub', () => {
-  test('[3.1.1] declares the schema, takes its state at start, then applies newer changes', async () => {
+describe('the config area of the hub', () => {
+  test('[app-t77] declares the schema, takes its state at start, then applies newer changes', async () => {
     config.load({ sources: [testTool.source({ HUB_CONFIG_CAN_CHANGE: 'true' })] });
     config.onChange(OrdersConfig, 'pageSize');
     const transport = testTool.transport();
@@ -65,7 +65,7 @@ describe('[3.1] the config area of the hub', () => {
     assert.equal(transport.handlers.size, 0);
   });
 
-  test('[3.1.2] with HUB_CONFIG_SHOULD_FETCH_ON_START off the pod starts with its own values', async () => {
+  test('[app-t78] with HUB_CONFIG_SHOULD_FETCH_ON_START off the pod starts with its own values', async () => {
     config.load({
       sources: [
         testTool.source({
@@ -85,7 +85,7 @@ describe('[3.1] the config area of the hub', () => {
     await lifecycle.stop();
   });
 
-  test('[3.1.3] a change carries who made it; every pod tells the result of every section', async () => {
+  test('[app-t79] a change carries who made it; every pod tells the result of every section', async () => {
     config.load({ sources: [testTool.source({ HUB_CONFIG_CAN_CHANGE: 'true' })] });
     config.onChange(OrdersConfig, 'pageSize');
     const transport = testTool.transport();
@@ -119,7 +119,7 @@ describe('[3.1] the config area of the hub', () => {
     await lifecycle.stop();
   });
 
-  test('[3.1.4] values whose sections are not objects are skipped; a list is no object', async () => {
+  test('[app-t80] values whose sections are not objects are skipped; a list is no object', async () => {
     config.load({ sources: [testTool.source({ HUB_CONFIG_CAN_CHANGE: 'true' })] });
     config.onChange(OrdersConfig, 'pageSize');
     const transport = testTool.transport();
@@ -139,7 +139,7 @@ describe('[3.1] the config area of the hub', () => {
     assert.equal(config.get(OrdersConfig).pageSize, 60);
   });
 
-  test('[3.1.5] off by default: the values channel is not listened to and the state not asked', async () => {
+  test('[app-t81] off by default: the values channel is not listened to and the state not asked', async () => {
     config.load({ sources: [testTool.source()] });
     const transport = testTool.transport();
     hub.use(transport);
@@ -159,7 +159,7 @@ describe('[3.1] the config area of the hub', () => {
     );
   });
 
-  test('[3.1.6] with HUB_REPORT_KEY the results go up signed, and the central side opens them', async () => {
+  test('[app-t82] with HUB_REPORT_KEY the results go up signed, and the central side opens them', async () => {
     const key = 'k'.repeat(32);
     config.load({
       sources: [testTool.source({ HUB_CONFIG_CAN_CHANGE: 'true', HUB_REPORT_KEY: key })],

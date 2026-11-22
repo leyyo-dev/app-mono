@@ -45,8 +45,8 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true });
 });
 
-describe('[2.1] settings while running', () => {
-  test('[2.1.1] a settings server wins over the files at the start', async () => {
+describe('settings while running', () => {
+  test('[app-t64] a settings server wins over the files at the start', async () => {
     write({ 'test.settings.WorkerSettings': { batchSize: 100 } });
     settings.load();
     settingsChanges.useRemote({
@@ -57,7 +57,7 @@ describe('[2.1] settings while running', () => {
     assert.equal(settings.get(WorkerSettings).batchSize, 50);
   });
 
-  test('[2.1.2] a change reaches the fields someone listens to; sealed ones are dropped', async () => {
+  test('[app-t65] a change reaches the fields someone listens to; sealed ones are dropped', async () => {
     settings.load();
     const seen: unknown[] = [];
     settings.onChange(WorkerSettings, (changes) => {
@@ -73,7 +73,7 @@ describe('[2.1] settings while running', () => {
     testMatch.like(settingsChanges.audit.at(-1), { actor: 'ops', reason: 'load test' });
   });
 
-  test('[2.1.3] unknown sections, unknown fields and values that do not fit are refused', async () => {
+  test('[app-t66] unknown sections, unknown fields and values that do not fit are refused', async () => {
     settings.load();
     settings.onChange(WorkerSettings);
     const results = await settingsChanges.apply(
@@ -92,7 +92,7 @@ describe('[2.1] settings while running', () => {
     assert.equal(settings.get(WorkerSettings).batchSize, 500);
   });
 
-  test('[2.1.4] a failing listener rolls the change back', async () => {
+  test('[app-t67] a failing listener rolls the change back', async () => {
     settings.load();
     settings.onChange(WorkerSettings, 'batchSize', (next) => {
       if (next === 1) {
@@ -108,7 +108,7 @@ describe('[2.1] settings while running', () => {
     assert.equal(settingsChanges.audit.at(-1)?.outcome, 'rolled-back');
   });
 
-  test('[2.1.5] a changed file is applied to the fields that listen while watching', async () => {
+  test('[app-t68] a changed file is applied to the fields that listen while watching', async () => {
     write({ 'test.settings.WorkerSettings': { batchSize: 100, pauseMs: 1 } });
     settings.load();
     settings.onChange(WorkerSettings, 'batchSize');

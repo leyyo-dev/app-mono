@@ -8,6 +8,7 @@ import {
   Field,
   Fqn,
   Input,
+  NoInput,
   Output,
   packageGuard,
   provider,
@@ -66,7 +67,9 @@ class OrderController {
 @Controller({ path: '/echo' })
 class EchoController {
   @Get()
-  echo(_input: unknown, ctx?: HandlerContext): Record<string, string | undefined> {
+  @NoInput()
+  @Output('Record<string, string | undefined>')
+  echo(_input: undefined, ctx?: HandlerContext): Record<string, string | undefined> {
     const headers = ctx?.find(HTTP_REQUEST)?.headers ?? {};
     return {
       forwardedFor: headers['x-forwarded-for'],
@@ -85,6 +88,7 @@ let internalCalls = 0;
 @Controller({ path: () => 'probes' })
 class ProbeController {
   @Get('/info')
+  @Output('Record<string, string>')
   info(): { pod: string } {
     internalCalls += 1;
     return { pod: '10.0.0.7' };
@@ -96,6 +100,7 @@ class ProbeController {
 @Controller({ path: '/leyyo/docs' })
 class DocsController {
   @Get()
+  @Output('Record<string, string>')
   docs(): { title: string } {
     internalCalls += 1;
     return { title: 'docs' };
@@ -127,8 +132,8 @@ afterAll(() => {
   provider.$testClear('http-server');
 });
 
-describe('[1.1] bulk requests', () => {
-  test('[1.1.1] runs the entries through the routes; results come by the same keys', async () => {
+describe('bulk requests', () => {
+  test('[app-t37] runs the entries through the routes; results come by the same keys', async () => {
     load();
     const reply = await bulk(
       {
@@ -158,7 +163,7 @@ describe('[1.1] bulk requests', () => {
     });
   });
 
-  test('[1.1.2] an entry fails alone: handler errors, unknown routes, a nested bulk', async () => {
+  test('[app-t38] an entry fails alone: handler errors, unknown routes, a nested bulk', async () => {
     load();
     const results = (
       await bulk({
@@ -183,7 +188,7 @@ describe('[1.1] bulk requests', () => {
     assert.equal(results['ok']?.status, 200);
   });
 
-  test('[1.1.3] a body that is not entries by key is 400, too many entries 413', async () => {
+  test('[app-t39] a body that is not entries by key is 400, too many entries 413', async () => {
     load({ BULK_MAX_ENTRIES: '2' });
     const invalid = await bulk([{ method: 'GET', path: '/orders/1' }]);
     assert.equal(invalid.status, 400);
@@ -204,7 +209,7 @@ describe('[1.1] bulk requests', () => {
     testMatch.like(many.body, { name: 'leyyo.bulk.BulkTooLargeError' });
   });
 
-  test('[1.1.4] at most BULK_CONCURRENCY entries run at the same time', async () => {
+  test('[app-t40] at most BULK_CONCURRENCY entries run at the same time', async () => {
     load({ BULK_CONCURRENCY: '2' });
     mostRunning = 0;
     const entries = Object.fromEntries(
@@ -221,7 +226,7 @@ describe('[1.1] bulk requests', () => {
     assert.equal(mostRunning, 2);
   });
 
-  test('[1.1.5] Leyyo endpoints are 404 for an entry and never run, in any spelling', async () => {
+  test('[app-t41] Leyyo endpoints are 404 for an entry and never run, in any spelling', async () => {
     load();
     assert.equal(
       (await memory.inject({ method: 'GET', path: '/orders-api/probes/info' })).status,
@@ -248,7 +253,7 @@ describe('[1.1] bulk requests', () => {
     assert.equal(internalCalls, 0);
   });
 
-  test('[1.1.6] an entry never sets where the call comes from or who the caller is', async () => {
+  test('[app-t42] an entry never sets where the call comes from or who the caller is', async () => {
     load();
     const results = (
       await bulk(
@@ -274,7 +279,7 @@ describe('[1.1] bulk requests', () => {
     });
   });
 
-  test('[1.1.7] BULK_ENTRY_DENIED_HEADERS adds a renamed gateway header', async () => {
+  test('[app-t43] BULK_ENTRY_DENIED_HEADERS adds a renamed gateway header', async () => {
     load({ BULK_ENTRY_DENIED_HEADERS: ['Accept-Language'] });
     const results = (
       await bulk(
@@ -286,8 +291,8 @@ describe('[1.1] bulk requests', () => {
   });
 });
 
-describe('[1.2] one copy per process', () => {
-  test('[1.2.1] the key is set on globalThis under the shared symbol', () => {
+describe('one copy per process', () => {
+  test('[app-t44] the key is set on globalThis under the shared symbol', () => {
     assert.equal(
       (globalThis as Record<symbol, unknown>)[Symbol.for('@leyyo/app-bulk/registry')],
       true,
@@ -295,7 +300,7 @@ describe('[1.2] one copy per process', () => {
     assert.equal(packageGuard.has('@leyyo/app-bulk'), true);
   });
 
-  test('[1.2.2] importing the package again throws a duplicate-package error with its name', async () => {
+  test('[app-t45] importing the package again throws a duplicate-package error with its name', async () => {
     vi.resetModules();
     packageGuard.$testReset('@leyyo/core');
     const error = await testTool.rejectionOf(import('@leyyo/app-bulk'));

@@ -10,8 +10,8 @@ afterEach(() => {
   localEvents.$testReset();
 });
 
-describe('[1.1] local events', () => {
-  test('[1.1.1] every listener gets the data; a removed one does not', async () => {
+describe('local events', () => {
+  test('[app-t71] every listener gets the data; a removed one does not', async () => {
     const seen: string[] = [];
     localEvents.on(CHANGED, (d) => {
       seen.push(`a:${d.names.join(',')}`);
@@ -28,7 +28,7 @@ describe('[1.1] local events', () => {
     assert.equal(localEvents.count(CHANGED), 1);
   });
 
-  test('[1.1.2] a failing listener is logged and the others go on; emit never rejects', async () => {
+  test('[app-t72] a failing listener is logged and the others go on; emit never rejects', async () => {
     const seen: string[] = [];
     localEvents.on(CHANGED, () => {
       throw new Error('broken');
@@ -41,7 +41,7 @@ describe('[1.1] local events', () => {
     await localEvents.emit(defineLocalEvent('leyyo.test.nobody-listens'), {});
   });
 
-  test('[1.1.3] listeners run in the context of the caller', async () => {
+  test('[app-t73] listeners run in the context of the caller', async () => {
     const kinds: string[] = [];
     localEvents.on(CHANGED, () => {
       kinds.push(asl.kind ?? '');
@@ -50,15 +50,15 @@ describe('[1.1] local events', () => {
     testMatch.same(kinds, ['test']);
   });
 
-  test('[1.1.4] a name that is not dotted kebab-case is a developer error', () => {
+  test('[app-t74] a name that is not dotted kebab-case is a developer error', () => {
     for (const name of ['changed', 'Leyyo.test.changed', 'leyyo.test.Changed', 'leyyo..x']) {
       assert.throws(() => defineLocalEvent(name), DeveloperError, name);
     }
   });
 });
 
-describe('[1.2] @OnLocalEvent', () => {
-  test('[1.2.1] the lifecycle attaches the methods before the ready hooks and removes them at stop', async () => {
+describe('@OnLocalEvent', () => {
+  test('[app-t75] the lifecycle attaches the methods before the ready hooks and removes them at stop', async () => {
     const seen: string[] = [];
     @Injectable()
     class TextCache {
@@ -80,7 +80,7 @@ describe('[1.2] @OnLocalEvent', () => {
     testMatch.same(seen, ['clear:at-ready', 'clear:running']);
   });
 
-  test('[1.2.2] only a public instance method listens', () => {
+  test('[app-t76] only a public instance method listens', () => {
     const call = vi.fn(() => {
       @Injectable()
       class Bad {

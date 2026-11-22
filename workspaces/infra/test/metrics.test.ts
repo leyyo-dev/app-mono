@@ -13,8 +13,8 @@ afterEach(() => {
   config.$testReset();
 });
 
-describe('[2.1] metrics', () => {
-  test('[2.1.1] metrics are rendered in the Prometheus text format with the service and env labels', async () => {
+describe('metrics', () => {
+  test('[app-t121] metrics are rendered in the Prometheus text format with the service and env labels', async () => {
     load({ DEPLOY_ENV: 'staging', INFRA_COLLECT_DEFAULT_METRICS: 'false' });
     const created = metrics.createCounter({
       name: 'orders_created_total',
@@ -29,14 +29,14 @@ describe('[2.1] metrics', () => {
     assert.ok(!text.includes('process_cpu'));
   });
 
-  test('[2.1.2] the process metrics are collected unless turned off', async () => {
+  test('[app-t122] the process metrics are collected unless turned off', async () => {
     load();
     metrics.start();
     metrics.start();
     assert.ok((await metrics.render()).includes('process_cpu_user_seconds_total'));
   });
 
-  test('[2.1.3] a metric name is taken once', () => {
+  test('[app-t123] a metric name is taken once', () => {
     metrics.createGauge({ name: 'queue_size', help: 'Size of the queue' });
     const error = testTool.errorOf(() =>
       metrics.createHistogram({ name: 'queue_size', help: 'Again' }),
@@ -45,7 +45,7 @@ describe('[2.1] metrics', () => {
     assert.equal(error.code, 'leyyo.infra.metrics.duplicate');
   });
 
-  test('[2.1.4] without a token the metrics are closed, except locally and in development', async () => {
+  test('[app-t124] without a token the metrics are closed, except locally and in development', async () => {
     const allowed = async (values: Record<string, unknown>): Promise<boolean> => {
       config.$testReset();
       load(values);
@@ -65,12 +65,12 @@ describe('[2.1] metrics', () => {
     });
   });
 
-  test('[2.1.5] the infra controllers have Leyyo FQNs, so a bulk request never reaches them', () => {
+  test('[app-t125] the infra controllers have Leyyo FQNs, so a bulk request never reaches them', () => {
     assert.equal(getFqn(InfraController), 'leyyo.infra.InfraController');
     assert.equal(getFqn(InfraMetricsController), 'leyyo.infra.InfraMetricsController');
   });
 
-  test('[2.1.6] the resets of a test forget the metrics, so the next application creates them again', async () => {
+  test('[app-t126] the resets of a test forget the metrics, so the next application creates them again', async () => {
     const spec = { name: 'test_resets_total', help: 'Created twice', labelNames: [] };
     metrics.createCounter(spec);
     assert.equal(

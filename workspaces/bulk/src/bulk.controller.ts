@@ -1,5 +1,5 @@
 import type { BulkResponseBody } from '@leyyo/app-types';
-import { DeveloperError, type HandlerContext } from '@leyyo/core';
+import { DeveloperError, NoInput, RawOutput, type HandlerContext } from '@leyyo/core';
 import { Post, Status } from '@leyyo/common-http';
 import { Controller, HTTP_REQUEST } from '@leyyo/server';
 import { BULK_PATH, bulkRunner } from './bulk-runner.ts';
@@ -17,7 +17,9 @@ export class BulkController {
    */
   @Post()
   @Status(200)
-  run(_input: unknown, ctx?: HandlerContext): Promise<BulkResponseBody> {
+  @NoInput()
+  @RawOutput()
+  run(_input: undefined, ctx?: HandlerContext): Promise<BulkResponseBody> {
     const request = ctx?.find(HTTP_REQUEST);
     if (request === undefined) {
       throw new DeveloperError('leyyo.bulk.no-request', {

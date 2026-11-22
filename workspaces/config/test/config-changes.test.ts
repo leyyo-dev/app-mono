@@ -49,8 +49,8 @@ afterEach(() => {
   configChanges.$testReset();
 });
 
-describe('[1.1] applying a change', () => {
-  test('[1.1.1] changes the fields someone listens to, field listeners first, and keeps an audit', async () => {
+describe('applying a change', () => {
+  test('[app-t51] changes the fields someone listens to, field listeners first, and keeps an audit', async () => {
     load();
     const seen: string[] = [];
     config.onChange(DbConfig, (changes) => {
@@ -85,7 +85,7 @@ describe('[1.1] applying a change', () => {
     assert.equal(seen.length, 2);
   });
 
-  test('[1.1.2] without a listener the values stay as loaded', async () => {
+  test('[app-t52] without a listener the values stay as loaded', async () => {
     load();
     const [result] = await configChanges.apply(
       { 'config.test.cache': { ttlMs: 5 } },
@@ -102,7 +102,7 @@ describe('[1.1] applying a change', () => {
     testMatch.like(config.get(DbConfig), { timeoutMs: 5, poolSize: 10 });
   });
 
-  test('[1.1.3] sealed and secret keys are dropped silently; a rotation changes secrets', async () => {
+  test('[app-t53] sealed and secret keys are dropped silently; a rotation changes secrets', async () => {
     load();
     config.onChange(DbConfig);
     const [dropped] = await configChanges.apply(
@@ -122,7 +122,7 @@ describe('[1.1] applying a change', () => {
     });
   });
 
-  test('[1.1.4] unknown sections and keys, and values that do not fit, refuse the whole change of the section', async () => {
+  test('[app-t54] unknown sections and keys, and values that do not fit, refuse the whole change of the section', async () => {
     load();
     config.onChange(DbConfig);
     const results = await configChanges.apply(
@@ -147,7 +147,7 @@ describe('[1.1] applying a change', () => {
     assert.equal(configChanges.audit.length, 0);
   });
 
-  test('[1.1.5] a failing listener rolls the section back and tells those that ran', async () => {
+  test('[app-t55] a failing listener rolls the section back and tells those that ran', async () => {
     load();
     const calls: number[] = [];
     @Injectable()
@@ -173,7 +173,7 @@ describe('[1.1] applying a change', () => {
     assert.equal(configChanges.audit.at(-1)?.outcome, 'rolled-back');
   });
 
-  test('[1.1.6] async listeners are awaited, one change of a section at a time', async () => {
+  test('[app-t56] async listeners are awaited, one change of a section at a time', async () => {
     load();
     const order: string[] = [];
     config.onChange(DbConfig, 'poolSize', async (next) => {
@@ -189,7 +189,7 @@ describe('[1.1] applying a change', () => {
     assert.equal(config.get(DbConfig).poolSize, 30);
   });
 
-  test('[1.1.7] @InjectConfig always reads the current values', async () => {
+  test('[app-t57] @InjectConfig always reads the current values', async () => {
     load();
     config.onChange(DbConfig, 'poolSize');
     class Uses {
@@ -201,7 +201,7 @@ describe('[1.1] applying a change', () => {
     assert.equal(uses.db.poolSize, 30);
   });
 
-  test('[1.1.8] the audit keeps only the newest CHANGE_AUDIT_LIMIT changes', async () => {
+  test('[app-t58] the audit keeps only the newest CHANGE_AUDIT_LIMIT changes', async () => {
     load();
     config.onChange(DbConfig, 'poolSize');
     const total = CHANGE_AUDIT_LIMIT + 5;
@@ -216,7 +216,7 @@ describe('[1.1] applying a change', () => {
     assert.equal(configChanges.audit.at(-1)?.actor, `a${String(total)}`);
   });
 
-  test('[1.1.9] a listener that never settles is given up: the section is rolled back and the queue goes on', async () => {
+  test('[app-t59] a listener that never settles is given up: the section is rolled back and the queue goes on', async () => {
     config.load({
       sources: [
         testTool.source(
@@ -247,7 +247,7 @@ describe('[1.1] applying a change', () => {
     testMatch.same(calls, [77, 10, 30]);
   });
 
-  test('[1.1.10] a sealed key and a bad value refuse the change; a good value reaches the listener (site card config-while-running)', async () => {
+  test('[app-t60] a sealed key and a bad value refuse the change; a good value reaches the listener (site card config-while-running)', async () => {
     const resized: (readonly [number, number])[] = [];
     // leyyo-sample-start: app#1
     @Config('velo.orders.Db', { prefix: 'DB', path: 'orders.db' })
@@ -287,8 +287,8 @@ describe('[1.1] applying a change', () => {
   });
 });
 
-describe('[1.2] schema, remote sources and the lifecycle', () => {
-  test('[1.2.1] the schema marks sealed, secret and open fields', () => {
+describe('schema, remote sources and the lifecycle', () => {
+  test('[app-t61] the schema marks sealed, secret and open fields', () => {
     load();
     config.onChange(DbConfig, 'poolSize');
     const db = configChanges.schema().find((s) => s.name === 'config.test.db');
@@ -300,7 +300,7 @@ describe('[1.2] schema, remote sources and the lifecycle', () => {
     ]);
   });
 
-  test('[1.2.2] remote values are start values: every field takes them; a failing source fails the load', async () => {
+  test('[app-t62] remote values are start values: every field takes them; a failing source fails the load', async () => {
     load();
     configChanges.useRemote({
       name: 'vault',
@@ -315,7 +315,7 @@ describe('[1.2] schema, remote sources and the lifecycle', () => {
     assert.equal(config.get(DbConfig).password, 'from-vault');
   });
 
-  test('[1.2.3] the lifecycle loads remote sources at bootstrap and checks listeners at start', async () => {
+  test('[app-t63] the lifecycle loads remote sources at bootstrap and checks listeners at start', async () => {
     load();
     configChanges.useRemote({
       name: 'server',

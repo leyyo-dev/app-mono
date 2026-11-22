@@ -5,7 +5,7 @@ import { testMatch, testTool } from '@leyyo/core/testing';
 import { httpServer, HttpServerHost, MemoryHttpProvider } from '@leyyo/server';
 import { InfraHost } from '@leyyo/app-infra';
 
-describe('[6.1] paths of the probes and the metrics', () => {
+describe('paths of the probes and the metrics', () => {
   afterAll(async () => {
     await httpServer.close();
     httpServer.$testReset();
@@ -13,7 +13,7 @@ describe('[6.1] paths of the probes and the metrics', () => {
     config.$testReset();
   });
 
-  test('[6.1.1] INFRA_HEALTH_PATH and INFRA_METRICS_PATH move the endpoints', async () => {
+  test('[app-t127] INFRA_HEALTH_PATH and INFRA_METRICS_PATH move the endpoints', async () => {
     const values: Record<string, unknown> = {
       INFRA_HEALTH_PATH: 'k8s',
       INFRA_METRICS_PATH: 'observability/metrics',

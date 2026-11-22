@@ -35,8 +35,8 @@ function serverOf(): ConfigServerMemory {
   return server;
 }
 
-describe('[1.1] the start', () => {
-  test('[1.1.1] the values of the service and environment are a layer above the others', async () => {
+describe('the start', () => {
+  test('[app-t47] the values of the service and environment are a layer above the others', async () => {
     config.load({ sources: [testTool.source({ SRV_TEST_ORDERS_PAGE_SIZE: '30' }, 'env')] });
     const server = serverOf().set('orders-service', 'prod', {
       version: 4,
@@ -51,7 +51,7 @@ describe('[1.1] the start', () => {
     await lifecycle.stop();
   });
 
-  test('[1.1.2] without the server the service starts below it, and takes its values when it is back', async () => {
+  test('[app-t48] without the server the service starts below it, and takes its values when it is back', async () => {
     vi.useFakeTimers();
     config.load({ sources: [testTool.source({ SRV_TEST_ORDERS_PAGE_SIZE: '30' }, 'env')] });
     config.onChange(OrdersConfig, 'pageSize');
@@ -78,7 +78,7 @@ describe('[1.1] the start', () => {
     await lifecycle.stop();
   });
 
-  test('[1.1.3] wrong options are developer errors', () => {
+  test('[app-t49] wrong options are developer errors', () => {
     assert.throws(
       () => {
         configServer.use({ client: '', environment: 'prod', service: 'x' });

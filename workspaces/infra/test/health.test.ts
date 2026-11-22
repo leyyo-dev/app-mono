@@ -28,8 +28,8 @@ afterEach(() => {
   config.$testReset();
 });
 
-describe('[1.1] health checks', () => {
-  test('[1.1.1] all checks up is UP; a failing non-critical one is DEGRADED, a critical one DOWN', async () => {
+describe('health checks', () => {
+  test('[app-t104] all checks up is UP; a failing non-critical one is DEGRADED, a critical one DOWN', async () => {
     load({ INFRA_CACHE_TTL_MS: '0' });
     let isCacheUp = true;
     let isDbUp = true;
@@ -57,7 +57,7 @@ describe('[1.1] health checks', () => {
     assert.ok(!('error' in (down.components['db'] ?? {})));
   });
 
-  test('[1.1.2] a check that runs out of time is DOWN and its signal is aborted', async () => {
+  test('[app-t105] a check that runs out of time is DOWN and its signal is aborted', async () => {
     load({ INFRA_CACHE_TTL_MS: '0' });
     let reason: unknown;
     health.register({
@@ -77,7 +77,7 @@ describe('[1.1] health checks', () => {
     assert.ok(reason instanceof HealthCheckTimeoutError);
   });
 
-  test('[1.1.3] reports are cached; concurrent calls share one run', async () => {
+  test('[app-t106] reports are cached; concurrent calls share one run', async () => {
     load({ INFRA_CACHE_TTL_MS: '60000' });
     let runs = 0;
     health.register({
@@ -92,7 +92,7 @@ describe('[1.1] health checks', () => {
     assert.equal(runs, 1);
   });
 
-  test('[1.1.4] once shutting down every report is DOWN with the reason, without running checks', async () => {
+  test('[app-t107] once shutting down every report is DOWN with the reason, without running checks', async () => {
     load();
     let runs = 0;
     health.register({
@@ -110,7 +110,7 @@ describe('[1.1] health checks', () => {
     assert.equal(runs, 0);
   });
 
-  test('[1.1.5] check names are kebab-case and registered once', () => {
+  test('[app-t108] check names are kebab-case and registered once', () => {
     const check = (): Promise<void> => Promise.resolve();
     assert.equal(
       testTool.codeOf(() => {
@@ -127,7 +127,7 @@ describe('[1.1] health checks', () => {
     );
   });
 
-  test('[1.1.6] the service info is its own; the report has only the checks', async () => {
+  test('[app-t109] the service info is its own; the report has only the checks', async () => {
     load({
       DEPLOY_ENV: 'staging',
       REGION: 'eu-west-1',
@@ -151,7 +151,7 @@ describe('[1.1] health checks', () => {
     assert.equal(serviceInfoReader.read().environment, undefined);
   });
 
-  test('[1.1.7] $testReset forgets the checks, the cached report and the state', async () => {
+  test('[app-t110] $testReset forgets the checks, the cached report and the state', async () => {
     load();
     const service = health;
     service.register({ name: 'db', check: () => Promise.resolve() });
@@ -165,7 +165,7 @@ describe('[1.1] health checks', () => {
     service.register({ name: 'db', check: () => Promise.resolve() });
   });
 
-  test('[1.1.8] packages add parts to the service info; a failing part is left out', () => {
+  test('[app-t111] packages add parts to the service info; a failing part is left out', () => {
     serviceInfoReader.addPart('scheduler', () => ({ jobs: ['nightly-report'] }));
     serviceInfoReader.addPart('broken', () => {
       throw new DeveloperError('test.broken-part');
@@ -187,7 +187,7 @@ describe('[1.1] health checks', () => {
     assert.equal(serviceInfoReader.read().parts, undefined);
   });
 
-  test('[1.1.9] the dependencies are declared by default, resolved or none on demand', () => {
+  test('[app-t112] the dependencies are declared by default, resolved or none on demand', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'leyyo-info-'));
     onTestFinished(() => {
       serviceDependencies.$testReset();
@@ -223,7 +223,7 @@ describe('[1.1] health checks', () => {
     assert.ok(!('dependencies' in serviceInfoReader.read()));
   });
 
-  test('[1.1.10] a connection check shows required and its users; required ones critical on demand', async () => {
+  test('[app-t113] a connection check shows required and its users; required ones critical on demand', async () => {
     load({ INFRA_CACHE_TTL_MS: '0' });
     onTestFinished(() => {
       connections.$testReset();
@@ -269,7 +269,7 @@ describe('[1.1] health checks', () => {
     assert.equal(strict.components['cache']?.critical, false);
   });
 
-  test('[1.1.11] the error of a failing check is logged, never put in the public report', async () => {
+  test('[app-t114] the error of a failing check is logged, never put in the public report', async () => {
     load({ INFRA_CACHE_TTL_MS: '0' });
     const lines = logger.$testCapture();
     try {
