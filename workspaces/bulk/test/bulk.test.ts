@@ -62,6 +62,22 @@ class OrderController {
   }
 }
 
+/** Answers the headers an entry arrived with. */
+@Controller({ path: '/echo' })
+class EchoController {
+  @Get()
+  echo(_input: unknown, ctx?: HandlerContext): Record<string, string | undefined> {
+    const headers = ctx?.find(HTTP_REQUEST)?.headers ?? {};
+    return {
+      forwardedFor: headers['x-forwarded-for'],
+      forwarded: headers['forwarded'],
+      realIp: headers['x-real-ip'],
+      caller: headers['caller'],
+      language: headers['accept-language'],
+    };
+  }
+}
+
 let internalCalls = 0;
 
 /** A Leyyo controller whose base path comes from a function, like the probes of app-infra. */
@@ -98,7 +114,7 @@ const bulk = (body: unknown, headers: Record<string, string> = {}) =>
 beforeAll(() => {
   memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
   httpServer.mount({
-    controllers: [OrderController, BulkController, ProbeController, DocsController],
+    controllers: [OrderController, EchoController, BulkController, ProbeController, DocsController],
   });
 });
 
@@ -230,6 +246,43 @@ describe('[1.1] bulk requests', () => {
     }
     assert.equal(results['ok']?.status, 200);
     assert.equal(internalCalls, 0);
+  });
+
+  test('[1.1.6] an entry never sets where the call comes from or who the caller is', async () => {
+    load();
+    const results = (
+      await bulk(
+        {
+          spoof: {
+            method: 'GET',
+            path: '/echo',
+            headers: {
+              'X-Forwarded-For': '6.6.6.6',
+              Forwarded: 'for=6.6.6.6',
+              'X-Real-Ip': '6.6.6.6',
+              Caller: '{"kind":"admin"}',
+              'Accept-Language': 'tr',
+            },
+          },
+        },
+        { 'x-forwarded-for': '203.0.113.9', 'accept-language': 'en' },
+      )
+    ).body as BulkResponseBody;
+    testMatch.same(results['spoof']?.body, {
+      forwardedFor: '203.0.113.9',
+      language: 'tr',
+    });
+  });
+
+  test('[1.1.7] BULK_ENTRY_DENIED_HEADERS adds a renamed gateway header', async () => {
+    load({ BULK_ENTRY_DENIED_HEADERS: ['Accept-Language'] });
+    const results = (
+      await bulk(
+        { one: { method: 'GET', path: '/echo', headers: { 'Accept-Language': 'tr' } } },
+        { 'accept-language': 'en' },
+      )
+    ).body as BulkResponseBody;
+    testMatch.like(results['one']?.body, { language: 'en' });
   });
 });
 

@@ -52,3 +52,18 @@ Found while writing `docs/use-cases.md`; the code is right, the docs follow it.
   its README and in `docs/use-cases.md`.
 - [15][low] Add a **product analytics sink**: events of `@leyyo/app-events` chosen by name sent
   to PostHog, Segment, Mixpanel or Amplitude, with the user from the call and PII left out.
+
+## From the NestJS comparison (user, 2026-11-22)
+
+- [17][mid] Keep `/infra/info` and the details of `/ready` from fingerprinting the service:
+  `infoDependencies = 'declared'` (`infra/src/config/infra.config.ts`) lists dependency versions on
+  a public route, and `/ready` lists component names and `usedBy`. Default to none, or put them
+  behind the metrics token.
+- [18][mid] Export metrics through the OpenTelemetry metrics SDK (OTLP) next to Prometheus; `otel`
+  exports traces only.
+
+## Open standards (user, 2026-11-22)
+
+- [19][mid] Send the log lines through the **OpenTelemetry logs** bridge (OTLP) next to the ECS,
+  pino and stdout writers of leyyo/log-mono, joined to the span of the call; with [18], Leyyo
+  exports traces, metrics and logs over OTLP.

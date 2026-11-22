@@ -47,7 +47,10 @@ The answer is always 200, with the results by the same keys; each result has its
 
 - `path` is below the context path of the service; the query goes in `query`, never in `path`.
 - Every entry inherits the headers of the bulk request (authorization, correlation id,
-  language, ...) except those of its body and connection; its own `headers` win.
+  language, ...) except those of its body and connection; its own `headers` win, except where
+  the call comes from and who the caller is (`BULK_ENTRY_DENIED_HEADERS`: `Forwarded`,
+  `X-Forwarded-*`, `X-Real-Ip`, `Caller`), which keep the bulk request's values, so an entry
+  never chooses its address or its caller fields.
 - An entry never calls the bulk endpoint itself (`NestedBulkError`, 400 for that entry).
 - An entry never reaches Leyyo's own endpoints: a path under `/leyyo/` (docs, hooks, CQRS, ...)
   or under the base path of a controller whose FQN starts with `leyyo.` (the probes, `info` and
@@ -56,7 +59,8 @@ The answer is always 200, with the results by the same keys; each result has its
 - A body that is not entries by key is `BulkBodyInvalidError` (400), more entries than
   `BULK_MAX_ENTRIES` `BulkTooLargeError` (413). The body size is the HTTP server's limit.
 
-| Key                | Default | Meaning                          |
-| ------------------ | ------- | -------------------------------- |
-| `BULK_MAX_ENTRIES` | 50      | the most entries of one request  |
-| `BULK_CONCURRENCY` | 10      | entries handled at the same time |
+| Key                         | Default                                                                                        | Meaning                                                             |
+| --------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `BULK_MAX_ENTRIES`          | 50                                                                                             | the most entries of one request                                     |
+| `BULK_CONCURRENCY`          | 10                                                                                             | entries handled at the same time                                    |
+| `BULK_ENTRY_DENIED_HEADERS` | `forwarded`, `x-forwarded-for`, `x-forwarded-host`, `x-forwarded-proto`, `x-real-ip`, `caller` | headers an entry may never set itself; add a renamed gateway header |

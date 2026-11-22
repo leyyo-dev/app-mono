@@ -225,7 +225,15 @@ class BulkRunnerImpl implements BulkRunner {
     return joined.length > 1 && joined.endsWith('/') ? joined.slice(0, -1) : joined;
   }
 
+  /**
+   * The headers of an entry: the bulk request's, then the entry's own over them, except those
+   * that describe the body or the connection and those an entry may never set
+   * (`entryDeniedHeaders`), which keep the bulk request's values.
+   */
   private _headers(bulk: HttpRequest, entry: BulkEntry): Record<string, string> {
+    const denied = new Set(
+      config.get(BulkConfig).entryDeniedHeaders.map((h) => h.trim().toLowerCase()),
+    );
     const headers: Record<string, string> = {};
     for (const [name, value] of Object.entries(bulk.headers)) {
       if (!NOT_INHERITED.has(name)) {
@@ -234,7 +242,7 @@ class BulkRunnerImpl implements BulkRunner {
     }
     for (const [name, value] of Object.entries(entry.headers ?? {})) {
       const lower = name.toLowerCase();
-      if (!NOT_INHERITED.has(lower)) {
+      if (!NOT_INHERITED.has(lower) && !denied.has(lower)) {
         headers[lower] = value;
       }
     }
