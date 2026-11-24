@@ -80,18 +80,26 @@ class ServiceInfoReaderImpl implements ServiceInfoReader {
 
   addPart(name: string, part: ServiceInfoPart): void {
     if (!PART_NAME.test(name)) {
-      throw new DeveloperError('leyyo.infra.info.invalid-part-name', {
-        name,
-        hint: 'A part is a key of the answer of /infra/info; its names are lowercase kebab-case, like the names of the health checks.',
-        fix: "Name the part in lowercase kebab-case: serviceInfoReader.addPart('scheduler', () => ({ jobs })).",
-      });
+      throw new DeveloperError(
+        'leyyo.infra.info.invalid-part-name',
+        `The service info part name ${name} is not lowercase kebab-case`,
+        {
+          name,
+          hint: 'A part is a key of the answer of /infra/info; its names are lowercase kebab-case, like the names of the health checks.',
+          fix: "Name the part in lowercase kebab-case: serviceInfoReader.addPart('scheduler', () => ({ jobs })).",
+        },
+      );
     }
     if (this._parts.has(name)) {
-      throw new DeveloperError('leyyo.infra.info.duplicate-part', {
-        name,
-        hint: 'The answer of /infra/info has one entry per part name; a second part of the same name would hide the first.',
-        fix: `Add "${name}" once (e.g. in one @OnBootstrap hook), or give the second part another name.`,
-      });
+      throw new DeveloperError(
+        'leyyo.infra.info.duplicate-part',
+        `The service info part ${name} is added twice`,
+        {
+          name,
+          hint: 'The answer of /infra/info has one entry per part name; a second part of the same name would hide the first.',
+          fix: `Add "${name}" once (e.g. in one @OnBootstrap hook), or give the second part another name.`,
+        },
+      );
     }
     this._parts.set(name, part);
   }

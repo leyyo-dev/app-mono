@@ -99,11 +99,15 @@ class MetricsServiceImpl implements MetricsService {
 
   private _claim(name: string): void {
     if (this._registry.getSingleMetric(name) !== undefined) {
-      throw new DeveloperError('leyyo.infra.metrics.duplicate', {
-        name,
-        hint: 'A metric name is registered once per process; a second create would split its values or fail in prom-client.',
-        fix: `Create "${name}" once (e.g. a field of a singleton service) and share the instance, or give the second metric another name.`,
-      });
+      throw new DeveloperError(
+        'leyyo.infra.metrics.duplicate',
+        `The metric ${name} is created twice`,
+        {
+          name,
+          hint: 'A metric name is registered once per process; a second create would split its values or fail in prom-client.',
+          fix: `Create "${name}" once (e.g. a field of a singleton service) and share the instance, or give the second metric another name.`,
+        },
+      );
     }
   }
 }

@@ -103,18 +103,26 @@ class HealthServiceImpl implements HealthService {
 
   register(check: HealthCheck): void {
     if (!CHECK_NAME.test(check.name)) {
-      throw new DeveloperError('leyyo.infra.health.invalid-check-name', {
-        name: check.name,
-        hint: 'Check names are keys of the readiness report and the health endpoints; they are lowercase kebab-case.',
-        fix: "Name the check in lowercase kebab-case: health.register({ name: 'payment-service', check: () => ... }).",
-      });
+      throw new DeveloperError(
+        'leyyo.infra.health.invalid-check-name',
+        `The health check name ${check.name} is not lowercase kebab-case`,
+        {
+          name: check.name,
+          hint: 'Check names are keys of the readiness report and the health endpoints; they are lowercase kebab-case.',
+          fix: "Name the check in lowercase kebab-case: health.register({ name: 'payment-service', check: () => ... }).",
+        },
+      );
     }
     if (this._checks.has(check.name)) {
-      throw new DeveloperError('leyyo.infra.health.duplicate-check', {
-        name: check.name,
-        hint: 'The readiness report has one entry per check name; a second check of the same name would hide the first.',
-        fix: `Register "${check.name}" once (e.g. in one @OnBootstrap hook), or give the second check another name.`,
-      });
+      throw new DeveloperError(
+        'leyyo.infra.health.duplicate-check',
+        `The health check ${check.name} is registered twice`,
+        {
+          name: check.name,
+          hint: 'The readiness report has one entry per check name; a second check of the same name would hide the first.',
+          fix: `Register "${check.name}" once (e.g. in one @OnBootstrap hook), or give the second check another name.`,
+        },
+      );
     }
     this._checks.set(check.name, check);
     this._cached = undefined;

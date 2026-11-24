@@ -22,11 +22,15 @@ export class BulkController {
   run(_input: undefined, ctx?: HandlerContext): Promise<BulkResponseBody> {
     const request = ctx?.find(HTTP_REQUEST);
     if (request === undefined) {
-      throw new DeveloperError('leyyo.bulk.no-request', {
-        target: 'BulkController.run',
-        hint: 'The bulk endpoint replays its entries through the HTTP request it came with; it runs only as an HTTP route of @leyyo/server.',
-        fix: "Send POST /{basic-name}/bulk over HTTP (in a test: app.inject({ method: 'POST', path: '/{basic-name}/bulk', body })), never call BulkController.run directly or through app.call(...).",
-      });
+      throw new DeveloperError(
+        'leyyo.bulk.no-request',
+        'The bulk endpoint was called without an HTTP request',
+        {
+          target: 'BulkController.run',
+          hint: 'The bulk endpoint replays its entries through the HTTP request it came with; it runs only as an HTTP route of @leyyo/server.',
+          fix: "Send POST /{basic-name}/bulk over HTTP (in a test: app.inject({ method: 'POST', path: '/{basic-name}/bulk', body })), never call BulkController.run directly or through app.call(...).",
+        },
+      );
     }
     return bulkRunner.run(request);
   }
