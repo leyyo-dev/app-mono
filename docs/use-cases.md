@@ -98,7 +98,9 @@ A failing critical check makes the service `DOWN` (503), a non-critical one `DEG
 
 - A shared dependency that is down does not take every pod out at once (the default); a team that
   wants it opts in with one variable.
-- The report says who needs a connection, so an incident starts with the right owner.
+- The report says who needs a connection, so an incident starts with the right owner; it goes to
+  the holder of the metrics credentials, while a probe gets only the status (see "Probes that do
+  not tell what the service runs on").
 - The error of a failing check is logged, never put into the report: a driver's message may name
   hosts, users or queries.
 
@@ -133,8 +135,9 @@ metricsAccess.use(async ({ headers }) =>
 
 `/infra/info` answers `ServiceInfo`: the name and version, the version of `@leyyo/core`, the
 environment, the region, the commit, the build time, the pod, its node, namespace and address,
-the uptime and the stage, and the runtime dependencies (`INFRA_INFO_DEPENDENCIES`: `declared`,
-`resolved` or `none`). A package adds a part of its own with `serviceInfoReader.addPart(...)`.
+the uptime and the stage, and, on demand, the runtime dependencies (`INFRA_INFO_DEPENDENCIES`:
+`none` by default, `declared` or `resolved`). A package adds a part of its own with
+`serviceInfoReader.addPart(...)`.
 
 **What it brings.**
 
@@ -145,6 +148,42 @@ the uptime and the stage, and the runtime dependencies (`INFRA_INFO_DEPENDENCIES
 - prom-client is re-exported as `prometheus`, so services never install a second copy.
 
 **app-u23**
+
+## Probes that do not tell what the service runs on (2026-11-24)
+
+**Situation.** The probe routes answer without credentials, since Kubernetes calls them without
+any. Anyone who reaches a pod (another workload in the cluster, a gateway rule written too wide)
+reads from `/ready` which databases, caches and services the application uses and why it is
+down, and from `/info` the exact versions of its libraries: enough to fingerprint the service and
+pick the known vulnerabilities to try.
+
+**In NestJS.** `@nestjs/terminus` answers the full report (`info`, `error`, `details`) on the
+health route to every caller; hiding it means a second route or a guard written by hand.
+
+**What Leyyo offers.** An anonymous `/infra/ready` answers only `{ status }`, with the same HTTP
+status (200, or 503 when `DOWN`), which is all a probe reads. The full report (the checks with
+their `details`, `required` and `usedBy`, and the `reason` of a `DOWN`) goes to a caller that
+`metricsAccess` lets read the metrics, the bearer token of `INFRA_METRICS_TOKEN` by default.
+`/infra/info` lists no dependency versions unless `INFRA_INFO_DEPENDENCIES` asks for them.
+
+```bash
+INFRA_PUBLIC_READY_DETAILS=true   # the full report of /infra/ready for every caller
+INFRA_INFO_DEPENDENCIES=declared  # or resolved: the dependencies in /infra/info
+```
+
+**What it brings.**
+
+- A probe route that is reached by mistake tells nothing but up or down.
+- The details stay one header away for the people who run the service, with the credentials they
+  use for the metrics already.
+- A service that relied on the earlier defaults (the dependency ranges in `/infra/info`, the
+  full report for every caller) turns them back on with the two variables above.
+
+**Why it is shaped this way.** The probes must stay open for Kubernetes, so what they say is cut
+down instead of closing them. The metrics credentials already mark who may see the inside of a
+service, so the details follow them rather than a second secret.
+
+**app-u149** app-t147, app-t148, app-t117
 
 ## Serving `/infra` on a port of its own (planned, todo [2])
 
