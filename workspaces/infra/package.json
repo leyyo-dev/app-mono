@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/app-infra",
-  "version": "2.0.11",
+  "version": "2.0.12",
   "description": "Health probes, Prometheus metrics and graceful shutdown of a Leyyo service, served by @leyyo/server and tied to the lifecycle",
   "keywords": [
     "leyyo",
@@ -12,13 +12,13 @@
     "x-be-component",
     "x-mr-child"
   ],
-  "homepage": "https://github.com/leyyonet/app-mono#readme",
+  "homepage": "https://github.com/leyyo-dev/app-mono#readme",
   "bugs": {
-    "url": "https://github.com/leyyonet/app-mono/issues"
+    "url": "https://github.com/leyyo-dev/app-mono/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/leyyonet/app-mono.git",
+    "url": "git+https://github.com/leyyo-dev/app-mono.git",
     "directory": "workspaces/infra"
   },
   "license": "ISC",

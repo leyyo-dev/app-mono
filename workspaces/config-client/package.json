@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/app-config-client",
-  "version": "2.0.5",
+  "version": "2.0.6",
   "description": "The client of the config server: the values of the service at start (one HTTP call through @leyyo/http), the start without the server and its return in the background; a memory server for tests",
   "keywords": [
     "leyyo",
@@ -9,13 +9,13 @@
     "x-be-component",
     "x-mr-child"
   ],
-  "homepage": "https://github.com/leyyonet/app-mono#readme",
+  "homepage": "https://github.com/leyyo-dev/app-mono#readme",
   "bugs": {
-    "url": "https://github.com/leyyonet/app-mono/issues"
+    "url": "https://github.com/leyyo-dev/app-mono/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/leyyonet/app-mono.git",
+    "url": "git+https://github.com/leyyo-dev/app-mono.git",
     "directory": "workspaces/config-client"
   },
   "license": "ISC",

@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/app-bulk",
-  "version": "2.0.5",
+  "version": "2.0.6",
   "description": "Bulk requests of a Leyyo service: one POST runs several requests through the routes of @leyyo/server, each answered on its own",
   "keywords": [
     "leyyo",
@@ -10,13 +10,13 @@
     "x-be-component",
     "x-mr-child"
   ],
-  "homepage": "https://github.com/leyyonet/app-mono#readme",
+  "homepage": "https://github.com/leyyo-dev/app-mono#readme",
   "bugs": {
-    "url": "https://github.com/leyyonet/app-mono/issues"
+    "url": "https://github.com/leyyo-dev/app-mono/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/leyyonet/app-mono.git",
+    "url": "git+https://github.com/leyyo-dev/app-mono.git",
     "directory": "workspaces/bulk"
   },
   "license": "ISC",

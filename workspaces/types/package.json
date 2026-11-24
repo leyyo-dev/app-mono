@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/app-types",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "description": "Types of the Leyyo application packages, shared with front ends: the bulk request and its results",
   "keywords": [
     "leyyo",
@@ -10,13 +10,13 @@
     "x-js-component",
     "x-mr-child"
   ],
-  "homepage": "https://github.com/leyyonet/app-mono#readme",
+  "homepage": "https://github.com/leyyo-dev/app-mono#readme",
   "bugs": {
-    "url": "https://github.com/leyyonet/app-mono/issues"
+    "url": "https://github.com/leyyo-dev/app-mono/issues"
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/leyyonet/app-mono.git",
+    "url": "git+https://github.com/leyyo-dev/app-mono.git",
     "directory": "workspaces/types"
   },
   "license": "ISC",
