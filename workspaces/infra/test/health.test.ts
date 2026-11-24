@@ -15,6 +15,7 @@ import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   health,
   HealthCheckTimeoutError,
+  InfraConfig,
   serviceDependencies,
   serviceInfoReader,
 } from '@leyyo/app-infra';
@@ -187,7 +188,7 @@ describe('health checks', () => {
     assert.equal(serviceInfoReader.read().parts, undefined);
   });
 
-  test('[app-t112] the dependencies are declared by default, resolved or none on demand', () => {
+  test('[app-t112] the dependencies are declared or resolved on demand', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'leyyo-info-'));
     onTestFinished(() => {
       serviceDependencies.$testReset();
@@ -207,7 +208,7 @@ describe('health checks', () => {
     });
     write('node_modules/zod/package.json', { name: 'zod', version: '4.1.2' });
     serviceDependencies.$testReset(path.join(root, 'dist', 'main.js'));
-    load();
+    load({ INFRA_INFO_DEPENDENCIES: 'declared' });
     testMatch.same(serviceInfoReader.read().dependencies, {
       '@leyyo/core': '^4.1.0',
       zod: '^4.0.0',
@@ -220,6 +221,22 @@ describe('health checks', () => {
     });
     config.$testReset();
     load({ INFRA_INFO_DEPENDENCIES: 'none' });
+    assert.ok(!('dependencies' in serviceInfoReader.read()));
+  });
+
+  test('[app-t147] /infra/info lists no dependency versions by default', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'leyyo-info-'));
+    onTestFinished(() => {
+      serviceDependencies.$testReset();
+      fs.rmSync(root, { recursive: true, force: true });
+    });
+    fs.writeFileSync(
+      path.join(root, 'package.json'),
+      JSON.stringify({ name: '@acme/orders', dependencies: { zod: '^4.0.0' } }),
+    );
+    serviceDependencies.$testReset(path.join(root, 'dist', 'main.js'));
+    load();
+    assert.equal(config.get(InfraConfig).infoDependencies, 'none');
     assert.ok(!('dependencies' in serviceInfoReader.read()));
   });
 

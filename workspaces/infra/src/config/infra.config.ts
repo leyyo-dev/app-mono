@@ -37,10 +37,19 @@ export class InfraConfig {
    */
   @Field('leyyo.core.PlainText') metricsPath = 'infra/metrics';
   /**
-   * The runtime dependencies `/infra/info` lists (`INFRA_INFO_DEPENDENCIES`): `declared`, the
-   * ranges of package.json (the default); `resolved`, the versions the lock file resolved; `none`.
+   * The runtime dependencies `/infra/info` lists (`INFRA_INFO_DEPENDENCIES`): `none` (the
+   * default); `declared`, the ranges of package.json; `resolved`, the versions the lock file
+   * resolved. `/infra/info` answers every caller, so the versions are off by default: they tell
+   * an attacker which known vulnerabilities to try.
    */
-  @Field('leyyo.infra.InfoDependencies') infoDependencies: InfoDependencies = 'declared';
+  @Field('leyyo.infra.InfoDependencies') infoDependencies: InfoDependencies = 'none';
+  /**
+   * Shows the components of `/infra/ready` (their names, `details`, `required`, `usedBy`) and the
+   * `reason` of a `DOWN` to every caller (`INFRA_PUBLIC_READY_DETAILS`). Off by default: only a
+   * caller that `metricsAccess` lets read the metrics (the bearer token of `INFRA_METRICS_TOKEN`
+   * by default) gets them; any other caller gets only the `status`, with the same HTTP status.
+   */
+  @Field('boolean') publicReadyDetails = false;
   /**
    * Makes the checks of the required connections critical, so one that is down takes the pod out
    * of the service (`INFRA_CRITICAL_REQUIRED`). Off by default: a shared dependency that is down

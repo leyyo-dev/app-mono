@@ -38,7 +38,9 @@ const infraRoutes: InfraRoutes = new InfraRoutesImpl();
 /**
  * The Kubernetes probes, below the context path of the HTTP server and `INFRA_HEALTH_PATH`
  * (`infra` by default): `/{basic-name}/infra/live`, `/startup`, `/ready`, and `/info`, who the
- * service is. Never expose them outside the cluster. Its FQN is Leyyo's, so a bulk request of
+ * service is. Never expose them outside the cluster; they answer without credentials, so the
+ * details of `/ready` need the metrics credentials and `/info` lists no dependency versions by
+ * default. Its FQN is Leyyo's, so a bulk request of
  * `@leyyo/app-bulk` never reaches it.
  */
 @Fqn('leyyo.infra.InfraController')
@@ -66,17 +68,27 @@ export class InfraController {
     return { status: 'DOWN' };
   }
 
-  /** Readiness: the report of the checks; 503 when `DOWN`. */
+  /**
+   * Readiness: the status of the checks; 503 when `DOWN`. The full report (the components and the
+   * `reason`) goes only to a caller that `metricsAccess` lets read the metrics, or to every caller
+   * with `INFRA_PUBLIC_READY_DETAILS=true`; anyone else gets only the status, which is all a probe
+   * reads, so the route never tells which databases and services the application uses.
+   */
   @Get('/ready')
   @NoInput()
   @RawOutput()
-  async ready(_input: undefined, ctx?: HandlerContext): Promise<HealthReport> {
+  async ready(_input: undefined, ctx?: HandlerContext): Promise<HealthReport | ProbeAnswer> {
     infraRoutes.noStore(ctx);
     const report = await health.check();
     if (report.status === 'DOWN') {
       ctx?.find(HTTP_RESPONSE)?.setStatus(503);
     }
-    return report;
+    if (config.isLoaded && config.get(InfraConfig).publicReadyDetails) {
+      return report;
+    }
+    const headers = ctx?.find(HTTP_REQUEST)?.headers ?? {};
+    const answer = await metricsAccess.check({ headers });
+    return answer.isAllowed ? report : { status: report.status };
   }
 
   /** Who the service is and how long it has been up; never cached. */

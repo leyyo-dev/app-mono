@@ -187,8 +187,8 @@ class HealthServiceImpl implements HealthService {
         report.details = result.details;
       }
     } catch (e) {
-      // The report is public (`/infra/ready`); the error of a driver may name hosts, users or
-      // queries, so it goes to the log only.
+      // The report may be public (`/infra/ready` with `INFRA_PUBLIC_READY_DETAILS`); the error of
+      // a driver may name hosts, users or queries, so it goes to the log only.
       log.warn('a health check failed', e, { check: check.name });
       report = { status: 'DOWN', critical, durationMs: 0 };
     }

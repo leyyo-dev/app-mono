@@ -25,13 +25,16 @@ describe('infra endpoints', () => {
       ...(headers ? { headers } : {}),
     });
 
+  // A new object per load: a source forgets its secrets once they are read.
+  const values = (): Record<string, unknown> => ({
+    INFRA_CACHE_TTL_MS: '0',
+    INFRA_METRICS_TOKEN: TOKEN,
+    INFRA_COLLECT_DEFAULT_METRICS: 'false',
+  });
+  const bearer = { Authorization: `Bearer ${TOKEN}` };
+
   beforeAll(() => {
-    const values: Record<string, unknown> = {
-      INFRA_CACHE_TTL_MS: '0',
-      INFRA_METRICS_TOKEN: TOKEN,
-      INFRA_COLLECT_DEFAULT_METRICS: 'false',
-    };
-    config.load({ sources: [testTool.source(values)] });
+    config.load({ sources: [testTool.source(values())] });
     memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
     lifecycle = testTool.lifecycle([InfraHost, HttpServerHost]);
   });
@@ -56,7 +59,7 @@ describe('infra endpoints', () => {
     assert.equal(startup.status, 200);
     assert.equal(startup.headers['Cache-Control'], 'no-store');
     health.register({ name: 'db', check: () => Promise.resolve() });
-    const ready = await get('/ready');
+    const ready = await get('/ready', bearer);
     assert.equal(ready.status, 200);
     testMatch.like(ready.body, { status: 'UP', components: { db: { status: 'UP' } } });
     const info = await get('/info');
@@ -84,12 +87,38 @@ describe('infra endpoints', () => {
     );
   });
 
+  test('[app-t148] /ready shows its components only with the metrics token, or to all on demand', async () => {
+    // The check of t115 is still registered.
+    const anonymous = await get('/ready');
+    assert.equal(anonymous.status, 200);
+    testMatch.same(anonymous.body, { status: 'UP' });
+    testMatch.same((await get('/ready', { Authorization: 'Bearer wrong' })).body, { status: 'UP' });
+    testMatch.like((await get('/ready', bearer)).body, { components: { db: { status: 'UP' } } });
+    config.$testReset();
+    config.load({
+      sources: [testTool.source({ ...values(), INFRA_PUBLIC_READY_DETAILS: 'true' })],
+    });
+    try {
+      testMatch.like((await get('/ready')).body, {
+        status: 'UP',
+        components: { db: { status: 'UP' } },
+      });
+    } finally {
+      config.$testReset();
+      config.load({ sources: [testTool.source(values())] });
+    }
+  });
+
   test('[app-t117] draining fails the readiness; the signals are let go at shutdown', async () => {
     const listeners = SHUTDOWN_SIGNALS.map((s) => process.listenerCount(s));
     await lifecycle.stop();
-    const ready = await get('/ready');
+    const ready = await get('/ready', bearer);
     assert.equal(ready.status, 503);
     testMatch.like(ready.body, { status: 'DOWN', reason: 'draining' });
+    // Without the token: the status only, never the reason.
+    const anonymous = await get('/ready');
+    assert.equal(anonymous.status, 503);
+    testMatch.same(anonymous.body, { status: 'DOWN' });
     testMatch.same(
       SHUTDOWN_SIGNALS.map((s) => process.listenerCount(s)),
       listeners.map((n) => n - 1),
