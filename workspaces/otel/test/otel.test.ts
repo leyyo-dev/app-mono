@@ -155,7 +155,7 @@ describe('spans of the calls', () => {
     assert.equal(locked?.status.code, SpanStatusCode.UNSET);
     assert.equal(locked.events[0]?.name, 'exception');
     testMatch.same(broken?.status, { code: SpanStatusCode.ERROR, message: 'Database is gone' });
-    assert.equal(broken?.attributes['error.type'], 'BaseError');
+    assert.equal(broken?.attributes['error.type'], 'leyyo.core.BaseError');
   });
 
   test('[app-t141] spans of work below the call are its children', async () => {
