@@ -7,6 +7,7 @@ import { httpServer, HttpServerHost, MemoryHttpProvider } from '@leyyo/server';
 import {
   health,
   InfraController,
+  InfraMetricsController,
   InfraHost,
   metrics,
   metricsAccess,
@@ -36,7 +37,12 @@ describe('infra endpoints', () => {
   beforeAll(() => {
     config.load({ sources: [testTool.source(values())] });
     memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
-    lifecycle = testTool.lifecycle([InfraHost, HttpServerHost]);
+    lifecycle = testTool.lifecycle([
+      InfraHost,
+      HttpServerHost,
+      InfraController,
+      InfraMetricsController,
+    ]);
   });
 
   afterAll(async () => {

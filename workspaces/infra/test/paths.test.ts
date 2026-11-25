@@ -3,7 +3,7 @@ import { strict as assert } from 'node:assert';
 import { config, provider } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { httpServer, HttpServerHost, MemoryHttpProvider } from '@leyyo/server';
-import { InfraHost } from '@leyyo/app-infra';
+import { InfraController, InfraHost, InfraMetricsController } from '@leyyo/app-infra';
 
 describe('paths of the probes and the metrics', () => {
   afterAll(async () => {
@@ -21,7 +21,12 @@ describe('paths of the probes and the metrics', () => {
     };
     config.load({ sources: [testTool.source(values)] });
     const memory = MemoryHttpProvider.create().attach();
-    const lifecycle = testTool.lifecycle([InfraHost, HttpServerHost]);
+    const lifecycle = testTool.lifecycle([
+      InfraHost,
+      HttpServerHost,
+      InfraController,
+      InfraMetricsController,
+    ]);
     await lifecycle.start();
     try {
       testMatch.same((await memory.inject({ method: 'GET', path: '/k8s/live' })).body, {
