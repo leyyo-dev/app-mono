@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/app-types",
-  "version": "2.0.3",
+  "version": "2.0.4",
   "description": "Types of the Leyyo application packages, shared with front ends: the bulk request and its results",
   "keywords": [
     "leyyo",
@@ -35,7 +35,7 @@
     "dist"
   ],
   "engines": {
-    "node": ">=26"
+    "node": ">=24"
   },
   "scripts": {
     "build": "rimraf dist && tsc -p tsconfig.build.json && node -e \"const fs=require('node:fs');fs.existsSync('src/assets')&&fs.cpSync('src/assets','dist/assets',{recursive:true})\" && leyyo-build manifest",

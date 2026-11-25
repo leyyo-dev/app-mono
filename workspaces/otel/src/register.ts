@@ -4,6 +4,6 @@
 import { register } from 'import-in-the-middle/register-hooks.mjs';
 import { otelInstrumentations } from './instrumentations.ts';
 
-// In the application's thread (`module.registerHooks`), which Node.js 26 runs.
+// In the application's thread (`module.registerHooks`), which Node.js 24 runs.
 register();
 otelInstrumentations.register();

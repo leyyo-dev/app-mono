@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/app-config-client",
-  "version": "2.0.7",
+  "version": "2.0.8",
   "description": "The client of the config server: the values of the service at start (one HTTP call through @leyyo/http), the start without the server and its return in the background; a memory server for tests",
   "keywords": [
     "leyyo",
@@ -39,7 +39,7 @@
     "dist"
   ],
   "engines": {
-    "node": ">=26"
+    "node": ">=24"
   },
   "scripts": {
     "build": "rimraf dist && tsc -p tsconfig.build.json && node -e \"const fs=require('node:fs');fs.existsSync('src/assets')&&fs.cpSync('src/assets','dist/assets',{recursive:true})\" && leyyo-build manifest",
