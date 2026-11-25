@@ -145,3 +145,28 @@ the core part is section 6.12 of `docs/hooks.md` in leyyo/common-mono.
 - **Until `@leyyo/core` and `@leyyo/log-levels` are published** with these changes, this
   repository runs on the published ones: the opt-in and the audit lines work, the signature is not
   checked (an older core ignores `signingKeys`), and a silenced audit logger stays silenced.
+
+## 3. The files of a web root (decided 2026-11-25)
+
+`@leyyo/app-web` (a workspace beside `infra`, planned: common-mono todo [152] of the `app` section) serves
+the files a host is asked for at its root, so a service answers them instead of a 404 and a line of
+noise in the logs. `leyyo new` adds it to every service. Leyyo is agnostic of front ends: the
+files of a web application (`manifest.webmanifest`, `sitemap.xml`, `/.well-known/change-password`,
+the mobile app links) belong to that application, not to this package.
+
+| Path                        | Standard    | Default                                                                                                                                                          |
+| --------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/favicon.ico`              |             | Leyyo's icon                                                                                                                                                     |
+| `/robots.txt`               | RFC 9309    | `User-agent: *` and `Disallow: /`: an API is not indexed                                                                                                         |
+| `/llms.txt`                 | llmstxt.org | made from the service: its name, version and description (package.json) and the links of its API documents when leyyo/doc-mono is attached (OpenAPI, Swagger UI) |
+| `/llms-full.txt`            | llmstxt.org | optional: the same with the documents' text                                                                                                                      |
+| `/.well-known/security.txt` | RFC 9116    | only when a contact is configured (`Contact` and `Expires` are required)                                                                                         |
+| `/.well-known/api-catalog`  | RFC 9727    | a linkset of the service's APIs: its OpenAPI documents and their pages                                                                                           |
+
+- A file of the application with the same name in `src/assets/web/` wins over the default (the
+  `ast` rule): `src/assets/web/robots.txt`, `src/assets/web/favicon.ico`.
+- The routes need no authentication and send `Cache-Control` and an `ETag`.
+- They sit at the root of the host, not under `/leyyo/`: their standards fix the paths (RFC 9309,
+  RFC 8615 for `/.well-known/`, llmstxt.org); the leyyo rule `nam.5.4` makes the exception.
+- Behind the path of a gateway (`/{basic-name}/robots.txt`) a crawler never reads them; they count
+  where the service is the root of its own host. The root of the gateway is impala's.
