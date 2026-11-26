@@ -18,6 +18,8 @@ describe('paths of the probes and the metrics', () => {
       INFRA_HEALTH_PATH: 'k8s',
       INFRA_METRICS_PATH: 'observability/metrics',
       INFRA_COLLECT_DEFAULT_METRICS: 'false',
+      // Metrics without a token are open only in a stated development (deployment of core).
+      DEPLOY_ENV: 'development',
     };
     config.load({ sources: [testTool.source(values)] });
     const memory = MemoryHttpProvider.create().attach();

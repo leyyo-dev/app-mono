@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { CommonConfig, config } from '@leyyo/core';
+import { CommonConfig, config, deployment } from '@leyyo/core';
 import { InfraConfig } from '../config/infra.config.ts';
 
 /** What a check of the metrics endpoint sees of the call. */
@@ -58,13 +58,13 @@ class MetricsAccessImpl implements MetricsAccess {
 
   /**
    * The default: the bearer token of `INFRA_METRICS_TOKEN`. Without one only a developer machine
-   * or the development environment is open; any other deploy refuses every call.
+   * (`IS_LOCAL`) or a stated development environment (`deployment.environment`) is open; any other
+   * deploy, and one that states no environment, refuses every call.
    */
   private _token(request: MetricsAccessRequest): MetricsAccessAnswer {
     const token = config.get(InfraConfig).metricsToken;
     if (token === undefined) {
-      const { isLocal, deployEnv } = config.get(CommonConfig);
-      return isLocal || deployEnv === 'development'
+      return config.get(CommonConfig).isLocal || deployment.environment === 'development'
         ? { isAllowed: true }
         : { isAllowed: false, challenge: 'Bearer' };
     }
