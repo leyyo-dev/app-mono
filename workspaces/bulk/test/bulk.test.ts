@@ -444,7 +444,7 @@ describe('bulk requests', () => {
         after: { method: 'GET', path: '/echo' },
       })
     ).body as BulkResponseBody;
-    // A 5xx answer hides its error behind InternalError, as every one does; the status says it.
+    // A 5xx answer hides its error behind leyyo.core.InternalError, as every one does; the status says it.
     testMatch.like(results['slow'], { status: 504, statusMessage: 'Gateway Timeout' });
     testMatch.like(results['after'], { status: 504 });
   });
