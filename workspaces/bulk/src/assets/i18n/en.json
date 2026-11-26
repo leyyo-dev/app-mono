@@ -1,6 +1,10 @@
 {
   "leyyo.bulk.error": {
     "BulkBodyInvalidError": "The bulk request is not valid: {{field}}",
+    "BulkHeaderNotAllowedError": "A bulk entry may not set the header {{header}}",
+    "BulkHeadersTooLargeError": "The headers of a bulk entry are too large",
+    "BulkResultTooLargeError": "The results of the bulk request passed {{maxBytes}} bytes",
+    "BulkTimeoutError": "The bulk request ran out of its {{timeoutMs}} ms before this entry was answered",
     "BulkTooLargeError": "The bulk request has {{entries}} entries, at most {{maxEntries}} are allowed",
     "NestedBulkError": "A bulk entry cannot call the bulk endpoint"
   }

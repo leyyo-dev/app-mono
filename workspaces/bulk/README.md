@@ -46,11 +46,24 @@ The answer is always 200, with the results by the same keys; each result has its
 `BulkRequestBody` and `BulkResponseBody` of `@leyyo/app-types`, shared with front ends.
 
 - `path` is below the context path of the service; the query goes in `query`, never in `path`.
-- Every entry inherits the headers of the bulk request (authorization, correlation id,
-  language, ...) except those of its body and connection; its own `headers` win, except where
-  the call comes from and who the caller is (`BULK_ENTRY_DENIED_HEADERS`: `Forwarded`,
-  `X-Forwarded-*`, `X-Real-Ip`, `Caller`), which keep the bulk request's values, so an entry
-  never chooses its address or its caller fields.
+- Every entry runs as the caller of the bulk request: it inherits the bulk request's headers
+  (authorization, cookies, correlation id, language, ...) except those of its body and
+  connection, and may set only the headers `BULK_ENTRY_HEADERS` lists. Another one, or one of
+  who the caller is and where the call comes from (`Authorization`, `Cookie`, `DPoP`, `Host`,
+  `Forwarded`, `X-Forwarded-*`, `X-Real-Ip`, `Caller`, `traceparent`, `baggage`,
+  `Correlation-Id`, ...), refuses that entry with `BulkHeaderNotAllowedError` (400); those can
+  never be listed: such a `BULK_ENTRY_HEADERS` stops the start (`leyyo.bulk.header-not-allowable`).
+- An entry never sends a cookie of its own; it gets the bulk request's cookies, or only those
+  `BULK_INHERITED_COOKIES` names. A result keeps only the headers of its answer that describe it
+  (`ETag`, `Location`, `Cache-Control`, `Retry-After`, ...): a `Set-Cookie` of an entry never
+  reaches the JSON body, where its `HttpOnly` cookie would be readable.
+- Limits, so a bulk request never holds the service: an entry with more headers than
+  `BULK_ENTRY_MAX_HEADERS`, or more bytes of them than `BULK_ENTRY_MAX_HEADER_BYTES`, is
+  `BulkHeadersTooLargeError` (431); an entry not answered within `BULK_TIMEOUT_MS` of the bulk
+  request is `BulkTimeoutError` (504) and the entries left are not run; a result that takes the
+  bodies past `BULK_MAX_RESPONSE_BYTES` is `BulkResultTooLargeError` (507) without its body, and
+  the entries left are not run. As every 5xx answer, their bodies say `InternalError`; the status
+  tells them apart.
 - An entry never calls the bulk endpoint itself (`NestedBulkError`, 400 for that entry).
 - An entry never reaches Leyyo's own endpoints: a path under `/leyyo/` (docs, hooks, CQRS, ...)
   or under the base path of a controller whose FQN starts with `leyyo.` (the probes, `info` and
@@ -58,9 +71,17 @@ The answer is always 200, with the results by the same keys; each result has its
   answered with `RouteNotFoundError` (404) for that entry and never runs.
 - A body that is not entries by key is `BulkBodyInvalidError` (400), more entries than
   `BULK_MAX_ENTRIES` `BulkTooLargeError` (413). The body size is the HTTP server's limit.
+- The bulk route itself is a route of Leyyo (`leyyo.bulk.BulkController`): it needs no security
+  of its own, each entry passes the security of the route it names.
 
-| Key                         | Default                                                                                        | Meaning                                                             |
-| --------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `BULK_MAX_ENTRIES`          | 50                                                                                             | the most entries of one request                                     |
-| `BULK_CONCURRENCY`          | 10                                                                                             | entries handled at the same time                                    |
-| `BULK_ENTRY_DENIED_HEADERS` | `forwarded`, `x-forwarded-for`, `x-forwarded-host`, `x-forwarded-proto`, `x-real-ip`, `caller` | headers an entry may never set itself; add a renamed gateway header |
+| Key                           | Default                                                                                                                           | Meaning                                                                         |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `BULK_MAX_ENTRIES`            | 50                                                                                                                                | the most entries of one request                                                 |
+| `BULK_CONCURRENCY`            | 10                                                                                                                                | entries handled at the same time                                                |
+| `BULK_ENTRY_HEADERS`          | `accept`, `accept-language`, `if-match`, `if-none-match`, `if-modified-since`, `if-unmodified-since`, `idempotency-key`, `prefer` | the headers an entry may set itself                                             |
+| `BULK_ENTRY_DENIED_HEADERS`   | none                                                                                                                              | more headers no entry may set, beside the fixed ones (a renamed gateway header) |
+| `BULK_INHERITED_COOKIES`      | all                                                                                                                               | the cookies of the bulk request its entries get, by name                        |
+| `BULK_ENTRY_MAX_HEADERS`      | 20                                                                                                                                | the most headers an entry may set                                               |
+| `BULK_ENTRY_MAX_HEADER_BYTES` | 8192                                                                                                                              | the most bytes of an entry's headers                                            |
+| `BULK_TIMEOUT_MS`             | 30000                                                                                                                             | the time one bulk request may take                                              |
+| `BULK_MAX_RESPONSE_BYTES`     | 5242880                                                                                                                           | the most bytes of the bodies of the results                                     |

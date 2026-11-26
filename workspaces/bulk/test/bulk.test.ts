@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { getFqn, type DeveloperError } from '@leyyo/core';
+import { Container, getFqn, lifecycleExtensions, type DeveloperError } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   config,
@@ -15,7 +15,13 @@ import {
   type HandlerContext,
 } from '@leyyo/core';
 import { Get, Header, Path, Post } from '@leyyo/common-http';
-import { Controller, HTTP_REQUEST, httpServer, MemoryHttpProvider } from '@leyyo/server';
+import {
+  Controller,
+  HTTP_REQUEST,
+  HTTP_RESPONSE,
+  httpServer,
+  MemoryHttpProvider,
+} from '@leyyo/server';
 import type { BulkResponseBody } from '@leyyo/app-types';
 import { BulkController } from '@leyyo/app-bulk';
 
@@ -81,6 +87,38 @@ class EchoController {
   }
 }
 
+/** Sets a cookie and answers the cookies an entry arrived with. */
+@Controller({ path: '/session' })
+class SessionController {
+  @Get()
+  @NoInput()
+  @Output('Record<string, string | undefined>')
+  session(_input: undefined, ctx?: HandlerContext): Record<string, string | undefined> {
+    ctx?.find(HTTP_RESPONSE)?.setCookie('sid', 'secret-session', { httpOnly: true });
+    ctx?.find(HTTP_RESPONSE)?.setHeader('ETag', '"v1"');
+    return { cookie: ctx?.find(HTTP_REQUEST)?.headers['cookie'] };
+  }
+}
+
+/** Answers after a while, or a large text. */
+@Controller({ path: '/slow' })
+class SlowController {
+  @Get()
+  @NoInput()
+  @Output('Record<string, string>')
+  async slow(): Promise<{ text: string }> {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    return { text: 'late' };
+  }
+
+  @Get('/big')
+  @NoInput()
+  @Output('Record<string, string>')
+  big(): { text: string } {
+    return { text: 'x'.repeat(600) };
+  }
+}
+
 let internalCalls = 0;
 
 /** A Leyyo controller whose base path comes from a function, like the probes of app-infra. */
@@ -119,7 +157,15 @@ const bulk = (body: unknown, headers: Record<string, string> = {}) =>
 beforeAll(() => {
   memory = MemoryHttpProvider.create().http({ contextPath: 'orders-api' }).attach();
   httpServer.mount({
-    controllers: [OrderController, EchoController, BulkController, ProbeController, DocsController],
+    controllers: [
+      OrderController,
+      EchoController,
+      SessionController,
+      SlowController,
+      BulkController,
+      ProbeController,
+      DocsController,
+    ],
   });
 });
 
@@ -257,41 +303,127 @@ describe('bulk requests', () => {
     assert.equal(internalCalls, 0);
   });
 
-  test('[app-t42] an entry never sets where the call comes from or who the caller is', async () => {
+  test('[app-t42] an entry never sets where the call comes from or who the caller is: it is refused alone', async () => {
     load();
+    const spoofs = {
+      'X-Forwarded-For': '6.6.6.6',
+      Forwarded: 'for=6.6.6.6',
+      'X-Real-Ip': '6.6.6.6',
+      Caller: '{"kind":"admin"}',
+      Authorization: 'Bearer other',
+      Cookie: 'sid=other',
+      Host: 'evil.example',
+    };
     const results = (
       await bulk(
         {
-          spoof: {
-            method: 'GET',
-            path: '/echo',
-            headers: {
-              'X-Forwarded-For': '6.6.6.6',
-              Forwarded: 'for=6.6.6.6',
-              'X-Real-Ip': '6.6.6.6',
-              Caller: '{"kind":"admin"}',
-              'Accept-Language': 'tr',
-            },
-          },
+          ...Object.fromEntries(
+            Object.entries(spoofs).map(([name, value]) => [
+              name,
+              { method: 'GET', path: '/echo', headers: { [name]: value } },
+            ]),
+          ),
+          fine: { method: 'GET', path: '/echo', headers: { 'Accept-Language': 'tr' } },
         },
         { 'x-forwarded-for': '203.0.113.9', 'accept-language': 'en' },
       )
     ).body as BulkResponseBody;
-    testMatch.same(results['spoof']?.body, {
-      forwardedFor: '203.0.113.9',
-      language: 'tr',
+    for (const name of Object.keys(spoofs)) {
+      testMatch.like(results[name], {
+        status: 400,
+        body: {
+          name: 'leyyo.bulk.BulkHeaderNotAllowedError',
+          params: { header: name.toLowerCase() },
+        },
+      });
+    }
+    // The bulk request's values reach the entry; its own allowed header is over them.
+    testMatch.like(results['fine']?.body, { forwardedFor: '203.0.113.9', language: 'tr' });
+  });
+
+  test('[app-t43] BULK_ENTRY_HEADERS lists what an entry may set; a header no entry may set stops the start', () => {
+    load({ BULK_ENTRY_HEADERS: ['accept', 'authorization'] });
+    const extension = lifecycleExtensions.list().find((e) => e.name === 'leyyo.bulk.BulkConfig');
+    assert.equal(
+      testTool.codeOf(() => extension?.attach(new Container())),
+      'leyyo.bulk.header-not-allowable',
+    );
+    config.$testReset();
+    load({ BULK_ENTRY_HEADERS: ['x-gateway-user'], BULK_ENTRY_DENIED_HEADERS: ['X-Gateway-User'] });
+    assert.equal(
+      testTool.codeOf(() => extension?.attach(new Container())),
+      'leyyo.bulk.header-not-allowable',
+    );
+  });
+
+  test('[app-t154] an entry may set only the listed headers; another one is refused alone', async () => {
+    load({ BULK_ENTRY_HEADERS: ['accept'] });
+    const results = (
+      await bulk({
+        listed: { method: 'GET', path: '/echo', headers: { Accept: 'application/json' } },
+        other: { method: 'GET', path: '/echo', headers: { 'Accept-Language': 'tr' } },
+      })
+    ).body as BulkResponseBody;
+    testMatch.like(results['listed'], { status: 200 });
+    testMatch.like(results['other'], {
+      status: 400,
+      body: { params: { header: 'accept-language' } },
     });
   });
 
-  test('[app-t43] BULK_ENTRY_DENIED_HEADERS adds a renamed gateway header', async () => {
-    load({ BULK_ENTRY_DENIED_HEADERS: ['Accept-Language'] });
+  test('[app-t155] entries get the cookies BULK_INHERITED_COOKIES names; a Set-Cookie of an entry never reaches the results', async () => {
+    load({ BULK_INHERITED_COOKIES: ['sid'] });
     const results = (
-      await bulk(
-        { one: { method: 'GET', path: '/echo', headers: { 'Accept-Language': 'tr' } } },
-        { 'accept-language': 'en' },
-      )
+      await bulk({ one: { method: 'GET', path: '/session' } }, { cookie: 'sid=abc; tracker=xyz' })
     ).body as BulkResponseBody;
-    testMatch.like(results['one']?.body, { language: 'en' });
+    testMatch.like(results['one'], { status: 200, body: { cookie: 'sid=abc' } });
+    assert.ok(!JSON.stringify(results).includes('secret-session'));
+    assert.equal(results['one']?.headers['ETag'] ?? results['one']?.headers['etag'], '"v1"');
+  });
+
+  test('[app-t156] an entry with too many or too large headers is answered 431 alone', async () => {
+    load({ BULK_ENTRY_MAX_HEADERS: 1, BULK_ENTRY_MAX_HEADER_BYTES: 64 });
+    const results = (
+      await bulk({
+        many: { method: 'GET', path: '/echo', headers: { Accept: 'a', Prefer: 'b' } },
+        big: { method: 'GET', path: '/echo', headers: { Accept: 'x'.repeat(100) } },
+        ok: { method: 'GET', path: '/echo', headers: { Accept: 'a' } },
+      })
+    ).body as BulkResponseBody;
+    testMatch.like(results['many'], {
+      status: 431,
+      body: { name: 'leyyo.bulk.BulkHeadersTooLargeError' },
+    });
+    testMatch.like(results['big'], { status: 431 });
+    testMatch.like(results['ok'], { status: 200 });
+  });
+
+  test('[app-t157] past BULK_TIMEOUT_MS an entry is answered 504; one not started is not run', async () => {
+    load({ BULK_TIMEOUT_MS: 50, BULK_CONCURRENCY: 1 });
+    const results = (
+      await bulk({
+        slow: { method: 'GET', path: '/slow' },
+        after: { method: 'GET', path: '/echo' },
+      })
+    ).body as BulkResponseBody;
+    // A 5xx answer hides its error behind InternalError, as every one does; the status says it.
+    testMatch.like(results['slow'], { status: 504, statusMessage: 'Gateway Timeout' });
+    testMatch.like(results['after'], { status: 504 });
+  });
+
+  test('[app-t158] results past BULK_MAX_RESPONSE_BYTES are answered 507 without their bodies', async () => {
+    load({ BULK_MAX_RESPONSE_BYTES: 1000, BULK_CONCURRENCY: 1 });
+    const results = (
+      await bulk({
+        first: { method: 'GET', path: '/slow/big' },
+        second: { method: 'GET', path: '/slow/big' },
+        third: { method: 'GET', path: '/echo' },
+      })
+    ).body as BulkResponseBody;
+    testMatch.like(results['first'], { status: 200 });
+    testMatch.like(results['second'], { status: 507, statusMessage: 'Insufficient Storage' });
+    assert.ok(!JSON.stringify(results['second']).includes('xxxx'));
+    testMatch.like(results['third'], { status: 507 });
   });
 });
 

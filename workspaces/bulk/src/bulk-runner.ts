@@ -4,7 +4,9 @@ import type { HttpMethod } from '@leyyo/common-http';
 import {
   BaseError,
   config,
+  DeveloperError,
   getFqn,
+  lifecycleExtensions,
   provider,
   registry,
   stereotypes,
@@ -23,6 +25,10 @@ import {
 import { BulkConfig } from './config/bulk.config.ts';
 import { BulkBodyInvalidError } from './errors/bulk-body-invalid.error.ts';
 import { BulkTooLargeError } from './errors/bulk-too-large.error.ts';
+import { BulkHeaderNotAllowedError } from './errors/bulk-header-not-allowed.error.ts';
+import { BulkHeadersTooLargeError } from './errors/bulk-headers-too-large.error.ts';
+import { BulkResultTooLargeError } from './errors/bulk-result-too-large.error.ts';
+import { BulkTimeoutError } from './errors/bulk-timeout.error.ts';
 import { NestedBulkError } from './errors/nested-bulk.error.ts';
 
 /** The path of the bulk endpoint, below the context path. */
@@ -51,6 +57,106 @@ const NOT_INHERITED = new Set([
   'host',
 ]);
 
+/**
+ * Headers no entry may set, whatever `BULK_ENTRY_HEADERS` says: who the caller is (its
+ * credentials, cookies, proof of possession), where the call comes from (host, forwarding,
+ * address, the gateway's caller header), what the call carries across services (trace, baggage,
+ * correlation) and what describes the body or the connection. Every entry runs as the caller of
+ * the bulk request, with its values of them.
+ */
+const NEVER_SET = new Set([
+  'authorization',
+  'proxy-authorization',
+  'cookie',
+  'dpop',
+  'host',
+  ':authority',
+  'forwarded',
+  'x-real-ip',
+  'caller',
+  'traceparent',
+  'tracestate',
+  'baggage',
+  'correlation-id',
+  'content-length',
+  'content-type',
+  'content-encoding',
+  'transfer-encoding',
+  'connection',
+  'keep-alive',
+  'upgrade',
+  'expect',
+  'te',
+  'trailer',
+]);
+
+/** Prefixes of headers no entry may set: those a proxy writes about the call. */
+const NEVER_SET_PREFIXES = ['x-forwarded-', 'proxy-'];
+
+/**
+ * The headers of a result an entry's answer keeps; others stay out of the JSON body, above all
+ * `Set-Cookie`, whose `HttpOnly` cookie would be readable there.
+ */
+const RESULT_HEADERS = new Set([
+  'cache-control',
+  'correlation-id',
+  'content-language',
+  'content-location',
+  'deprecation',
+  'etag',
+  'expires',
+  'last-modified',
+  'link',
+  'location',
+  'retry-after',
+  'sunset',
+  'vary',
+]);
+
+/** Whether no entry may ever set the header (lower case): fixed, or `BULK_ENTRY_DENIED_HEADERS`. */
+function isNeverSet(name: string, denied: ReadonlySet<string>): boolean {
+  return (
+    NEVER_SET.has(name) || denied.has(name) || NEVER_SET_PREFIXES.some((p) => name.startsWith(p))
+  );
+}
+
+/** The header names of a list, trimmed and in lower case. */
+function namesOf(list: readonly string[]): Set<string> {
+  return new Set(list.map((h) => h.trim().toLowerCase()).filter((h) => h !== ''));
+}
+
+/**
+ * Refuses a `BULK_ENTRY_HEADERS` that lists a header no entry may set; run at start.
+ * @throws {DeveloperError} `leyyo.bulk.header-not-allowable`.
+ */
+function checkEntryHeaders(): void {
+  const { entryHeaders, entryDeniedHeaders } = config.get(BulkConfig);
+  const denied = namesOf(entryDeniedHeaders);
+  const refused = [...namesOf(entryHeaders)].filter((h) => isNeverSet(h, denied));
+  if (refused.length > 0) {
+    throw new DeveloperError(
+      'leyyo.bulk.header-not-allowable',
+      `BULK_ENTRY_HEADERS lists headers no bulk entry may set: ${refused.join(', ')}`,
+      {
+        headers: refused,
+        hint: 'An entry runs as the caller of the bulk request: who the caller is, where the call comes from and what it carries across services come from the bulk request, never from an entry.',
+        fix: `Remove ${refused.join(', ')} from BULK_ENTRY_HEADERS; the entries get the bulk request's values of them.`,
+      },
+    );
+  }
+}
+
+// At start: a list of entry headers that would let an entry change its caller stops the start.
+lifecycleExtensions.add({
+  name: 'leyyo.bulk.BulkConfig',
+  attach: () => {
+    if (config.isLoaded) {
+      checkEntryHeaders();
+    }
+    return () => undefined;
+  },
+});
+
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 /**
@@ -69,14 +175,38 @@ export interface BulkRunner {
 
 class BulkRunnerImpl implements BulkRunner {
   async run(request: HttpRequest): Promise<BulkResponseBody> {
-    const { maxEntries, concurrency } = config.get(BulkConfig);
+    const { maxEntries, concurrency, timeoutMs, maxResponseBytes } = config.get(BulkConfig);
     const entries = Object.entries(this._read(request.body, maxEntries));
     const results = new Map<string, BulkResult>();
+    const deadline = Date.now() + timeoutMs;
+    let bytes = 0;
+    let isFull = false;
     let next = 0;
     const worker = async (): Promise<void> => {
       for (let item = entries[next]; item !== undefined; item = entries[next]) {
         next += 1;
-        results.set(item[0], await this._runOne(request, item[1]));
+        // Past the time or the size of the answer, the entries left are answered, not run.
+        if (isFull) {
+          results.set(
+            item[0],
+            this._error(new BulkResultTooLargeError({ maxBytes: maxResponseBytes })),
+          );
+          continue;
+        }
+        const left = deadline - Date.now();
+        if (left <= 0) {
+          results.set(item[0], this._error(new BulkTimeoutError({ timeoutMs })));
+          continue;
+        }
+        let result = await this._within(this._runOne(request, item[1]), left, timeoutMs);
+        const size = Buffer.byteLength(JSON.stringify(result.body ?? null));
+        if (bytes + size > maxResponseBytes) {
+          isFull = true;
+          result = this._error(new BulkResultTooLargeError({ maxBytes: maxResponseBytes }));
+        } else {
+          bytes += size;
+        }
+        results.set(item[0], result);
       }
     };
     await Promise.all(Array.from({ length: Math.min(concurrency, entries.length) }, worker));
@@ -147,6 +277,33 @@ class BulkRunnerImpl implements BulkRunner {
     return undefined;
   }
 
+  /**
+   * The result of an entry, or a 504 when the bulk request runs out of time first; the entry's
+   * call goes on in the background, its answer is dropped.
+   */
+  private async _within(
+    run: Promise<BulkResult>,
+    leftMs: number,
+    timeoutMs: number,
+  ): Promise<BulkResult> {
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<BulkResult>((resolve) => {
+      timer = setTimeout(() => {
+        resolve(this._error(new BulkTimeoutError({ timeoutMs })));
+      }, leftMs);
+    });
+    try {
+      return await Promise.race([run, late]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** The result of an entry answered with an error of the bulk itself. */
+  private _error(error: BaseError): BulkResult {
+    return this._result(errorReply(error));
+  }
+
   private async _runOne(bulk: HttpRequest, entry: BulkEntry): Promise<BulkResult> {
     // A bulk never runs another bulk (and through it a third, ...).
     if (this._isBulkPath(entry.path)) {
@@ -158,6 +315,10 @@ class BulkRunnerImpl implements BulkRunner {
       return this._result(
         errorReply(new RouteNotFoundError({ method: entry.method, path: entry.path })),
       );
+    }
+    const refused = this._refusedHeaders(entry);
+    if (refused !== undefined) {
+      return this._error(refused);
     }
     const contextPath = provider.find(HttpServerProvider)?.contextPath ?? '';
     try {
@@ -226,27 +387,74 @@ class BulkRunnerImpl implements BulkRunner {
   }
 
   /**
-   * The headers of an entry: the bulk request's, then the entry's own over them, except those
-   * that describe the body or the connection and those an entry may never set
-   * (`entryDeniedHeaders`), which keep the bulk request's values.
+   * Why an entry's own headers are refused: more or bigger than `BULK_ENTRY_MAX_HEADERS` /
+   * `BULK_ENTRY_MAX_HEADER_BYTES` (431), or one that `BULK_ENTRY_HEADERS` does not list or no
+   * entry may set (400); `undefined` when they are fine.
+   */
+  private _refusedHeaders(entry: BulkEntry): BaseError | undefined {
+    const own = Object.entries(entry.headers ?? {});
+    if (own.length === 0) {
+      return undefined;
+    }
+    const { entryHeaders, entryDeniedHeaders, entryMaxHeaders, entryMaxHeaderBytes } =
+      config.get(BulkConfig);
+    const bytes = own.reduce((sum, [n, v]) => sum + Buffer.byteLength(n) + Buffer.byteLength(v), 0);
+    if (own.length > entryMaxHeaders || bytes > entryMaxHeaderBytes) {
+      return new BulkHeadersTooLargeError({
+        headers: own.length,
+        bytes,
+        maxHeaders: entryMaxHeaders,
+        maxBytes: entryMaxHeaderBytes,
+      });
+    }
+    const allowed = namesOf(entryHeaders);
+    const denied = namesOf(entryDeniedHeaders);
+    for (const [name] of own) {
+      const lower = name.trim().toLowerCase();
+      if (!allowed.has(lower) || isNeverSet(lower, denied)) {
+        return new BulkHeaderNotAllowedError({ header: lower });
+      }
+    }
+    return undefined;
+  }
+
+  /**
+   * The headers of an entry: the bulk request's (but those that describe its body or connection,
+   * and its cookies as `BULK_INHERITED_COOKIES` says), then the entry's own allowed ones over them.
    */
   private _headers(bulk: HttpRequest, entry: BulkEntry): Record<string, string> {
-    const denied = new Set(
-      config.get(BulkConfig).entryDeniedHeaders.map((h) => h.trim().toLowerCase()),
-    );
     const headers: Record<string, string> = {};
     for (const [name, value] of Object.entries(bulk.headers)) {
-      if (!NOT_INHERITED.has(name)) {
-        headers[name] = value;
+      if (NOT_INHERITED.has(name)) {
+        continue;
       }
+      if (name === 'cookie') {
+        const cookie = this._cookies(value);
+        if (cookie !== '') {
+          headers[name] = cookie;
+        }
+        continue;
+      }
+      headers[name] = value;
     }
     for (const [name, value] of Object.entries(entry.headers ?? {})) {
-      const lower = name.toLowerCase();
-      if (!NOT_INHERITED.has(lower) && !denied.has(lower)) {
-        headers[lower] = value;
-      }
+      headers[name.trim().toLowerCase()] = value;
     }
     return headers;
+  }
+
+  /** The cookies of the bulk request its entries get: all, or those `BULK_INHERITED_COOKIES` names. */
+  private _cookies(header: string): string {
+    const names = config.get(BulkConfig).inheritedCookies;
+    if (names === undefined) {
+      return header;
+    }
+    const kept = new Set(names.map((n) => n.trim()));
+    return header
+      .split(';')
+      .map((c) => c.trim())
+      .filter((c) => kept.has(c.split('=')[0]?.trim() ?? ''))
+      .join('; ');
   }
 
   private _query(entry: BulkEntry): Record<string, string | string[]> {
@@ -259,7 +467,12 @@ class BulkRunnerImpl implements BulkRunner {
   }
 
   private _result(reply: HttpReply): BulkResult {
-    const headers = replyHeaders(reply);
+    // Only the headers of RESULT_HEADERS: a Set-Cookie of an entry never reaches the JSON body.
+    const headers = Object.fromEntries(
+      Object.entries(replyHeaders(reply)).filter(([name]) =>
+        RESULT_HEADERS.has(name.toLowerCase()),
+      ),
+    );
     if (reply.contentType !== undefined) {
       headers['Content-Type'] = reply.contentType;
     }
