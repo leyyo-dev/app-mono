@@ -56,7 +56,8 @@ configServer.use({ client: 'config-server', environment: 'prod' });
 - The call goes through the HTTP client the application attached, with its authorization.
 - When the server cannot be reached the service starts on the layers below, logs
   `config server down` once and tries again in the background (an optional connection); once it
-  answers, its values are applied like a change while running (`actor: config-server`).
+  answers, its values are applied like a change while running, with the `actor` the server sends
+  (`config-server` when it sends none).
 - This client only reads the values at start (and again once the server returns). Changes while
   running and the results of every pod travel on the hub, through the config area of
   `@leyyo/app-hub` (`hubAreas.config`, `config.values-changed` and `config.results`), not through

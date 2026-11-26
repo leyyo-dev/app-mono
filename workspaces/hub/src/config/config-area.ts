@@ -129,7 +129,7 @@ export class ConfigArea {
     }
     const report: ConfigResultsReport = {
       service: systemInfo.serviceName ?? 'unknown',
-      pod: systemInfo.hostname,
+      pod: systemInfo.instance,
       version: values.version,
       results,
     };
@@ -137,7 +137,7 @@ export class ConfigArea {
     // HUB_REPORT_KEY when it is set, as everything a service sends up: the central application
     // refuses an unsigned report then (docs/hooks.md of leyyo/common-mono, section 6.12).
     await Promise.resolve()
-      .then(() => transport.send('config.results', hubSigning.signReport('config.results', report)))
+      .then(() => hubSigning.sendReport(transport, 'config.results', report))
       .catch((e: unknown) => {
         log.warn('the results of a change could not be told', e, { version: values.version });
       });

@@ -51,7 +51,7 @@ export class MessagingArea {
         resync: {
           channel: `${area}.paused-readers`,
           isOn,
-          request: () => hubData.request({ pod: systemInfo.hostname }),
+          request: () => hubData.request({ pod: systemInfo.instance }),
           apply: async (answer) => {
             const readers = (answer as { readers?: unknown } | undefined)?.readers;
             if (Array.isArray(readers)) {

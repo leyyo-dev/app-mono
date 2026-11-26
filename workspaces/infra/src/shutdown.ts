@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { config, lifecycle, logger, testResets, type HookReport } from '@leyyo/core';
+import { config, lifecycle, logger, processHost, testResets, type HookReport } from '@leyyo/core';
 import { InfraConfig } from './config/infra.config.ts';
 import { health } from './health/health.service.ts';
 
@@ -109,7 +109,7 @@ class ShutdownImpl implements Shutdown {
         } catch {
           // The exit code says it; a log that cannot be written never keeps the process up.
         }
-        process.exit(1);
+        processHost.exit(1);
       }, forceExitAfterMs).unref();
       const reports = await stop();
       return reports.some((r) => r.error !== undefined) ? 1 : 0;

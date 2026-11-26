@@ -76,9 +76,12 @@ export class OtelHost {
     const resource = resourceFromAttributes({
       'service.name': name,
       ...(systemInfo.version === undefined ? {} : { 'service.version': systemInfo.version }),
-      'service.instance.id': `${systemInfo.hostname}-${String(systemInfo.pid)}`,
+      'service.instance.id':
+        systemInfo.pid === undefined
+          ? systemInfo.instance
+          : `${systemInfo.instance}-${String(systemInfo.pid)}`,
       'deployment.environment.name': common.deployEnv,
-      'host.name': systemInfo.hostname,
+      ...(systemInfo.hostname === undefined ? {} : { 'host.name': systemInfo.hostname }),
     });
     this._provider = new TracerProvider({
       resource,

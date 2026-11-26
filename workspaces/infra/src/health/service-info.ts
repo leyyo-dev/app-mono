@@ -1,4 +1,12 @@
-import { CommonConfig, config, DeveloperError, logger, systemInfo, testResets } from '@leyyo/core';
+import {
+  CommonConfig,
+  config,
+  DeveloperError,
+  logger,
+  processHost,
+  systemInfo,
+  testResets,
+} from '@leyyo/core';
 import { InfraConfig } from '../config/infra.config.ts';
 import { health } from './health.service.ts';
 import { serviceDependencies } from './service-dependencies.ts';
@@ -110,9 +118,9 @@ class ServiceInfoReaderImpl implements ServiceInfoReader {
 
   read(): ServiceInfo {
     const info: ServiceInfo = {
-      hostname: systemInfo.hostname,
+      hostname: systemInfo.instance,
       startedAt: systemInfo.startedAt.toISOString(),
-      uptimeSeconds: Math.round(process.uptime()),
+      uptimeSeconds: Math.round(processHost.uptimeSeconds()),
       stage: health.isShuttingDown ? 'draining' : health.isStarted ? 'ready' : 'starting',
     };
     this._assign(info, 'name', systemInfo.serviceName);

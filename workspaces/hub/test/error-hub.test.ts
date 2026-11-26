@@ -205,9 +205,11 @@ describe('watched errors', () => {
     hub.use(central);
     await hub.start();
     const _error = new InvoiceLockedError({ invoiceId: 8 });
+    // Signing is async (WebCrypto), so the report goes up once it is signed.
+    await testTool.until(() => central.sent.some((s) => s.channel === 'errors.raised'));
     const sent = central.sent.find((s) => s.channel === 'errors.raised')?.data;
     assert.ok(sent !== undefined && '$signature' in sent);
-    const opened = hubSigning.openReport('errors.raised', sent);
+    const opened = await hubSigning.openReport('errors.raised', sent);
     assert.equal(opened.ok, true);
     testMatch.like(opened.data, {
       name: 'velo.invoice.InvoiceLockedError',

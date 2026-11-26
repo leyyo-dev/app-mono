@@ -1,4 +1,4 @@
-import { Injectable, OnDrain, OnReady, OnShutdown } from '@leyyo/core';
+import { Injectable, OnDrain, OnReady, OnShutdown, processHost } from '@leyyo/core';
 import { coreHooks } from './core-hooks.ts';
 import { health } from './health/health.service.ts';
 import { metrics } from './metrics/metrics.service.ts';
@@ -10,10 +10,13 @@ export const SHUTDOWN_SIGNALS: readonly NodeJS.Signals[] = ['SIGTERM', 'SIGINT']
 /**
  * Puts the infra into the lifecycle: when the application gets ready the metrics start, the
  * startup probe turns `UP` and the shutdown signals are taken; when it drains the readiness probe
- * fails. The signals are owned here; never install own `SIGTERM` / `SIGINT` handlers.
+ * fails. The signals are owned here; never install own `SIGTERM` / `SIGINT` handlers. Signals and
+ * the exit go through `processHost` of `@leyyo/core`, so on a runtime without signals (an edge
+ * isolate) nothing is taken.
  */
 @Injectable()
 export class InfraHost {
+  /** The function that stops each listener of a signal. */
   private readonly _listeners = new Map<NodeJS.Signals, () => void>();
 
   /**
@@ -36,12 +39,15 @@ export class InfraHost {
           return;
         }
         void shutdown.run(`received ${signal}`).then(
-          (code) => process.exit(code),
-          () => process.exit(1),
+          (code) => {
+            processHost.exit(code);
+          },
+          () => {
+            processHost.exit(1);
+          },
         );
       };
-      this._listeners.set(signal, listener);
-      process.on(signal, listener);
+      this._listeners.set(signal, processHost.onSignal(signal, listener));
     }
   }
 
@@ -54,8 +60,8 @@ export class InfraHost {
   /** Lets the signals go. */
   @OnShutdown()
   stop(): void {
-    for (const [signal, listener] of this._listeners) {
-      process.off(signal, listener);
+    for (const stop of this._listeners.values()) {
+      stop();
     }
     this._listeners.clear();
   }

@@ -103,7 +103,7 @@ describe('the config area of the hub', () => {
     testMatch.like(configChanges.audit.at(-1), { actor: 'ada', reason: 'more rows' });
     const report = transport.sent.find((s) => s.channel === 'config.results')?.data as
       ConfigResultsReport | undefined;
-    testMatch.like(report, { version: 2, pod: systemInfo.hostname });
+    testMatch.like(report, { version: 2, pod: systemInfo.instance });
     testMatch.same(report?.results, [
       { kind: 'config', section: 'test.hub.orders', outcome: 'applied' },
       {
@@ -180,10 +180,10 @@ describe('the config area of the hub', () => {
     });
     const sent = transport.sent.find((s) => s.channel === 'config.results')?.data;
     assert.ok(sent !== undefined && '$signature' in sent);
-    const opened = hubSigning.openReport('config.results', sent);
+    const opened = await hubSigning.openReport('config.results', sent);
     assert.equal(opened.ok, true);
     testMatch.like(opened.data, { version: 2 });
     // Opened as another channel, the signature does not hold.
-    assert.equal(hubSigning.openReport('errors.raised', sent).ok, false);
+    assert.equal((await hubSigning.openReport('errors.raised', sent)).ok, false);
   });
 });

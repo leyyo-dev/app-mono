@@ -251,7 +251,7 @@ class ErrorHubImpl implements ErrorHub {
     const correlationId = asl.correlationId;
     const raised: ErrorRaised = {
       service: systemInfo.serviceName ?? 'unknown',
-      pod: systemInfo.hostname,
+      pod: systemInfo.instance,
       ...error.toPublicJSON(),
       name,
       ...(correlationId === undefined ? {} : { correlationId }),
@@ -390,11 +390,9 @@ class ErrorHubImpl implements ErrorHub {
     };
     try {
       // Signed with HUB_REPORT_KEY when it is set, as everything a service sends up.
-      this._sending
-        .run(true, () =>
-          transport.send('errors.raised', hubSigning.signReport('errors.raised', raised)),
-        )
-        .catch(fail);
+      Promise.resolve(
+        this._sending.run(true, () => hubSigning.sendReport(transport, 'errors.raised', raised)),
+      ).catch(fail);
     } catch (e) {
       fail(e);
     }
