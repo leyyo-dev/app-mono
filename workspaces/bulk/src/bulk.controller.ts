@@ -1,14 +1,18 @@
 import type { BulkResponseBody } from '@leyyo/app-types';
-import { DeveloperError, NoInput, RawOutput, type HandlerContext } from '@leyyo/core';
+import { DeveloperError, Fqn, NoInput, RawOutput, type HandlerContext } from '@leyyo/core';
 import { Post, Status } from '@leyyo/common-http';
 import { Controller, HTTP_REQUEST } from '@leyyo/server';
 import { BULK_PATH, bulkRunner } from './bulk-runner.ts';
+import { FQN } from './namespace.ts';
 
 /**
  * `POST /{basic-name}/bulk`: several requests of the service in one, entries by key, answered
  * with the results by the same keys (always 200; each result has its own status).
  */
+// A route of Leyyo (`leyyo.` FQN): it needs no security of its own, each entry passes the
+// security of the route it names when it is replayed.
 @Controller({ path: BULK_PATH })
+@Fqn(FQN)
 export class BulkController {
   /**
    * Runs the entries of the body.

@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
-import type { DeveloperError } from '@leyyo/core';
+import { getFqn, type DeveloperError } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   config,
@@ -133,6 +133,10 @@ afterAll(() => {
 });
 
 describe('bulk requests', () => {
+  test('[app-t153] the bulk route is a route of Leyyo: no unsecured-route check closes it, its entries keep their own security', () => {
+    assert.equal(getFqn(BulkController), 'leyyo.bulk.BulkController');
+  });
+
   test('[app-t37] runs the entries through the routes; results come by the same keys', async () => {
     load();
     const reply = await bulk(
