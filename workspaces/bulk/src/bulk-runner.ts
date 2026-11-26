@@ -2,8 +2,10 @@ import { STATUS_CODES } from 'node:http';
 import type { BulkEntry, BulkRequestBody, BulkResponseBody, BulkResult } from '@leyyo/app-types';
 import type { HttpMethod } from '@leyyo/common-http';
 import {
+  asl,
   BaseError,
   config,
+  correlation,
   DeveloperError,
   developerWarnings,
   getFqn,
@@ -463,6 +465,12 @@ class BulkRunnerImpl implements BulkRunner {
     }
     for (const [name, value] of Object.entries(entry.headers ?? {})) {
       headers[name.trim().toLowerCase()] = value;
+    }
+    // Every entry is part of the bulk call: it carries the call's correlation id, also one the
+    // bulk call made itself because its request came without one.
+    const header = correlation.header?.toLowerCase();
+    if (header !== undefined && asl.correlationId !== undefined) {
+      headers[header] = asl.correlationId;
     }
     return headers;
   }

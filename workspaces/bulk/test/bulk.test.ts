@@ -381,6 +381,19 @@ describe('bulk requests', () => {
     assert.equal(warned.length, 1);
   });
 
+  test('[app-t160] without a correlation id of the bulk request, every entry carries the one of the bulk call', async () => {
+    load();
+    const reply = await bulk({
+      a: { method: 'GET', path: '/echo' },
+      b: { method: 'GET', path: '/echo' },
+    });
+    const results = reply.body as BulkResponseBody;
+    const ids = Object.values(results).map((r) => r.headers['Correlation-Id']);
+    assert.equal(typeof ids[0], 'string');
+    assert.equal(ids[0], ids[1]);
+    assert.equal(ids[0], reply.headers['Correlation-Id']);
+  });
+
   test('[app-t154] an entry may set only the listed headers; another one is refused alone', async () => {
     load({ BULK_ENTRY_HEADERS: ['accept'] });
     const results = (
