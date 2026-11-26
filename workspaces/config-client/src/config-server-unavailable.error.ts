@@ -1,8 +1,8 @@
 import { ErrorDef, ServiceUnavailableError } from '@leyyo/core';
+import { FQN } from './namespace.ts';
 
 /** The config server could not be reached; the service runs on the values below it. */
-@ErrorDef({
+@ErrorDef(FQN, {
   message: 'The config server cannot be reached',
-  fqn: 'leyyo.config.ConfigServerUnavailableError',
 })
 export class ConfigServerUnavailableError extends ServiceUnavailableError {}

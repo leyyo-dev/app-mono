@@ -1,8 +1,8 @@
 import { BaseError, ErrorDef } from '@leyyo/core';
+import { FQN } from '../namespace.ts';
 
 /** A health check did not finish within its time limit; its component is `DOWN`. */
-@ErrorDef({
+@ErrorDef(FQN, {
   message: 'Health check {{name}} did not finish within {{timeoutMs}} ms',
-  fqn: 'leyyo.infra.HealthCheckTimeoutError',
 })
 export class HealthCheckTimeoutError extends BaseError {}

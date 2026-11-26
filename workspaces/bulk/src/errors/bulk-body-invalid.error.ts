@@ -1,8 +1,8 @@
 import { BadRequestError, ErrorDef } from '@leyyo/core';
+import { FQN } from '../namespace.ts';
 
 /** The body of a bulk request is not entries by key; params `{ field }` or `{ key, field }`. */
-@ErrorDef({
+@ErrorDef(FQN, {
   message: 'The bulk request is not valid: {{field}}',
-  fqn: 'leyyo.bulk.BulkBodyInvalidError',
 })
 export class BulkBodyInvalidError extends BadRequestError {}
