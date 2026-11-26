@@ -1,6 +1,6 @@
 import { STATUS_CODES } from 'node:http';
 import type { BulkEntry, BulkRequestBody, BulkResponseBody, BulkResult } from '@leyyo/app-types';
-import type { HttpMethod } from '@leyyo/common-http';
+import { virtualCallHeaders, type HttpMethod } from '@leyyo/common-http';
 import {
   asl,
   BaseError,
@@ -61,81 +61,13 @@ const NOT_INHERITED = new Set([
 ]);
 
 /**
- * Headers no entry may set, whatever `BULK_ENTRY_HEADERS` says: who the caller is (its
- * credentials, cookies, proof of possession), where the call comes from (host, forwarding,
- * address, the gateway's caller header), what the call carries across services (trace, baggage,
- * correlation) and what describes the body or the connection. Every entry runs as the caller of
- * the bulk request, with its values of them.
- */
-const NEVER_SET = new Set([
-  'authorization',
-  'proxy-authorization',
-  'cookie',
-  'dpop',
-  'host',
-  ':authority',
-  'forwarded',
-  'x-real-ip',
-  'caller',
-  'traceparent',
-  'tracestate',
-  'baggage',
-  'correlation-id',
-  'content-length',
-  'content-type',
-  'content-encoding',
-  'transfer-encoding',
-  'connection',
-  'keep-alive',
-  'upgrade',
-  'expect',
-  'te',
-  'trailer',
-]);
-
-/** Prefixes of headers no entry may set: those a proxy writes about the call. */
-const NEVER_SET_PREFIXES = ['x-forwarded-', 'proxy-'];
-
-/**
- * The headers of a result an entry's answer keeps; others stay out of the JSON body, above all
- * `Set-Cookie`, whose `HttpOnly` cookie would be readable there.
- */
-const RESULT_HEADERS = new Set([
-  'cache-control',
-  'correlation-id',
-  'content-language',
-  'content-location',
-  'deprecation',
-  'etag',
-  'expires',
-  'last-modified',
-  'link',
-  'location',
-  'retry-after',
-  'sunset',
-  'vary',
-]);
-
-/** Whether no entry may ever set the header (lower case): fixed, or `BULK_ENTRY_DENIED_HEADERS`. */
-function isNeverSet(name: string, denied: ReadonlySet<string>): boolean {
-  return (
-    NEVER_SET.has(name) || denied.has(name) || NEVER_SET_PREFIXES.some((p) => name.startsWith(p))
-  );
-}
-
-/** The header names of a list, trimmed and in lower case. */
-function namesOf(list: readonly string[]): Set<string> {
-  return new Set(list.map((h) => h.trim().toLowerCase()).filter((h) => h !== ''));
-}
-
-/**
  * Refuses a `BULK_ENTRY_HEADERS` that lists a header no entry may set; run at start.
  * @throws {DeveloperError} `leyyo.bulk.header-not-allowable`.
  */
 function checkEntryHeaders(): void {
   const { entryHeaders, entryDeniedHeaders } = config.get(BulkConfig);
-  const denied = namesOf(entryDeniedHeaders);
-  const refused = [...namesOf(entryHeaders)].filter((h) => isNeverSet(h, denied));
+  // The headers no entry may set are those of every virtual call (`@leyyo/common-http`).
+  const refused = virtualCallHeaders.refused(entryHeaders, entryDeniedHeaders);
   if (refused.length > 0) {
     throw new DeveloperError(
       'leyyo.bulk.header-not-allowable',
@@ -418,30 +350,21 @@ class BulkRunnerImpl implements BulkRunner {
    * entry may set (400); `undefined` when they are fine.
    */
   private _refusedHeaders(entry: BulkEntry): BaseError | undefined {
-    const own = Object.entries(entry.headers ?? {});
-    if (own.length === 0) {
-      return undefined;
-    }
     const { entryHeaders, entryDeniedHeaders, entryMaxHeaders, entryMaxHeaderBytes } =
       config.get(BulkConfig);
-    const bytes = own.reduce((sum, [n, v]) => sum + Buffer.byteLength(n) + Buffer.byteLength(v), 0);
-    if (own.length > entryMaxHeaders || bytes > entryMaxHeaderBytes) {
-      return new BulkHeadersTooLargeError({
-        headers: own.length,
-        bytes,
-        maxHeaders: entryMaxHeaders,
-        maxBytes: entryMaxHeaderBytes,
-      });
+    const refusal = virtualCallHeaders.check(entry.headers ?? {}, {
+      allowed: entryHeaders,
+      denied: entryDeniedHeaders,
+      maxHeaders: entryMaxHeaders,
+      maxHeaderBytes: entryMaxHeaderBytes,
+    });
+    if (refusal === undefined) {
+      return undefined;
     }
-    const allowed = namesOf(entryHeaders);
-    const denied = namesOf(entryDeniedHeaders);
-    for (const [name] of own) {
-      const lower = name.trim().toLowerCase();
-      if (!allowed.has(lower) || isNeverSet(lower, denied)) {
-        return new BulkHeaderNotAllowedError({ header: lower });
-      }
+    if ('tooLarge' in refusal) {
+      return new BulkHeadersTooLargeError({ ...refusal.tooLarge });
     }
-    return undefined;
+    return new BulkHeaderNotAllowedError({ header: refusal.notAllowed });
   }
 
   /**
@@ -477,16 +400,7 @@ class BulkRunnerImpl implements BulkRunner {
 
   /** The cookies of the bulk request its entries get: all, or those `BULK_INHERITED_COOKIES` names. */
   private _cookies(header: string): string {
-    const names = config.get(BulkConfig).inheritedCookies;
-    if (names === undefined) {
-      return header;
-    }
-    const kept = new Set(names.map((n) => n.trim()));
-    return header
-      .split(';')
-      .map((c) => c.trim())
-      .filter((c) => kept.has(c.split('=')[0]?.trim() ?? ''))
-      .join('; ');
+    return virtualCallHeaders.cookies(header, config.get(BulkConfig).inheritedCookies);
   }
 
   private _query(entry: BulkEntry): Record<string, string | string[]> {
@@ -499,12 +413,9 @@ class BulkRunnerImpl implements BulkRunner {
   }
 
   private _result(reply: HttpReply): BulkResult {
-    // Only the headers of RESULT_HEADERS: a Set-Cookie of an entry never reaches the JSON body.
-    const headers = Object.fromEntries(
-      Object.entries(replyHeaders(reply)).filter(([name]) =>
-        RESULT_HEADERS.has(name.toLowerCase()),
-      ),
-    );
+    // Only the result headers of a virtual call: a Set-Cookie of an entry never reaches the JSON
+    // body.
+    const headers = virtualCallHeaders.ofResult(replyHeaders(reply));
     if (reply.contentType !== undefined) {
       headers['Content-Type'] = reply.contentType;
     }

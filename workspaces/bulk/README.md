@@ -57,6 +57,9 @@ The answer is always 200, with the results by the same keys; each result has its
   `BULK_INHERITED_COOKIES` names. A result keeps only the headers of its answer that describe it
   (`ETag`, `Location`, `Cache-Control`, `Retry-After`, ...): a `Set-Cookie` of an entry never
   reaches the JSON body, where its `HttpOnly` cookie would be readable.
+- The header lists and checks are those of every virtual call, `virtualCallHeaders` of
+  `@leyyo/common-http`, shared with the `http` messages of the coming `@leyyo/websocket-live`;
+  the settings below and the error classes are bulk's own.
 - Limits, so a bulk request never holds the service: an entry with more headers than
   `BULK_ENTRY_MAX_HEADERS`, or more bytes of them than `BULK_ENTRY_MAX_HEADER_BYTES`, is
   `BulkHeadersTooLargeError` (431); an entry not answered within `BULK_TIMEOUT_MS` of the bulk
