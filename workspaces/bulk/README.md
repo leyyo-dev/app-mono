@@ -64,6 +64,10 @@ The answer is always 200, with the results by the same keys; each result has its
   bodies past `BULK_MAX_RESPONSE_BYTES` is `BulkResultTooLargeError` (507) without its body, and
   the entries left are not run. As every 5xx answer, their bodies say `InternalError`; the status
   tells them apart.
+- A bulk request with a single entry is answered as usual and warned of once per process
+  (`leyyo.bulk.single.entry`): it only adds the bulk round to a call its route answers directly.
+- Each entry is a call of its own for the rate limits of `@leyyo/caller-limit`: it counts in the
+  limit of the route it names and in the app-wide one, where the bulk call counts once too.
 - An entry never calls the bulk endpoint itself (`NestedBulkError`, 400 for that entry).
 - An entry never reaches Leyyo's own endpoints: a path under `/leyyo/` (docs, hooks, CQRS, ...)
   or under the base path of a controller whose FQN starts with `leyyo.` (the probes, `info` and

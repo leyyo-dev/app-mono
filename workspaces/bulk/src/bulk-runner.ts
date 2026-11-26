@@ -5,6 +5,7 @@ import {
   BaseError,
   config,
   DeveloperError,
+  developerWarnings,
   getFqn,
   lifecycleExtensions,
   provider,
@@ -177,6 +178,7 @@ class BulkRunnerImpl implements BulkRunner {
   async run(request: HttpRequest): Promise<BulkResponseBody> {
     const { maxEntries, concurrency, timeoutMs, maxResponseBytes } = config.get(BulkConfig);
     const entries = Object.entries(this._read(request.body, maxEntries));
+    this._warnSingle(entries);
     const results = new Map<string, BulkResult>();
     const deadline = Date.now() + timeoutMs;
     let bytes = 0;
@@ -275,6 +277,28 @@ class BulkRunnerImpl implements BulkRunner {
       return 'headers';
     }
     return undefined;
+  }
+
+  /**
+   * Warns once (per process) of a bulk request with one entry: it costs a bulk round (two calls
+   * of the limits, the JSON of the results) for nothing the entry's own route would not give.
+   * The request is answered as usual.
+   */
+  private _warnSingle(entries: readonly [string, BulkEntry][]): void {
+    const [only] = entries;
+    if (only === undefined || entries.length > 1) {
+      return;
+    }
+    developerWarnings.warn(
+      'leyyo.bulk.single.entry',
+      'A bulk request with a single entry; call its route directly',
+      {
+        method: only[1].method,
+        path: only[1].path,
+        hint: 'A bulk request is for several calls in one round trip; with one entry it only adds the bulk round (one more call of the limits, the results wrapped in JSON).',
+        fix: 'Send the request to its route directly, and use the bulk endpoint when there are at least two.',
+      },
+    );
   }
 
   /**

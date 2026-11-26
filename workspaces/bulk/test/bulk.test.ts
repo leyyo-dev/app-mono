@@ -1,6 +1,13 @@
-import { afterAll, afterEach, beforeAll, describe, test, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { Container, getFqn, lifecycleExtensions, type DeveloperError } from '@leyyo/core';
+import {
+  Container,
+  developerWarnings,
+  getFqn,
+  lifecycleExtensions,
+  logger,
+  type DeveloperError,
+} from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   config,
@@ -354,6 +361,24 @@ describe('bulk requests', () => {
       testTool.codeOf(() => extension?.attach(new Container())),
       'leyyo.bulk.header-not-allowable',
     );
+  });
+
+  test('[app-t159] a bulk request with a single entry is answered and warned of once', async () => {
+    load();
+    const lines = logger.$testCapture();
+    onTestFinished(() => {
+      developerWarnings.$testReset();
+      logger.$testReset();
+    });
+    const one = { only: { method: 'GET', path: '/echo' } };
+    const first = await bulk(one);
+    testMatch.like(first.body, { only: { status: 200 } });
+    await bulk(one);
+    await bulk({ a: { method: 'GET', path: '/echo' }, b: { method: 'GET', path: '/echo' } });
+    const warned = lines.filter(
+      (l) => (l.error as { code?: string } | undefined)?.code === 'leyyo.bulk.single.entry',
+    );
+    assert.equal(warned.length, 1);
   });
 
   test('[app-t154] an entry may set only the listed headers; another one is refused alone', async () => {
