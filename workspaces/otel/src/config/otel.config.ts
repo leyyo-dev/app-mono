@@ -23,6 +23,14 @@ export class OtelConfig {
    * vendor (`OTEL_EXPORTER_OTLP_HEADERS`).
    */
   @Field('leyyo.core.PlainText | undefined') @Secret() exporterOtlpHeaders: string | undefined;
+  /**
+   * Milliseconds an export may take, its retries included, 10 seconds by default
+   * (`OTEL_EXPORTER_OTLP_TIMEOUT`). It bounds the last flush at the stop too, so a collector that
+   * does not answer never holds the shutdown longer.
+   */
+  @Field('number') exporterOtlpTimeout = 10_000;
+  /** The time limit of the traces, over the one above (`OTEL_EXPORTER_OTLP_TRACES_TIMEOUT`). */
+  @Field('number | undefined') exporterOtlpTracesTimeout: number | undefined;
   /** Which calls are traced (`OTEL_TRACES_SAMPLER`). */
   @Field('leyyo.otel.OtelSampler') tracesSampler: OtelSampler = 'parentbased_always_on';
   /** The ratio of the `traceidratio` samplers, from 0 to 1 (`OTEL_TRACES_SAMPLER_ARG`). */

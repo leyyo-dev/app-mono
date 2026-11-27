@@ -54,6 +54,15 @@ tracer provider of OpenTelemetry the global one and plugs its tracer into `traci
 `@leyyo/core`; when it stops, the spans left are sent. Without the register entry the call spans
 and the trace context still work; only the libraries loaded before the start are not instrumented.
 
+The start never connects to the Collector: one that cannot be reached fails no start, and the
+spans wait for the first export. At the stop, a Collector that is missing, refuses the connection
+or does not answer within `OTEL_EXPORTER_OTLP_TIMEOUT` (and within nine tenths of the shutdown
+hook's own time limit) costs only the spans still buffered: `leyyo.otel.OtelHost` logs one `warn`
+with the `endpoint` (without credentials or query) and the cause, or `timeoutMs` when it did not
+answer, and the stop succeeds, so `application stopped` reports no failure and the exit code
+stays 0. A programming error of the exporter or the processor (a `TypeError`, a `DeveloperError`)
+still fails the stop.
+
 ## What is traced
 
 - **Every call.** `compileHandler` of `@leyyo/core` gives each handler call a span named after its
@@ -78,14 +87,16 @@ and the trace context still work; only the libraries loaded before the start are
 `OtelConfig` reads the keys of the OpenTelemetry specification, so the Collector, the Kubernetes
 operator and the service agree:
 
-| Key                                  | Default                 | Meaning                                                                                                                                                     |
-| ------------------------------------ | ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `OTEL_SDK_DISABLED`                  | `false`                 | no span is made or sent                                                                                                                                     |
-| `OTEL_EXPORTER_OTLP_ENDPOINT`        | `http://localhost:4318` | the Collector (OTLP over HTTP); traces go to `/v1/traces`                                                                                                   |
-| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` |                         | the full URL of the traces, over the endpoint                                                                                                               |
-| `OTEL_EXPORTER_OTLP_HEADERS`         |                         | `key=value,...` sent with every export, values percent-encoded; a secret; a broken value stops the start with `ConfigValueError` (the key, never the value) |
-| `OTEL_TRACES_SAMPLER`                | `parentbased_always_on` | `always_on`, `always_off`, `traceidratio`, `parentbased_*`                                                                                                  |
-| `OTEL_TRACES_SAMPLER_ARG`            | `1`                     | the ratio of the `traceidratio` samplers                                                                                                                    |
+| Key                                  | Default                 | Meaning                                                                                                                                                                        |
+| ------------------------------------ | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `OTEL_SDK_DISABLED`                  | `false`                 | no span is made or sent                                                                                                                                                        |
+| `OTEL_EXPORTER_OTLP_ENDPOINT`        | `http://localhost:4318` | the Collector (OTLP over HTTP); traces go to `/v1/traces`                                                                                                                      |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` |                         | the full URL of the traces, over the endpoint                                                                                                                                  |
+| `OTEL_EXPORTER_OTLP_HEADERS`         |                         | `key=value,...` sent with every export, values percent-encoded; a secret; a broken value stops the start with `ConfigValueError` (the key, never the value)                    |
+| `OTEL_EXPORTER_OTLP_TIMEOUT`         | `10000`                 | milliseconds an export may take, its retries included; it bounds the last flush at the stop too; a value that is not a positive number stops the start with `ConfigValueError` |
+| `OTEL_EXPORTER_OTLP_TRACES_TIMEOUT`  |                         | the time limit of the traces, over `OTEL_EXPORTER_OTLP_TIMEOUT`                                                                                                                |
+| `OTEL_TRACES_SAMPLER`                | `parentbased_always_on` | `always_on`, `always_off`, `traceidratio`, `parentbased_*`                                                                                                                     |
+| `OTEL_TRACES_SAMPLER_ARG`            | `1`                     | the ratio of the `traceidratio` samplers                                                                                                                                       |
 
 The resource is `service.name` and `service.version` of `systemInfo`, `deployment.environment.name`
 of `CommonConfig` (`deployEnv`), `host.name` and `service.instance.id`.

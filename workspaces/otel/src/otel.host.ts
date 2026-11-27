@@ -2,11 +2,14 @@ import {
   CommonConfig,
   config,
   ConfigValueError,
+  DeveloperError,
   Injectable,
+  logger,
   OnBootstrap,
   OnShutdown,
   systemInfo,
   tracing,
+  type HookCall,
 } from '@leyyo/core';
 import { context, propagation, trace } from '@opentelemetry/api';
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
@@ -28,6 +31,11 @@ import { otelCallTracer } from './call-tracer.ts';
 import { OtelConfig } from './config/otel.config.ts';
 import { otelInstrumentations } from './instrumentations.ts';
 
+const log = logger.named('leyyo.otel.OtelHost');
+
+/** Share of the shutdown hook's time the last flush may take, so the hook never runs out. */
+const FLUSH_SHARE_OF_HOOK = 0.9;
+
 /** How the spans reach the exporter. */
 export interface OtelStartOptions {
   /** Each span as soon as it ends, instead of in batches; for tests. */
@@ -44,8 +52,17 @@ export interface OtelStartOptions {
 @Injectable()
 export class OtelHost {
   private _provider: TracerProvider | undefined;
+  /** Where the spans go, without credentials or query; for the warning of a failed last flush. */
+  private _endpoint: string | undefined;
+  /** The time limit of an export (`OTEL_EXPORTER_OTLP_TIMEOUT`), read when the traces start. */
+  private _timeoutMs = 10_000;
 
-  /** Starts the traces with the OTLP exporter, unless `OTEL_SDK_DISABLED` is set. */
+  /**
+   * Starts the traces with the OTLP exporter, unless `OTEL_SDK_DISABLED` is set. Nothing connects
+   * here: a collector that cannot be reached fails no start, the spans wait for the first export.
+   * @throws {ConfigValueError} for a header value that is not percent-encoded or a time limit
+   * that is not a positive number.
+   */
   @OnBootstrap()
   start(): void {
     const settings = config.get(OtelConfig);
@@ -55,9 +72,17 @@ export class OtelHost {
     const url =
       settings.exporterOtlpTracesEndpoint ??
       `${settings.exporterOtlpEndpoint.replace(/\/+$/, '')}/v1/traces`;
-    this.open(
-      new OTLPTraceExporter({ url, headers: this._headersOf(settings.exporterOtlpHeaders) }),
-    );
+    const timeoutMillis = this._timeoutOf(settings);
+    const exporter = new OTLPTraceExporter({
+      url,
+      headers: this._headersOf(settings.exporterOtlpHeaders),
+      timeoutMillis,
+    });
+    const isNew = this._provider === undefined;
+    this.open(exporter);
+    if (isNew) {
+      this._endpoint = this._endpointOf(url);
+    }
   }
 
   /**
@@ -69,6 +94,7 @@ export class OtelHost {
       return;
     }
     const settings = config.get(OtelConfig);
+    this._timeoutMs = this._timeoutOf(settings);
     // Libraries loaded from here on; `--import @leyyo/app-otel/register` covers the earlier ones.
     otelInstrumentations.register();
     const common = config.get(CommonConfig);
@@ -99,19 +125,128 @@ export class OtelHost {
     tracing.use(otelCallTracer);
   }
 
-  /** Sends the spans left and lets the globals of OpenTelemetry go. */
+  /**
+   * Sends the spans left and lets the globals of OpenTelemetry go. A collector that cannot be
+   * reached or does not answer within `OTEL_EXPORTER_OTLP_TIMEOUT` (and within the hook's own
+   * time) costs the spans left, never the stop: it is logged once at `warn`, with the endpoint and
+   * the cause, and the stop succeeds.
+   * @param call The shutdown hook's call; its time limit caps the last flush.
+   * @throws {Error} a programming error of the exporter or the processor (a `TypeError`, a
+   * `DeveloperError`, ...), as before.
+   */
   @OnShutdown()
-  async stop(): Promise<void> {
+  async stop(call?: HookCall): Promise<void> {
     const provider = this._provider;
     if (provider === undefined) {
       return;
     }
     this._provider = undefined;
-    // The plugged tracer stays; without a provider its spans are no-ops.
-    await provider.shutdown();
-    trace.disable();
-    propagation.disable();
-    context.disable();
+    const limitMs =
+      call === undefined
+        ? this._timeoutMs
+        : Math.min(this._timeoutMs, Math.floor(call.timeoutMs * FLUSH_SHARE_OF_HOOK));
+    try {
+      // The plugged tracer stays; without a provider its spans are no-ops.
+      await this._shutdownWithin(provider, limitMs);
+    } finally {
+      this._endpoint = undefined;
+      trace.disable();
+      propagation.disable();
+      context.disable();
+    }
+  }
+
+  /**
+   * Shuts the provider down within `limitMs`. A collector that is not there (a refused or reset
+   * connection, an unknown host, an error status, a time out) is warned about; a bug is thrown.
+   */
+  private async _shutdownWithin(provider: TracerProvider, limitMs: number): Promise<void> {
+    let timer: NodeJS.Timeout | undefined;
+    const timedOut = new Promise<'timed-out'>((resolve) => {
+      timer = setTimeout(() => {
+        resolve('timed-out');
+      }, limitMs);
+      timer.unref();
+    });
+    const shutdown = provider.shutdown().then(() => 'done' as const);
+    try {
+      if ((await Promise.race([shutdown, timedOut])) === 'timed-out') {
+        // What the flush still does after the limit belongs to nobody; it must not surface later.
+        shutdown.catch(() => undefined);
+        log.warn('traces not flushed: the collector did not answer in time', {
+          endpoint: this._endpoint,
+          timeoutMs: limitMs,
+        });
+      }
+    } catch (e) {
+      if (this._isBug(e)) {
+        throw e;
+      }
+      log.warn('traces not flushed: the collector cannot be reached', e, {
+        endpoint: this._endpoint,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * Whether a failure of the last flush is a bug of the code (thrown on) rather than a collector
+   * that is not there (warned about): a `DeveloperError` or a native error class that only code
+   * makes, unless it carries the system code of a network failure (a `fetch` that failed is a
+   * `TypeError` whose cause is `ECONNREFUSED`).
+   */
+  private _isBug(e: unknown): boolean {
+    if (e instanceof DeveloperError) {
+      return true;
+    }
+    const isCodeError =
+      e instanceof TypeError ||
+      e instanceof ReferenceError ||
+      e instanceof RangeError ||
+      e instanceof SyntaxError ||
+      e instanceof EvalError;
+    return isCodeError && !this._isNetworkError(e) && !this._isNetworkError(e.cause);
+  }
+
+  /** Whether `e` is a system error of the network (`ECONNREFUSED`, `ENOTFOUND`, `ETIMEDOUT`...). */
+  private _isNetworkError(e: unknown): boolean {
+    if (typeof e !== 'object' || e === null || !('code' in e)) {
+      return false;
+    }
+    return typeof e.code === 'string' && /^E[A-Z]+$/.test(e.code);
+  }
+
+  /**
+   * The time limit of an export: `OTEL_EXPORTER_OTLP_TRACES_TIMEOUT`, else
+   * `OTEL_EXPORTER_OTLP_TIMEOUT`.
+   * @throws {ConfigValueError} when it is not a positive number.
+   */
+  private _timeoutOf(settings: OtelConfig): number {
+    const isTraces = settings.exporterOtlpTracesTimeout !== undefined;
+    const value = settings.exporterOtlpTracesTimeout ?? settings.exporterOtlpTimeout;
+    if (Number.isFinite(value) && value > 0 && value <= 2_147_483_647) {
+      return value;
+    }
+    const key = isTraces ? 'OTEL_EXPORTER_OTLP_TRACES_TIMEOUT' : 'OTEL_EXPORTER_OTLP_TIMEOUT';
+    throw new ConfigValueError({
+      key,
+      value,
+      problem: 'the time limit of an export is not a positive number of milliseconds',
+      hint: 'The OTLP exporter waits at most this long for an export, its retries included, and the last flush at the stop as long.',
+      fix: `Set ${key} to milliseconds from 1 to 2147483647 (10000 by default).`,
+    });
+  }
+
+  /** The URL of the traces without credentials, query or fragment, safe to log. */
+  private _endpointOf(url: string): string {
+    try {
+      const parsed = new URL(url);
+      return `${parsed.origin}${parsed.pathname}`;
+    } catch {
+      // The exporter took the text as it is; only the part before a query may reach the logs.
+      return url.replace(/[?#].*$/, '').replace(/\/\/[^/@]*@/, '//');
+    }
   }
 
   /** The sampler of `OTEL_TRACES_SAMPLER` and its ratio. */

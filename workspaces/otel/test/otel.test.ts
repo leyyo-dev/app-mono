@@ -1,4 +1,5 @@
-import { afterEach, describe, test } from 'vitest';
+import { afterEach, describe, onTestFinished, test } from 'vitest';
+import { createServer, type Socket } from 'node:net';
 import { strict as assert } from 'node:assert';
 import {
   asl,
@@ -17,7 +18,7 @@ import {
   tracing,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { SpanKind, SpanStatusCode } from '@opentelemetry/api';
+import { SpanKind, SpanStatusCode, trace } from '@opentelemetry/api';
 import { InMemorySpanExporter } from '@opentelemetry/sdk-trace';
 import { OtelConfig, OtelHost } from '@leyyo/app-otel';
 
@@ -206,5 +207,91 @@ describe('lifecycle', () => {
     assert.ok(!JSON.stringify(error.params).includes('vendor-secret'));
     assert.ok(!error.message.includes('vendor-secret'));
     assert.equal(tracing.isOn, false);
+  });
+
+  test('[app-t165] a collector that cannot be reached fails neither the start nor the stop; it is warned about once, a bug still fails', async () => {
+    load({
+      OTEL_EXPORTER_OTLP_ENDPOINT: 'http://user:secret@127.0.0.1:9/',
+      OTEL_EXPORTER_OTLP_TIMEOUT: '3000',
+    });
+    const lines = logger.$testCapture();
+    onTestFinished(() => {
+      logger.$testReset();
+    });
+    const lifecycle = testTool.lifecycle([OtelHost]);
+    await lifecycle.start();
+    assert.equal(tracing.isOn, true);
+    trace.getTracer('otel-test').startSpan('left for the last flush').end();
+    const reports = await lifecycle.stop();
+    assert.deepEqual(
+      reports.filter((r) => r.error !== undefined).map((r) => r.error?.message),
+      [],
+    );
+    const warned = lines.filter((l) => l.logger === 'leyyo.otel.OtelHost' && l.level === 'warn');
+    assert.equal(warned.length, 1);
+    testMatch.like(warned[0]?.fields, { endpoint: 'http://127.0.0.1:9/v1/traces' });
+    assert.ok(JSON.stringify(warned[0]?.error).includes('ECONNREFUSED'));
+    assert.ok(!JSON.stringify(warned).includes('secret'));
+
+    // A bug of the exporter (a programming error, not the collector) still fails the stop.
+    load();
+    host = new OtelHost();
+    host.open({
+      export(): void {
+        throw new TypeError('spans is not iterable');
+      },
+      shutdown: () => Promise.resolve(),
+    });
+    trace.getTracer('otel-test').startSpan('meets the bug').end();
+    const stopping = host;
+    host = undefined;
+    const error = await testTool.rejectionOf(stopping.stop());
+    assert.ok(error instanceof TypeError);
+    assert.equal(lines.filter((l) => l.level === 'warn').length, 1);
+  });
+
+  test('[app-t166] a collector that never answers holds the stop no longer than its time limit, a positive number', async () => {
+    const sockets: Socket[] = [];
+    const hole = createServer((socket) => {
+      sockets.push(socket);
+    });
+    await new Promise<void>((resolve) => {
+      hole.listen(0, '127.0.0.1', resolve);
+    });
+    onTestFinished(async () => {
+      for (const socket of sockets) {
+        socket.destroy();
+      }
+      await new Promise((resolve) => hole.close(resolve));
+      logger.$testReset();
+    });
+    const address = hole.address();
+    const port = typeof address === 'object' && address !== null ? address.port : 0;
+    load({
+      OTEL_EXPORTER_OTLP_ENDPOINT: `http://127.0.0.1:${String(port)}`,
+      OTEL_EXPORTER_OTLP_TIMEOUT: '300',
+    });
+    const lines = logger.$testCapture();
+    const lifecycle = testTool.lifecycle([OtelHost]);
+    await lifecycle.start();
+    trace.getTracer('otel-test').startSpan('into the hole').end();
+    const startedAt = Date.now();
+    const reports = await lifecycle.stop();
+    const tookMs = Date.now() - startedAt;
+    assert.ok(tookMs < 2_000, `the stop took ${String(tookMs)} ms`);
+    assert.equal(reports.filter((r) => r.error !== undefined).length, 0);
+    const warned = lines.filter((l) => l.logger === 'leyyo.otel.OtelHost' && l.level === 'warn');
+    assert.equal(warned.length, 1);
+    testMatch.like(warned[0]?.fields, {
+      endpoint: `http://127.0.0.1:${String(port)}/v1/traces`,
+    });
+
+    // The limit is a positive number of milliseconds; another value stops the start.
+    load({ OTEL_EXPORTER_OTLP_TIMEOUT: '0' });
+    const error = testTool.errorOf(() => {
+      new OtelHost().start();
+    });
+    assert.ok(error instanceof ConfigValueError);
+    testMatch.like(error.params, { key: 'OTEL_EXPORTER_OTLP_TIMEOUT' });
   });
 });

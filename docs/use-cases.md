@@ -238,6 +238,44 @@ Prometheus endpoint, so a service has one way to export each signal.
 
 **app-u25**
 
+## Tracing on, no Collector: the pod still stops cleanly (`@leyyo/app-otel`)
+
+**Situation.** Tracing is switched on in every environment, but the Collector is not always
+there: a developer machine, a test cluster, a Collector being redeployed, a network policy that
+drops the traffic. At the stop the last flush waits for an answer that never comes, the pod is
+killed by `SIGKILL` at the end of its grace period, and the stop is reported as failed with exit
+code 1, so a missing piece of observability looks like a broken service.
+
+**In NestJS.** The OpenTelemetry Node SDK is shut down by hand in `onApplicationShutdown`
+(`sdk.shutdown()`); bounding it, telling a missing Collector from a bug and deciding whether the
+process exits with an error is code each team writes itself.
+
+**What Leyyo offers.** The start never connects to the Collector. At the stop, the last flush is
+bounded by `OTEL_EXPORTER_OTLP_TIMEOUT` (10 seconds by default, its retries included) and by the
+shutdown hook's own time. A Collector that cannot be reached or does not answer costs only the
+spans still buffered: one `warn` from `leyyo.otel.OtelHost` with the `endpoint` (no credentials)
+and the cause or `timeoutMs`, and the stop succeeds with exit code 0. A programming error of the
+exporter still fails the stop.
+
+```bash
+OTEL_EXPORTER_OTLP_TIMEOUT=3000         # each export and the last flush, in ms
+OTEL_EXPORTER_OTLP_TRACES_TIMEOUT=2000  # the traces only, over the one above
+```
+
+**What it brings.**
+
+- Tracing can stay on everywhere; a missing Collector never fails a start, a stop or a rolling
+  deploy.
+- A known upper bound for the last flush, inside the drain's own budget.
+- One line that says where the spans should have gone, without the credentials of the endpoint.
+- A time limit that is not a positive number fails the start naming the key (`ConfigValueError`).
+
+**Why it is shaped this way.** Traces are best effort; losing the last buffered spans is cheaper
+than a stop that hangs or an exit code that pages someone. A bug is not the Collector's absence,
+so it still surfaces.
+
+**app-uNEW1** app-t165, app-t166
+
 ## Bulk requests through the real routes (`@leyyo/app-bulk`)
 
 **Situation.** A screen needs an order, its customer and a list of lines: three calls, each with
