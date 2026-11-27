@@ -274,7 +274,7 @@ OTEL_EXPORTER_OTLP_TRACES_TIMEOUT=2000  # the traces only, over the one above
 than a stop that hangs or an exit code that pages someone. A bug is not the Collector's absence,
 so it still surfaces.
 
-**app-uNEW1** app-t165, app-t166
+**app-u167** app-t165, app-t166
 
 ## Bulk requests through the real routes (`@leyyo/app-bulk`)
 
