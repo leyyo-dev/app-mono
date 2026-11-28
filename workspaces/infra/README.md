@@ -76,8 +76,12 @@ The metrics include the HTTP requests the service answered, measured by `@leyyo/
 `/infra/info` answers `ServiceInfo` (`serviceInfoReader.read()`): the name and version of the
 service, the version of `@leyyo/core`, the environment, the region, the commit and the build
 time, the pod, its node, namespace and address (`NODE_NAME`, `POD_NAMESPACE`, `POD_IP`, given by
-the Downward API in the Deployment), the start, the uptime and the stage (`starting`, `ready`,
-`draining`). The Node.js version, the platform and the pid are left out on purpose.
+the Downward API in the Deployment), the start, the uptime, the stage (`starting`, `ready`,
+`draining`) and `backgroundWorkPending`: how many works deferred after their answer
+(`asl.defer`, `backgroundWork.defer` of `@leyyo/core`) have not settled yet at the time of the
+request, the work a stop would wait for (the README of `@leyyo/core`); the gauge
+`background_work_pending` follows the same count over time. The Node.js version, the platform and
+the pid are left out on purpose.
 
 The probes answer without credentials, so they tell an outsider as little as possible about what
 the service runs on. `/infra/ready` answers only `{ status }` (with 200, or 503 when `DOWN`), which

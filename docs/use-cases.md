@@ -135,9 +135,10 @@ metricsAccess.use(async ({ headers }) =>
 
 `/infra/info` answers `ServiceInfo`: the name and version, the version of `@leyyo/core`, the
 environment, the region, the commit, the build time, the pod, its node, namespace and address,
-the uptime and the stage, and, on demand, the runtime dependencies (`INFRA_INFO_DEPENDENCIES`:
-`none` by default, `declared` or `resolved`). A package adds a part of its own with
-`serviceInfoReader.addPart(...)`.
+the uptime, the stage, the deferred work not settled yet (`backgroundWorkPending`: what a stop
+would wait for, the work answers handed to `asl.defer`) and, on demand, the runtime dependencies
+(`INFRA_INFO_DEPENDENCIES`: `none` by default, `declared` or `resolved`). A package adds a part of
+its own with `serviceInfoReader.addPart(...)`.
 
 **What it brings.**
 
@@ -146,8 +147,10 @@ the uptime and the stage, and, on demand, the runtime dependencies (`INFRA_INFO_
   (`http_server_requests_total`, `http_server_request_duration_seconds`) are attached on their
   own.
 - prom-client is re-exported as `prometheus`, so services never install a second copy.
+- Before a pod is drained, one request tells whether work deferred after its answers is still
+  running; the gauge `background_work_pending` shows the same count on a dashboard.
 
-**app-u23**
+**app-u23** app-t172
 
 ## Probes that do not tell what the service runs on (2026-11-24)
 
