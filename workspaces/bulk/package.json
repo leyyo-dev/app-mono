@@ -1,11 +1,12 @@
 {
   "name": "@leyyo/app-bulk",
-  "version": "2.0.16",
+  "version": "2.0.17",
   "description": "Bulk requests of a Leyyo service: one POST runs several requests through the routes of @leyyo/server, each answered on its own",
   "keywords": [
     "leyyo",
     "bulk",
     "http",
+    "stable",
     "typescript",
     "x-be-component",
     "x-mr-child"

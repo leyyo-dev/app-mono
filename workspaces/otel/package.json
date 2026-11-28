@@ -1,12 +1,13 @@
 {
   "name": "@leyyo/app-otel",
-  "version": "2.0.10",
+  "version": "2.0.11",
   "description": "OpenTelemetry traces of a Leyyo service: a span per call, the trace context across services, the library instrumentations and the OTLP exporter",
   "keywords": [
     "leyyo",
     "opentelemetry",
     "otel",
     "tracing",
+    "stable",
     "typescript",
     "x-be-component",
     "x-mr-child"

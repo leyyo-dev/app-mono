@@ -1,11 +1,12 @@
 {
   "name": "@leyyo/app-types",
-  "version": "2.0.4",
+  "version": "2.0.5",
   "description": "Types of the Leyyo application packages, shared with front ends: the bulk request and its results",
   "keywords": [
     "leyyo",
     "types",
     "bulk",
+    "stable",
     "typescript",
     "x-js-component",
     "x-mr-child"

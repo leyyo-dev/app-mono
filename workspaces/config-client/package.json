@@ -1,9 +1,10 @@
 {
   "name": "@leyyo/app-config-client",
-  "version": "2.0.11",
+  "version": "2.0.12",
   "description": "The client of the config server: the values of the service at start (one HTTP call through @leyyo/http), the start without the server and its return in the background; a memory server for tests",
   "keywords": [
     "leyyo",
+    "stable",
     "typescript",
     "config-server",
     "x-be-component",

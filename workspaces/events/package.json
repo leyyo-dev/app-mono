@@ -1,12 +1,13 @@
 {
   "name": "@leyyo/app-events",
-  "version": "2.0.7",
+  "version": "2.0.8",
   "description": "In-process events of the Leyyo platform: defineLocalEvent, localEvents and @OnLocalEvent listeners attached by the lifecycle",
   "keywords": [
     "leyyo",
     "app",
     "events",
     "local-events",
+    "stable",
     "typescript",
     "x-be-component",
     "x-mr-child"
