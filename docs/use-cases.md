@@ -1,7 +1,7 @@
 # Use cases
 
 The reasons behind the features of the application packages (infra, otel, bulk, events, config,
-config-client, hub), written down so the examples, the tutorials and the getting-started guide
+config-client, hub, web), written down so the examples, the tutorials and the getting-started guide
 (Phase 6 of `todo.md` in leyyo/common-mono) can tell the story behind each API. One section per
 feature: the situation, what a NestJS team does today, what Leyyo offers, what it brings, and why
 it is shaped this way.
@@ -528,6 +528,50 @@ of `docs/hooks.md` in leyyo/common-mono); until the core with it is published, t
 on the published core, where the opt-in and the audit lines work but the signature is not checked.
 
 **app-u33**
+
+## A host root that answers its files (`@leyyo/app-web`)
+
+**Situation.** A service that is the root of its own host (`https://orders.example.com`) is asked
+for files it never wrote: browsers ask for `/favicon.ico`, crawlers for `/robots.txt`, language
+model agents for `/llms.txt`, security researchers for `/.well-known/security.txt`, API tooling
+for `/.well-known/api-catalog`. Each is a 404 and a line of noise in the logs; worse, an API that
+does not say `Disallow: /` may be crawled, and a researcher who finds a hole has no address to
+report it to.
+
+**In NestJS.** `@nestjs/serve-static` serves a folder, and a team writes the files by hand, or a
+controller per file. The standards' details (the root path outside the global prefix, the
+`Expires` of security.txt, the linkset media type and `Link` header of the API catalog, which API
+documents are really served in this environment) are each team's own code.
+
+**What Leyyo offers.** `WebHost` in the container next to `HttpServerHost` serves the six files at
+the root of the host, outside the context path: Leyyo's icon, a `robots.txt` that keeps crawlers
+out (RFC 9309), an `llms.txt` made from the service's name, `TITLE`, version and its served API
+documents (llmstxt.org; `/llms-full.txt` with the documents' text behind `WEB_LLMS_FULL`), a
+`security.txt` (RFC 9116) as soon as `WEB_SECURITY_CONTACT` is set, with an `Expires` that moves
+once a day, and an API catalog (RFC 9727, a linkset of RFC 9264) with its
+`Link: rel="api-catalog"`. A file of the application in `src/assets/web/` wins over the default
+and is served even where the default is off.
+
+```bash
+WEB_SECURITY_CONTACT=security@example.com,https://example.com/report
+WEB_SECURITY_POLICY=https://example.com/security-policy
+```
+
+**What it brings.**
+
+- No 404s and no log lines for the files every client asks for.
+- An API is not indexed unless the team ships its own `robots.txt`.
+- A security contact with one key; a bare e-mail address becomes `mailto:`.
+- Agents and API tooling find the documents the service really serves, and only those: a
+  document not served in production (`API_DOC_IS_SERVED`) is never named.
+- Public, cached answers (`WEB_MAX_AGE_SECONDS`) with an `ETag` and 304, so a CDN can hold them.
+
+**Why it is shaped this way.** The standards fix the paths at the root of the host, so the files
+sit outside the context path and run no middleware; behind the path of a gateway they would never
+be read. The links are root-relative, so a forged `Host` header changes nothing. The files of a
+web application (a manifest, a sitemap) belong to that application, not to a back-end package.
+
+**app-u171** app-t169, app-t170
 
 ## At parity with NestJS
 

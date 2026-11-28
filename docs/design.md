@@ -148,25 +148,37 @@ the core part is section 6.12 of `docs/hooks.md` in leyyo/common-mono.
 
 ## 3. The files of a web root (decided 2026-11-25)
 
-`@leyyo/app-web` (a workspace beside `infra`, planned: common-mono todo [152] of the `app` section) serves
-the files a host is asked for at its root, so a service answers them instead of a 404 and a line of
-noise in the logs. `leyyo new` adds it to every service. Leyyo is agnostic of front ends: the
-files of a web application (`manifest.webmanifest`, `sitemap.xml`, `/.well-known/change-password`,
-the mobile app links) belong to that application, not to this package.
+`@leyyo/app-web` (`workspaces/web`) serves the files a host is asked for at its root, so a service
+answers them instead of a 404 and a line of noise in the logs. A service adds `WebHost` to its
+container next to `HttpServerHost`; `leyyo new` does not add it yet. Leyyo is agnostic of front
+ends: the files of a web application (`manifest.webmanifest`, `sitemap.xml`,
+`/.well-known/change-password`, the mobile app links) belong to that application, not to this
+package.
 
-| Path                        | Standard    | Default                                                                                                                                                          |
-| --------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/favicon.ico`              |             | Leyyo's icon                                                                                                                                                     |
-| `/robots.txt`               | RFC 9309    | `User-agent: *` and `Disallow: /`: an API is not indexed                                                                                                         |
-| `/llms.txt`                 | llmstxt.org | made from the service: its name, version and description (package.json) and the links of its API documents when leyyo/doc-mono is attached (OpenAPI, Swagger UI) |
-| `/llms-full.txt`            | llmstxt.org | optional: the same with the documents' text                                                                                                                      |
-| `/.well-known/security.txt` | RFC 9116    | only when a contact is configured (`Contact` and `Expires` are required)                                                                                         |
-| `/.well-known/api-catalog`  | RFC 9727    | a linkset of the service's APIs: its OpenAPI documents and their pages                                                                                           |
+| Path                        | Standard            | Default                                                                                                                             |
+| --------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `/favicon.ico`              |                     | Leyyo's icon                                                                                                                        |
+| `/robots.txt`               | RFC 9309            | `User-agent: *` and `Disallow: /`: an API is not indexed                                                                            |
+| `/llms.txt`                 | llmstxt.org         | made from the service: its name, `TITLE` (else the package.json description), version, and the links of the API documents it serves |
+| `/llms-full.txt`            | llmstxt.org         | with `WEB_LLMS_FULL=true`: the same with the documents' text                                                                        |
+| `/.well-known/security.txt` | RFC 9116            | only with `WEB_SECURITY_CONTACT` (`Contact` and `Expires`, `Policy` with `WEB_SECURITY_POLICY`)                                     |
+| `/.well-known/api-catalog`  | RFC 9727 (RFC 9264) | a linkset: the API (the context path) as `item`, its served documents as `service-desc`; `Link: rel="api-catalog"` on its answers   |
 
 - A file of the application with the same name in `src/assets/web/` wins over the default (the
-  `ast` rule): `src/assets/web/robots.txt`, `src/assets/web/favicon.ico`.
-- The routes need no authentication and send `Cache-Control` and an `ETag`.
-- They sit at the root of the host, not under `/leyyo/`: their standards fix the paths (RFC 9309,
-  RFC 8615 for `/.well-known/`, llmstxt.org); the leyyo rule `nam.5.4` makes the exception.
+  `ast` rule): `src/assets/web/robots.txt`, `src/assets/web/favicon.ico`. It is served even when
+  the default is off (a signed `security.txt` without `WEB_SECURITY_CONTACT`). The files are read
+  through `packageAssets.source`, so a bundle serves them on an edge runtime.
+- The routes are added with `httpServer.addRoute` before `HttpServerHost` mounts the controllers,
+  so a controller route at the same path (only possible with an empty context path) is the
+  duplicate and is not added. They run none of the application's middleware: no authentication.
+- Every answer is public and cached (`WEB_MAX_AGE_SECONDS`, 300) with a strong `ETag`; a matching
+  `If-None-Match` gets 304. `HEAD` takes the `GET` route.
+- They sit at the root of the host, not under `/leyyo/` and not below the context path: their
+  standards fix the paths (RFC 9309, RFC 8615 for `/.well-known/`, llmstxt.org); the leyyo rule
+  `nam.5.4` makes the exception.
+- Only the API documents the HTTP server really serves are named (`API_DOC_IS_SERVED` of
+  `@leyyo/doc`; off in production by default), so the files tell no more than the server shows.
+- The links are root-relative paths: a file never depends on the `Host` header, which a client
+  can set.
 - Behind the path of a gateway (`/{basic-name}/robots.txt`) a crawler never reads them; they count
-  where the service is the root of its own host. The root of the gateway is impala's.
+  where the service is the root of its own host. The root of the gateway answers for its own host.
