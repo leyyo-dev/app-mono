@@ -1,4 +1,5 @@
 import {
+  backgroundWork,
   CommonConfig,
   config,
   DeveloperError,
@@ -49,6 +50,12 @@ export interface ServiceInfo {
   startedAt: string;
   uptimeSeconds: number;
   stage: ServiceStage;
+  /**
+   * How many works deferred after their answer (`asl.defer`, `backgroundWork.defer` of
+   * `@leyyo/core`) have not settled yet, at the time of the request: work a stop would wait for.
+   * The gauge `background_work_pending` follows the same count over time.
+   */
+  backgroundWorkPending: number;
   /**
    * The runtime dependencies of the application by name: the ranges of package.json, or the
    * resolved versions (`INFRA_INFO_DEPENDENCIES`); left out with `none`.
@@ -122,6 +129,7 @@ class ServiceInfoReaderImpl implements ServiceInfoReader {
       startedAt: systemInfo.startedAt.toISOString(),
       uptimeSeconds: Math.round(processHost.uptimeSeconds()),
       stage: health.isShuttingDown ? 'draining' : health.isStarted ? 'ready' : 'starting',
+      backgroundWorkPending: backgroundWork.pending,
     };
     this._assign(info, 'name', systemInfo.serviceName);
     this._assign(info, 'version', systemInfo.version);

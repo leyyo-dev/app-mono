@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterEach, describe, onTestFinished, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
+  backgroundWork,
   config,
   connections,
   DeveloperError,
@@ -150,6 +151,22 @@ describe('health checks', () => {
     config.$testReset();
     load();
     assert.equal(serviceInfoReader.read().environment, undefined);
+  });
+
+  test('[app-t172] the service info counts the deferred work that has not settled yet', async () => {
+    load();
+    await backgroundWork.settle();
+    assert.equal(serviceInfoReader.read().backgroundWorkPending, 0);
+    let finish!: () => void;
+    backgroundWork.defer(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    assert.equal(serviceInfoReader.read().backgroundWorkPending, 1);
+    finish();
+    await backgroundWork.settle();
+    assert.equal(serviceInfoReader.read().backgroundWorkPending, 0);
   });
 
   test('[app-t110] $testReset forgets the checks, the cached report and the state', async () => {
