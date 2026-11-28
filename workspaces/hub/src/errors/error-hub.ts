@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import {
   asl,
+  backgroundWork,
   config,
   getFqn,
   hub,
@@ -12,6 +13,7 @@ import {
   type BaseError,
   type HubArea,
   type PublicError,
+  type StopWork,
 } from '@leyyo/core';
 import { hubData } from '../hub-data.ts';
 import { HubErrorsConfig } from '../config/hub-errors.config.ts';
@@ -114,8 +116,8 @@ class ErrorHubImpl implements ErrorHub {
   private readonly _sending = new AsyncLocalStorage<true>();
   /** The open windows per name (`HUB_ERRORS_WINDOW_MS`). */
   private readonly _windows = new Map<string, ErrorWindow>();
-  /** The timer that ends the windows; only while one is open. */
-  private _timer: NodeJS.Timeout | undefined;
+  /** Stops the loop that ends the windows; only while one is open. */
+  private _stopLoop: StopWork | undefined;
   /** The second the sends are counted for, and how many went up in it. */
   private _second = 0;
   private _sentInSecond = 0;
@@ -356,26 +358,24 @@ class ErrorHubImpl implements ErrorHub {
     }
   }
 
-  /** Starts the timer that ends the windows, unless it runs; it never keeps the process alive. */
+  /**
+   * Starts the loop that ends the windows, unless it runs: on the timers of `backgroundWork`, so it
+   * never keeps the process alive and runs at the next tick on an isolate.
+   */
   private _startTimer(windowMs: number): void {
-    if (this._timer !== undefined) {
-      return;
-    }
-    this._timer = setInterval(
+    this._stopLoop ??= backgroundWork.every(
+      'leyyo.hub.ErrorHub.endWindows',
+      Math.min(Math.max(windowMs, 1), 1000),
       () => {
         this._endWindows();
       },
-      Math.min(Math.max(windowMs, 1), 1000),
     );
-    this._timer.unref();
   }
 
-  /** Stops the timer of the windows. */
+  /** Stops the loop of the windows. */
   private _stopTimer(): void {
-    if (this._timer !== undefined) {
-      clearInterval(this._timer);
-      this._timer = undefined;
-    }
+    this._stopLoop?.();
+    this._stopLoop = undefined;
   }
 
   /** Sends one message on `errors.raised`; a failure is logged, never thrown. */
@@ -390,9 +390,13 @@ class ErrorHubImpl implements ErrorHub {
     };
     try {
       // Signed with HUB_REPORT_KEY when it is set, as everything a service sends up.
-      Promise.resolve(
-        this._sending.run(true, () => hubSigning.sendReport(transport, 'errors.raised', raised)),
-      ).catch(fail);
+      // Deferred: the stop waits for a report still going up before the shutdown hooks close the
+      // transport.
+      backgroundWork.defer(
+        Promise.resolve(
+          this._sending.run(true, () => hubSigning.sendReport(transport, 'errors.raised', raised)),
+        ).catch(fail),
+      );
     } catch (e) {
       fail(e);
     }

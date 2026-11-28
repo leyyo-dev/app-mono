@@ -1,6 +1,7 @@
 import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
+  backgroundWork,
   BaseError,
   config,
   ErrorDef,
@@ -218,6 +219,26 @@ describe('watched errors', () => {
     assert.ok(_error instanceof InvoiceLockedError);
     hubSigning.$testReset();
   });
+  test('[app-t173] a watched error still going up is deferred work, so the stop waits for it', async () => {
+    config.load({ sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true' })] });
+    const central = testTool.transport();
+    central.answer = { on: ['velo.invoice.*'], off: [] };
+    hub.use(central);
+    await hub.start();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    vi.spyOn(central, 'send').mockImplementation(() => held);
+    const before = backgroundWork.pending;
+    const made = new InvoiceLockedError({ invoiceId: 1 });
+    await testTool.until(() => backgroundWork.pending === before + 1);
+    release();
+    await backgroundWork.settle();
+    assert.equal(backgroundWork.pending, 0);
+    assert.equal(made.params['invoiceId'], 1);
+  });
+
   test('[app-t91] the errors of one name in a window go up as one message with their count', async () => {
     config.load({
       sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true', HUB_ERRORS_WINDOW_MS: '40' })],
