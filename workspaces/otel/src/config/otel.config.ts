@@ -1,4 +1,4 @@
-import { Config, Field, Secret } from '@leyyo/core';
+import { Config, Field, Secret, TransportInsecureConfig } from '@leyyo/core';
 import type { OtelSampler } from '../otel-sampler.ts';
 
 /**
@@ -23,6 +23,13 @@ export class OtelConfig {
    * vendor (`OTEL_EXPORTER_OTLP_HEADERS`).
    */
   @Field('leyyo.core.PlainText | undefined') @Secret() exporterOtlpHeaders: string | undefined;
+  /**
+   * `OTEL_INSECURE_REASON` (a Leyyo key, not one of the specification): the exception from the
+   * transport policy of `@leyyo/core` (common-1660) for a plain `http://` endpoint off loopback,
+   * with its reason. Without it such an endpoint is refused at start: the headers above (a vendor's
+   * API key) and the spans would cross the network in plain text.
+   */
+  @Field(TransportInsecureConfig) insecure!: TransportInsecureConfig;
   /**
    * Milliseconds an export may take, its retries included, 10 seconds by default
    * (`OTEL_EXPORTER_OTLP_TIMEOUT`). It bounds the last flush at the stop too, so a collector that

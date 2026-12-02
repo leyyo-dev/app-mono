@@ -103,6 +103,9 @@ operator and the service agree:
 | `OTEL_EXPORTER_OTLP_TRACES_TIMEOUT`  |                         | the time limit of the traces, over `OTEL_EXPORTER_OTLP_TIMEOUT`                                                                                                                |
 | `OTEL_TRACES_SAMPLER`                | `parentbased_always_on` | `always_on`, `always_off`, `traceidratio`, `parentbased_*`                                                                                                                     |
 | `OTEL_TRACES_SAMPLER_ARG`            | `1`                     | the ratio of the `traceidratio` samplers                                                                                                                                       |
+| `OTEL_INSECURE_REASON`               |                         | a Leyyo key: the exception from the transport policy of `@leyyo/core` for a plain `http://` endpoint off loopback, with its reason                                             |
+
+Since 2026-12-02 (common-1660) a plain `http://` endpoint off loopback is refused at start (`leyyo.core.transport.refused`): the headers (a vendor's API key) and the spans would cross the network in plain text. The default `http://localhost:4318` (a Collector or agent on this machine) needs nothing; a remote Collector goes over `https://`, or the deployment states why plain text is safe: `OTEL_INSECURE_REASON` for this exporter, or `TRANSPORT_TRUSTED_HOSTS` with `TRANSPORT_TRUSTED_REASON` for a network behind a mesh doing mTLS (`http://collector.observability.svc:4318`). The reason is required in `staging` and `production`; the exception is warned about once and listed in the health output (`transport-exceptions`).
 
 The resource is `service.name` and `service.version` of `systemInfo`, `deployment.environment.name`
 of `CommonConfig` (`deployEnv`), `host.name` and `service.instance.id`.

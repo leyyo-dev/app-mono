@@ -9,6 +9,7 @@ import {
   OnShutdown,
   systemInfo,
   tracing,
+  transportPolicy,
   type HookCall,
 } from '@leyyo/core';
 import { context, propagation, trace } from '@opentelemetry/api';
@@ -61,7 +62,9 @@ export class OtelHost {
    * Starts the traces with the OTLP exporter, unless `OTEL_SDK_DISABLED` is set. Nothing connects
    * here: a collector that cannot be reached fails no start, the spans wait for the first export.
    * @throws {ConfigValueError} for a header value that is not percent-encoded or a time limit
-   * that is not a positive number.
+   * that is not a positive number; {DeveloperError} `leyyo.core.transport.refused` for a plain
+   * `http://` endpoint off loopback without `OTEL_INSECURE_REASON`,
+   * `leyyo.core.transport.no-reason` for one with a blank reason in `staging` or `production`.
    */
   @OnBootstrap()
   start(): void {
@@ -73,9 +76,22 @@ export class OtelHost {
       settings.exporterOtlpTracesEndpoint ??
       `${settings.exporterOtlpEndpoint.replace(/\/+$/, '')}/v1/traces`;
     const timeoutMillis = this._timeoutOf(settings);
+    const headers = this._headersOf(settings.exporterOtlpHeaders);
+    // The default endpoint is this machine (a local Collector or agent); a remote one goes over
+    // https, as the headers carry a vendor's key (common-1660).
+    transportPolicy.check({
+      kind: 'otlp',
+      name: 'traces',
+      address: url,
+      tls: /^https:/i.test(url) ? 'verified' : 'none',
+      hasCredentials: Object.keys(headers).length > 0,
+      insecure: settings.insecure,
+      setting:
+        'OTEL_EXPORTER_OTLP_ENDPOINT (OTEL_EXPORTER_OTLP_TRACES_ENDPOINT), or OTEL_INSECURE_REASON',
+    });
     const exporter = new OTLPTraceExporter({
       url,
-      headers: this._headersOf(settings.exporterOtlpHeaders),
+      headers,
       timeoutMillis,
     });
     const isNew = this._provider === undefined;

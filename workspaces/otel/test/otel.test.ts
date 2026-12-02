@@ -19,6 +19,7 @@ import {
   Secret,
   testResets,
   tracing,
+  transportPolicy,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { SpanKind, SpanStatusCode, trace } from '@opentelemetry/api';
@@ -324,5 +325,49 @@ describe('lifecycle', () => {
     });
     assert.ok(error instanceof ConfigValueError);
     testMatch.like(error.params, { key: 'OTEL_EXPORTER_OTLP_TIMEOUT' });
+  });
+});
+
+describe('transport policy (common-1660)', () => {
+  test('[app-t180] a plain http:// endpoint off loopback is refused at start in production; the vendor key never goes plain', () => {
+    load({
+      DEPLOY_ENV: 'production',
+      OTEL_EXPORTER_OTLP_ENDPOINT: 'http://otlp.vendor.example:4318',
+      OTEL_EXPORTER_OTLP_HEADERS: 'api-key=vendor-secret',
+    });
+    assert.equal(
+      testTool.codeOf(() => {
+        new OtelHost().start();
+      }),
+      'leyyo.core.transport.refused',
+    );
+    assert.equal(tracing.isOn, false);
+  });
+
+  test('[app-t181] OTEL_INSECURE_REASON lets a plain endpoint through and lists it', () => {
+    load({
+      DEPLOY_ENV: 'production',
+      OTEL_EXPORTER_OTLP_ENDPOINT: 'http://collector.observability.svc:4318',
+      OTEL_INSECURE_REASON: 'mTLS by the Istio sidecar',
+    });
+    host = new OtelHost();
+    host.start();
+    testMatch.like(transportPolicy.exceptions(), [
+      {
+        kind: 'otlp',
+        name: 'traces',
+        tls: 'none',
+        hasCredentials: false,
+        reason: 'mTLS by the Istio sidecar',
+      },
+    ]);
+  });
+
+  test('[app-t182] the default endpoint on this machine goes without an exception', () => {
+    load({ DEPLOY_ENV: 'production' });
+    host = new OtelHost();
+    host.start();
+    assert.equal(tracing.isOn, true);
+    testMatch.same(transportPolicy.exceptions(), []);
   });
 });
