@@ -1,5 +1,6 @@
 import {
   BaseError,
+  isolated,
   lifecycleExtensions,
   logger,
   packageAssets,
@@ -89,12 +90,14 @@ export const settingsChanges: SettingsChangeApplier = settingsChangesImpl;
 
 // The lifecycle loads the remote sources at bootstrap, checks every listener after the bootstrap
 // hooks, and watches the settings files while running.
+// An isolated worker (`isolated` of `@leyyo/core`) runs one call and ends: it neither loads the
+// remote sources nor watches the files, which the main thread does for the process.
 lifecycleExtensions.add({
   name: 'leyyo.config.SettingsChanges',
-  bootstrap: () => settingsChangesImpl.loadRemote(),
+  bootstrap: () => (isolated.isWorker ? Promise.resolve() : settingsChangesImpl.loadRemote()),
   attach: (container) => {
     settingsChangesImpl.attach(container);
-    const unwatch = settingsChangesImpl.watch();
+    const unwatch = isolated.isWorker ? (): void => undefined : settingsChangesImpl.watch();
     return () => {
       unwatch();
       settingsChangesImpl.detach();

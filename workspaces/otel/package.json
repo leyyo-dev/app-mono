@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/app-otel",
-  "version": "2.0.13",
+  "version": "2.0.14",
   "description": "OpenTelemetry traces of a Leyyo service: a span per call, the trace context across services, the library instrumentations and the OTLP exporter",
   "keywords": [
     "leyyo",
@@ -61,10 +61,10 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/core": "^2.0.141"
+    "@leyyo/core": "^2.0.144"
   },
   "devDependencies": {
-    "@leyyo/core": "^2.0.141"
+    "@leyyo/core": "^2.0.144"
   },
   "dependencies": {
     "@opentelemetry/api": "^1.10.0",

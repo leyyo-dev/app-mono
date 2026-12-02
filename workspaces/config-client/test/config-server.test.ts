@@ -29,7 +29,7 @@ function serverOf(): ConfigServerMemory {
   MemoryHttpClientProvider.create().handle(server.handler).attach();
   new HttpClient({
     name: 'config-server',
-    baseUrl: 'http://config.test',
+    baseUrl: 'https://config.test',
     timeoutMs: 1000,
   }).attach();
   return server;

@@ -1,4 +1,4 @@
-import { config, lifecycleExtensions } from '@leyyo/core';
+import { config, isolated, lifecycleExtensions } from '@leyyo/core';
 import { ChangeApplierImpl, type ChangeApplier } from './change-applier.ts';
 
 /** The applier of config sections. A rotation (`isRotation`) may change secrets. */
@@ -12,10 +12,11 @@ const configChangesImpl = new ChangeApplierImpl(() => config.$leyyo.useChanges()
 export const configChanges: ChangeApplier = configChangesImpl;
 
 // The lifecycle loads the remote sources at bootstrap and checks every listener after the
-// bootstrap hooks.
+// bootstrap hooks. An isolated worker loads none: it takes the main thread's config, remote layers
+// included, and the main thread forwards its changes (`isolated` of `@leyyo/core`).
 lifecycleExtensions.add({
   name: 'leyyo.config.ConfigChanges',
-  bootstrap: () => configChangesImpl.loadRemote(),
+  bootstrap: () => (isolated.isWorker ? Promise.resolve() : configChangesImpl.loadRemote()),
   attach: (container) => {
     configChangesImpl.attach(container);
     return () => {

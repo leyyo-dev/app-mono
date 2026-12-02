@@ -1,4 +1,4 @@
-import { Injectable, OnDrain, OnReady, OnShutdown, processHost } from '@leyyo/core';
+import { Injectable, isolated, OnDrain, OnReady, OnShutdown, processHost } from '@leyyo/core';
 import { coreHooks } from './core-hooks.ts';
 import { health } from './health/health.service.ts';
 import { metrics } from './metrics/metrics.service.ts';
@@ -23,10 +23,15 @@ export class InfraHost {
    * Plugs the package into the contracts of the core again (a test reset of the core unplugs it;
    * otherwise nothing changes), starts the metrics (the HTTP server's request metrics reach them through `metricFactory` of the core),
    * marks the service started, warns about drain needs longer than the force exit and takes the
-   * shutdown signals.
+   * shutdown signals. In an isolated worker (`isolated` of `@leyyo/core`) it does nothing: the
+   * worker runs one call of the main thread, which serves the metrics and the probes and takes the
+   * signals; its metrics go to the main thread.
    */
   @OnReady()
   start(): void {
+    if (isolated.isWorker) {
+      return;
+    }
     coreHooks.plug();
     metrics.start();
     health.markStarted();
