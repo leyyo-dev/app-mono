@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/app-web",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "description": "The files a host is asked for at its root, served by @leyyo/server: favicon.ico, robots.txt, llms.txt, security.txt and the API catalog; the application's own files win",
   "keywords": [
     "leyyo",
@@ -60,12 +60,12 @@
   },
   "peerDependencies": {
     "@leyyo/common-http": "^2.0.57",
-    "@leyyo/core": "^2.0.121",
+    "@leyyo/core": "^2.0.137",
     "@leyyo/server": "^2.0.46"
   },
   "devDependencies": {
     "@leyyo/common-http": "^2.0.57",
-    "@leyyo/core": "^2.0.121",
+    "@leyyo/core": "^2.0.137",
     "@leyyo/server": "^2.0.46"
   }
 }

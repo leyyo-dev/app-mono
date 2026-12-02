@@ -11,9 +11,12 @@ import {
   defineAslRules,
   defineEndpoint,
   defineHost,
+  Field,
   logger,
   Output,
+  Pii,
   propagation,
+  Secret,
   testResets,
   tracing,
 } from '@leyyo/core';
@@ -21,6 +24,11 @@ import { testMatch, testTool } from '@leyyo/core/testing';
 import { SpanKind, SpanStatusCode, trace } from '@opentelemetry/api';
 import { InMemorySpanExporter } from '@opentelemetry/sdk-trace';
 import { OtelConfig, OtelHost } from '@leyyo/app-otel';
+
+class Card {
+  @Field('leyyo.core.PlainText') @Pii({ mask: 'full' }) holder!: string;
+  @Field('leyyo.core.PlainText') @Secret() cvc!: string;
+}
 
 const hostDef = defineHost({ fqn: 'otel-test.Controller', context: 'http' });
 const Controller = hostDef.factory(() => hostDef.decorate());
@@ -57,6 +65,16 @@ class OrderController {
   @Route('/broken')
   broken(): never {
     throw new BaseError('Database is gone', { $status: 503 });
+  }
+
+  @Route('/leaky')
+  leaky(): never {
+    const card = Object.assign(new Card(), { holder: 'Ada Corvelli', cvc: 'cvc-77431' });
+    // The DTO itself as the params, so its class masks them; no status is a failure (500).
+    throw new BaseError(
+      'Card of {{holder}} with {{cvc}} refused',
+      card as unknown as Record<string, unknown>,
+    );
   }
 }
 
@@ -157,6 +175,19 @@ describe('spans of the calls', () => {
     assert.equal(locked.events[0]?.name, 'exception');
     testMatch.same(broken?.status, { code: SpanStatusCode.ERROR, message: 'Database is gone' });
     assert.equal(broken?.attributes['error.type'], 'leyyo.core.BaseError');
+  });
+
+  test('[app-t174] the exception and the status of a span carry the masked message only', async () => {
+    const exporter = open();
+    await plan('leaky').invoke({});
+    const [span] = exporter.getFinishedSpans();
+    const written = JSON.stringify({ status: span?.status, events: span?.events });
+    assert.equal(span?.status.code, SpanStatusCode.ERROR);
+    assert.equal(span.events[0]?.name, 'exception');
+    for (const value of ['Ada Corvelli', 'cvc-77431']) {
+      assert.equal(written.includes(value), false, written);
+    }
+    assert.ok(span.status.message?.startsWith('Card of ') === true, written);
   });
 
   test('[app-t141] spans of work below the call are its children', async () => {

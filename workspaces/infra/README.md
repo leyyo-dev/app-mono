@@ -157,13 +157,20 @@ when a hook failed or the stop took longer than `INFRA_FORCE_EXIT_AFTER_MS`, cou
 end of the drain delay: the whole shutdown takes at most `INFRA_DRAIN_DELAY_MS` +
 `INFRA_FORCE_EXIT_AFTER_MS` (15 s by default). Never install own signal handlers.
 
+The lifecycle stops with `lifecycle.stop({ deadlineMs })`: `INFRA_FORCE_EXIT_AFTER_MS` less a
+margin (a tenth of it, at most 500 ms; 9.5 s with the defaults), so its steps (the hub, each drain
+and shutdown hook, the deferred work, the last log flush) share the time the process really has. A
+hook without a time of its own takes at most its share, so one hung `@OnDrain` ends in time and
+the `@OnShutdown` hooks after it still close their resources before the force exit cuts the
+process.
+
 A package whose drain takes long tells it with `shutdown.need(owner, ms)`; `@leyyo/scheduler`
 does it with its wait for the running runs and the tries of their final writes (60 s with its
 defaults). A need longer than `INFRA_FORCE_EXIT_AFTER_MS` is warned about once at start
 (`a drain takes longer than the force exit allows`, with the value to set): raise
 `INFRA_FORCE_EXIT_AFTER_MS` above the need, or the process exits with 1 in the middle of the
 drain (runs left `running`, locks held). The lifecycle of `@leyyo/core` has a stop limit of its
-own, `LIFECYCLE_STOP_TIMEOUT_MS` (30 s by default); a drain longer than that is cut there too, so
+own, `LIFECYCLE_STOP_TIMEOUT_MS` (30 s by default); the shorter of it and the deadline holds, so
 raise it with `INFRA_FORCE_EXIT_AFTER_MS` (a scheduler on its defaults: `65000` for both).
 
 ## Config

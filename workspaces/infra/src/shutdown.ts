@@ -1,9 +1,21 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { config, lifecycle, logger, processHost, testResets, type HookReport } from '@leyyo/core';
+import {
+  config,
+  lifecycle,
+  logger,
+  processHost,
+  testResets,
+  type HookReport,
+  type StopOptions,
+} from '@leyyo/core';
 import { InfraConfig } from './config/infra.config.ts';
 import { health } from './health/health.service.ts';
 
 const log = logger.named('leyyo.infra.Shutdown');
+/** The most the stop's time is shorter than the force exit: room for the exit code and the log. */
+const MAX_MARGIN_MS = 500;
+/** The longest delay of a Node.js timer; a longer time limit fires at once. */
+const MAX_TIMER_MS = 2_147_483_647;
 /**
  * The graceful shutdown: the readiness probe fails first, the load balancer gets
  * `INFRA_DRAIN_DELAY_MS` to notice it, then the lifecycle stops (the HTTP server closes when the
@@ -31,10 +43,17 @@ export interface Shutdown {
   /**
    * Shuts the application down once; later calls get the same result. Resolves with the exit
    * code: 0, or 1 when a hook failed.
+   * The stop gets `deadlineMs`: `INFRA_FORCE_EXIT_AFTER_MS` less a margin (a tenth of it, at most
+   * 500 ms), so the lifecycle shares among its steps the time the process really has and ends
+   * before the force exit cuts it.
    * @param reason Why the service goes down, shown by the readiness probe.
-   * @param stop Stops the application; the global lifecycle by default.
+   * @param stop Stops the application; the global lifecycle by default
+   * (`lifecycle.stop({ deadlineMs })`).
    */
-  run(reason: string, stop?: () => Promise<readonly HookReport[]>): Promise<number>;
+  run(
+    reason: string,
+    stop?: (options: StopOptions) => Promise<readonly HookReport[]>,
+  ): Promise<number>;
   /** Back to how it was created: no run, no needs, no warnings. Only for tests. */
   $testReset(): void;
 }
@@ -77,7 +96,7 @@ class ShutdownImpl implements Shutdown {
 
   run(
     reason: string,
-    stop: () => Promise<readonly HookReport[]> = () => lifecycle.stop(),
+    stop: (options: StopOptions) => Promise<readonly HookReport[]> = (o) => lifecycle.stop(o),
   ): Promise<number> {
     this._running ??= this._run(reason, stop);
     return this._running;
@@ -93,7 +112,10 @@ class ShutdownImpl implements Shutdown {
    * Never rejects: a failure anywhere (the config, the log, the stop) ends with 1, and the force
    * exit ends the process even when its log line throws.
    */
-  private async _run(reason: string, stop: () => Promise<readonly HookReport[]>): Promise<number> {
+  private async _run(
+    reason: string,
+    stop: (options: StopOptions) => Promise<readonly HookReport[]>,
+  ): Promise<number> {
     let force: NodeJS.Timeout | undefined;
     try {
       const { drainDelayMs, forceExitAfterMs } = config.get(InfraConfig);
@@ -111,7 +133,7 @@ class ShutdownImpl implements Shutdown {
         }
         processHost.exit(1);
       }, forceExitAfterMs).unref();
-      const reports = await stop();
+      const reports = await stop({ deadlineMs: this._deadlineOf(forceExitAfterMs) });
       return reports.some((r) => r.error !== undefined) ? 1 : 0;
     } catch (e) {
       try {
@@ -123,6 +145,16 @@ class ShutdownImpl implements Shutdown {
     } finally {
       clearTimeout(force);
     }
+  }
+
+  /**
+   * The time the stop may take: the force exit less a margin (a tenth of it, at most
+   * `MAX_MARGIN_MS`), so the lifecycle's last log flush ends before the process is cut; at least
+   * 1 ms and at most the longest timer, the range `lifecycle.stop` takes.
+   */
+  private _deadlineOf(forceExitAfterMs: number): number {
+    const marginMs = Math.min(MAX_MARGIN_MS, Math.floor(forceExitAfterMs / 10));
+    return Math.min(MAX_TIMER_MS, Math.max(1, forceExitAfterMs - marginMs));
   }
 }
 

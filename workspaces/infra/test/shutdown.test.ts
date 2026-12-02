@@ -1,6 +1,19 @@
 import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { BaseError, config, Logger, logger, type HookReport } from '@leyyo/core';
+import {
+  BaseError,
+  config,
+  Container,
+  Injectable,
+  Lifecycle,
+  Logger,
+  logger,
+  OnDrain,
+  OnShutdown,
+  Registry,
+  type HookReport,
+  type StopOptions,
+} from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { health, shutdown } from '@leyyo/app-infra';
 
@@ -110,5 +123,51 @@ describe('graceful shutdown', () => {
     });
     assert.equal(await running, 0);
     testMatch.same(exit.mock.calls, [[1]]);
+  });
+
+  test('[app-t175] the stop gets the force exit less a margin as its deadline', async () => {
+    const given: StopOptions[] = [];
+    const stop = (options: StopOptions): Promise<readonly HookReport[]> => {
+      given.push(options);
+      return Promise.resolve([]);
+    };
+    for (const forceExitAfterMs of ['10000', '150', '1']) {
+      shutdown.$testReset();
+      config.$testReset();
+      load({ INFRA_DRAIN_DELAY_MS: '0', INFRA_FORCE_EXIT_AFTER_MS: forceExitAfterMs });
+      assert.equal(await shutdown.run('received SIGTERM', stop), 0);
+    }
+    // At most 500 ms, a tenth of a short one; never 0, which the lifecycle refuses.
+    testMatch.same(given, [{ deadlineMs: 9500 }, { deadlineMs: 135 }, { deadlineMs: 1 }]);
+  });
+
+  test('[app-t176] a hung drain hook ends within the force exit; the shutdown hooks still run, the process is not cut', async () => {
+    load({ INFRA_DRAIN_DELAY_MS: '0', INFRA_FORCE_EXIT_AFTER_MS: '400' });
+    const exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
+    const calls: string[] = [];
+    @Injectable()
+    class Store {
+      @OnShutdown() close(): void {
+        calls.push('store closed');
+      }
+    }
+    @Injectable()
+    class Consumer {
+      // Hangs: without the deadline it would take a hook's time (10 s), past the force exit.
+      @OnDrain() drain(): Promise<void> {
+        return new Promise<void>(() => undefined);
+      }
+    }
+    const lifecycle = new Lifecycle({
+      container: new Container({ classes: [Store, Consumer] }),
+      registry: new Registry(),
+      hookTimeoutMs: 10_000,
+    });
+    await lifecycle.start();
+    const started = Date.now();
+    assert.equal(await shutdown.run('received SIGTERM', (o) => lifecycle.stop(o)), 1);
+    assert.ok(Date.now() - started < 400);
+    testMatch.same(calls, ['store closed']);
+    assert.equal(exit.mock.calls.length, 0);
   });
 });

@@ -1,4 +1,11 @@
-import type { BaseError, CallTracer, HeaderBag, TraceIds, TraceSpan } from '@leyyo/core';
+import {
+  logger,
+  type BaseError,
+  type CallTracer,
+  type HeaderBag,
+  type TraceIds,
+  type TraceSpan,
+} from '@leyyo/core';
 import {
   context,
   ROOT_CONTEXT,
@@ -74,14 +81,25 @@ class OtelTraceSpan implements TraceSpan {
       this._outer?.updateName(name);
     }
     if (error !== undefined) {
-      this._span.recordException({ name: error.name, message: error.message });
+      // The tracing backend is an exit like a log line: the message as the log writes it, a
+      // template filled with the masked params, credentials replaced; never `error.message`.
+      const message = this._maskedMessage(error);
+      this._span.recordException({ name: error.name, message });
       // A refused call (4xx) is the caller's mistake, not a failure of the service.
       const status = error.params['$status'];
       if (typeof status !== 'number' || status >= 500) {
-        this._span.setStatus({ code: SpanStatusCode.ERROR, message: error.message });
+        this._span.setStatus({ code: SpanStatusCode.ERROR, message });
       }
     }
     this._span.end();
+  }
+
+  /** The message of an error masked by the core's log mask (`logger.mask`). */
+  private _maskedMessage(error: BaseError): string {
+    const masked = logger.mask(error) as { message?: unknown } | string;
+    return typeof masked === 'object' && typeof masked.message === 'string'
+      ? masked.message
+      : '[Redacted]';
   }
 }
 

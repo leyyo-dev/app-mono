@@ -76,7 +76,10 @@ still fails the stop.
   value has one name in logs and traces. The span of an HTTP server instrumentation above it gets
   the route and the name too.
 - **Errors.** A failed call records its error; only a failure (5xx) marks the span as an error, a
-  refused call (4xx) does not.
+  refused call (4xx) does not. The exception and the status carry the message as a log line writes
+  it (`logger.mask` of the core): a message filled from a `@Pii` or `@Secret` param is sent with
+  the masked param, credentials in it are replaced, so the tracing backend never sees more than
+  the logs.
 - **Across services.** `propagation` of the core writes the `traceparent` of the active span into
   outgoing HTTP calls, gRPC calls and produced messages, and reads the caller's, so a call continues
   the caller's trace. The context fields keep travelling in `baggage`.
