@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
+  CALL_REQUEST,
   Container,
   developerWarnings,
   getFqn,
@@ -21,7 +22,7 @@ import {
   provider,
   type HandlerContext,
 } from '@leyyo/core';
-import { Get, Header, Path, Post } from '@leyyo/common-http';
+import { EventStream, Get, Header, Path, Post } from '@leyyo/common-http';
 import {
   Controller,
   HTTP_REQUEST,
@@ -126,6 +127,32 @@ class SlowController {
   }
 }
 
+/** A feed that never ends, as an export or an event stream that a bulk entry may name. */
+@Controller({ path: '/feed' })
+class FeedController {
+  @Get()
+  @EventStream()
+  @Output(OrderDto)
+  async *endless(): AsyncIterable<OrderDto> {
+    for (let id = 1; ; id++) {
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      yield Object.assign(new OrderDto(), { id, title: 'x'.repeat(100) });
+    }
+  }
+}
+
+/** Answers the address of the socket its call came from (`CALL_REQUEST.peer`). */
+@Controller({ path: '/peer' })
+class PeerController {
+  @Get()
+  @NoInput()
+  @Output('Record<string, string | undefined>')
+  peer(_input: undefined, ctx?: HandlerContext): Record<string, string | undefined> {
+    const request = ctx?.find(CALL_REQUEST);
+    return { peer: request?.peer, ip: request?.ip };
+  }
+}
+
 let internalCalls = 0;
 
 /** A Leyyo controller whose base path comes from a function, like the probes of app-infra. */
@@ -172,6 +199,8 @@ beforeAll(() => {
       BulkController,
       ProbeController,
       DocsController,
+      FeedController,
+      PeerController,
     ],
   });
 });
@@ -462,6 +491,45 @@ describe('bulk requests', () => {
     testMatch.like(results['second'], { status: 507, statusMessage: 'Insufficient Storage' });
     assert.ok(!JSON.stringify(results['second']).includes('xxxx'));
     testMatch.like(results['third'], { status: 507 });
+  });
+});
+
+describe('bulk entries that stream, and where they come from', () => {
+  test('[app-t178] a streamed answer is refused at BULK_MAX_RESPONSE_BYTES while it is read, never read whole', async () => {
+    load({ BULK_MAX_RESPONSE_BYTES: 1000, BULK_CONCURRENCY: 1, BULK_TIMEOUT_MS: 5000 });
+    const startedAt = performance.now();
+    // The abuse case: an entry names a route whose answer never ends (an export, a feed).
+    const results = (
+      await bulk({
+        first: { method: 'GET', path: '/orders/1' },
+        feed: { method: 'GET', path: '/feed' },
+        after: { method: 'GET', path: '/orders/2' },
+      })
+    ).body as BulkResponseBody;
+    testMatch.like(results['first'], { status: 200 });
+    testMatch.like(results['feed'], { status: 507, statusMessage: 'Insufficient Storage' });
+    assert.ok(!JSON.stringify(results['feed']).includes('xxxx'));
+    testMatch.like(results['after'], { status: 507 });
+    // Stopped at the bytes, long before the time of the bulk request.
+    assert.ok(performance.now() - startedAt < 2000);
+  });
+
+  test('[app-t179] every entry comes from the socket of its bulk request (peer), which no header changes', async () => {
+    load();
+    const results = (
+      await memory.inject({
+        method: 'POST',
+        path: '/orders-api/bulk',
+        ip: '203.0.113.7',
+        body: {
+          a: { method: 'GET', path: '/peer' },
+          // The abuse case: an entry claims another address by a header.
+          b: { method: 'GET', path: '/peer', headers: { 'x-forwarded-for': '198.51.100.1' } },
+        },
+      })
+    ).body as BulkResponseBody;
+    testMatch.like(results['a'], { status: 200, body: { peer: '203.0.113.7' } });
+    assert.notEqual((results['b']?.body as { peer?: string } | undefined)?.peer, '198.51.100.1');
   });
 });
 

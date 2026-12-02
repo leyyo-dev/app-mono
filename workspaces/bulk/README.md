@@ -68,13 +68,19 @@ The answer is always 200, with the results by the same keys; each result has its
   `BulkHeadersTooLargeError` (431); an entry not answered within `BULK_TIMEOUT_MS` of the bulk
   request is `BulkTimeoutError` (504) and the entries left are not run; a result that takes the
   bodies past `BULK_MAX_RESPONSE_BYTES` is `BulkResultTooLargeError` (507) without its body, and
-  the entries left are not run. As every 5xx answer, their bodies say `leyyo.core.InternalError`; the status
+  the entries left are not run. An entry whose route streams its answer (a download, an export,
+  an event stream) is measured while it is read and stopped at the bytes left
+  (`httpServer.dispatch` with `maxBytes`), so it is never read into memory whole (app-t178). As
+  every 5xx answer, their bodies say `leyyo.core.InternalError`; the status
   tells them apart.
 - A bulk request with a single entry is answered as usual and warned of once per process
   (`leyyo.bulk.single.entry`): it only adds the bulk round to a call its route answers directly.
 - Each entry is a call of its own for the rate limits of `@leyyo/caller-limit`: it counts in the
   limit of the route it names and in the app-wide one, where the bulk call counts once too (the
   app-wide limiter is set with `pipeline.use(...)` before the routes are mounted).
+- Every entry comes from the socket of the bulk request: it gets the bulk request's `peer` (the
+  address every trust decision reads: `@CallerIp`, the rate limits `by: 'ip'`) and `ip` (for logs),
+  which no header of an entry changes (app-t179).
 - Every entry carries the correlation id of the bulk call: the bulk request's, or the one the bulk
   call made when its request came without one; an entry never sets it itself.
 - An entry never calls the bulk endpoint itself (`NestedBulkError`, 400 for that entry).

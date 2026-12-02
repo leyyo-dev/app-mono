@@ -21,6 +21,7 @@ import {
   HttpServerProvider,
   replyHeaders,
   RouteNotFoundError,
+  StreamBufferTooLargeError,
   type ControllerOptions,
   type HttpReply,
   type HttpRequest,
@@ -134,9 +135,11 @@ class BulkRunnerImpl implements BulkRunner {
           results.set(item[0], this._error(new BulkTimeoutError({ timeoutMs })));
           continue;
         }
-        let result = await this._within(this._runOne(request, item[1]), left, timeoutMs);
+        // The bytes left are passed on, so a streamed answer is refused while it is read.
+        const leftBytes = Math.max(0, maxResponseBytes - bytes);
+        let result = await this._within(this._runOne(request, item[1], leftBytes), left, timeoutMs);
         const size = Buffer.byteLength(JSON.stringify(result.body ?? null));
-        if (bytes + size > maxResponseBytes) {
+        if (this._isTooLarge(result) || bytes + size > maxResponseBytes) {
           isFull = true;
           result = this._error(new BulkResultTooLargeError({ maxBytes: maxResponseBytes }));
         } else {
@@ -262,7 +265,21 @@ class BulkRunnerImpl implements BulkRunner {
     return this._result(errorReply(error));
   }
 
-  private async _runOne(bulk: HttpRequest, entry: BulkEntry): Promise<BulkResult> {
+  /** Whether the entry's stream was stopped at the bytes left (`StreamBufferTooLargeError`). */
+  private _isTooLarge(result: BulkResult): boolean {
+    const body = result.body;
+    return (
+      typeof body === 'object' &&
+      body !== null &&
+      (body as { readonly name?: unknown }).name === getFqn(StreamBufferTooLargeError)
+    );
+  }
+
+  private async _runOne(
+    bulk: HttpRequest,
+    entry: BulkEntry,
+    maxBytes: number,
+  ): Promise<BulkResult> {
     // A bulk never runs another bulk (and through it a third, ...).
     if (this._isBulkPath(entry.path)) {
       return this._result(errorReply(new NestedBulkError({ path: entry.path })));
@@ -281,15 +298,21 @@ class BulkRunnerImpl implements BulkRunner {
     const contextPath = provider.find(HttpServerProvider)?.contextPath ?? '';
     try {
       return this._result(
-        await httpServer.dispatch({
-          method: entry.method,
-          path: `${contextPath}${entry.path}`,
-          query: this._query(entry),
-          headers: this._headers(bulk, entry),
-          body: entry.body,
-          files: {},
-          ...(bulk.ip === undefined ? {} : { ip: bulk.ip }),
-        }),
+        await httpServer.dispatch(
+          {
+            method: entry.method,
+            path: `${contextPath}${entry.path}`,
+            query: this._query(entry),
+            headers: this._headers(bulk, entry),
+            body: entry.body,
+            files: {},
+            ...(bulk.ip === undefined ? {} : { ip: bulk.ip }),
+            // The address every trust decision reads (`@CallerIp`, the rate limits by ip): an
+            // entry comes from the same socket as its bulk request.
+            ...(bulk.peer === undefined ? {} : { peer: bulk.peer }),
+          },
+          { maxBytes },
+        ),
       );
     } catch (e) {
       return this._result(errorReply(BaseError.cast(e)));
