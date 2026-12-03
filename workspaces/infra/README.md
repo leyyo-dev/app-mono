@@ -39,7 +39,8 @@ npm install @leyyo/app-infra @leyyo/core @leyyo/server
 ```
 
 Importing the package is enough: `InfraController` and `InfraHost` join the application like any
-controller and injectable. Below the context path of the HTTP server:
+controller and injectable. Below the context path of the HTTP server (`/{basic-name}` stands for it;
+without a context path they start at the root: `/infra/metrics`):
 
 | Path                          | Used by                                                                |
 | ----------------------------- | ---------------------------------------------------------------------- |

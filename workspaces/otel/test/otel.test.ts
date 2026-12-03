@@ -24,7 +24,7 @@ import {
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { SpanKind, SpanStatusCode, trace } from '@opentelemetry/api';
 import { InMemorySpanExporter } from '@opentelemetry/sdk-trace';
-import { OtelConfig, OtelHost } from '@leyyo/app-otel';
+import { OtelConfig, OtelHost, otelInstrumentations } from '@leyyo/app-otel';
 
 class Card {
   @Field('leyyo.core.PlainText')
@@ -373,5 +373,18 @@ describe('transport policy (common-1660)', () => {
     host.start();
     assert.equal(tracing.isOn, true);
     testMatch.same(transportPolicy.exceptions(), []);
+  });
+});
+
+describe('the instrumentations of the libraries', () => {
+  test('[app-t187] a request that carries a traceparent already is left to the client that wrote it', () => {
+    const has = (headers: unknown): boolean => otelInstrumentations.carriesTraceContext(headers);
+    assert.equal(has({ Traceparent: '00-a-b-01' }), true);
+    assert.equal(has('host: x\r\ntraceparent: 00-a-b-01\r\n'), true);
+    assert.equal(has(['host', 'x', 'traceparent', '00-a-b-01']), true);
+    assert.equal(has(['x-note', 'traceparent']), false);
+    assert.equal(has({ host: 'x' }), false);
+    assert.equal(has('host: x\r\nx-traceparent: 1\r\n'), false);
+    assert.equal(has(undefined), false);
   });
 });
