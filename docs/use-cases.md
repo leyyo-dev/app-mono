@@ -330,13 +330,19 @@ section, the listeners run, and a failing or slow listener puts the section back
 ```ts
 @Config('shop.Db', { prefix: 'DB', path: 'shop.db' })
 class DbConfig {
-  @Field('leyyo.core.PlainText') @ConfigKey() @Sealed() host = 'db.local';
-  @Field('leyyo.core.Integer') @ConfigKey({ validate: (v) => Number(v) <= 100 }) poolSize = 10;
+  @Field('leyyo.core.PlainText')
+  @ConfigKey()
+  @Sealed()
+  host = 'db.local';
+  @Field('leyyo.core.Integer')
+  @ConfigKey({ validate: (v) => Number(v) <= 100 })
+  poolSize = 10;
 }
 
 @Injectable()
 class Pool {
-  @OnConfigChange(DbConfig, 'poolSize') resize(next: number, previous: number): void {
+  @OnConfigChange(DbConfig, 'poolSize')
+  resize(next: number, previous: number): void {
     // ...
   }
 }

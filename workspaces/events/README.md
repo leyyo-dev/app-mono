@@ -45,7 +45,8 @@ const CATALOG_CHANGED = defineLocalEvent<{ names: string[] }>('leyyo.i18n.catalo
 
 @Injectable()
 class TextCache {
-  @OnLocalEvent(CATALOG_CHANGED) clear(data: { names: string[] }): void { ... }
+  @OnLocalEvent(CATALOG_CHANGED)
+  clear(data: { names: string[] }): void { ... }
 }
 
 await localEvents.emit(CATALOG_CHANGED, { names: ['orders'] });

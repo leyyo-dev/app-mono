@@ -55,8 +55,12 @@ A field changes while running only when someone listens to it:
 class DbConfig {
   @Field('leyyo.core.PlainText') @ConfigKey() @Sealed() host!: string; // never changes while running
   @Field('leyyo.core.PlainText') @ConfigKey() @Secret() password!: string; // only a rotation changes it
-  @Field('leyyo.core.Integer') @ConfigKey({ validate: (v) => Number(v) <= 100 }) poolSize = 10;
-  @Field('leyyo.core.Integer') @ConfigKey() timeoutMs = 1_000;
+  @Field('leyyo.core.Integer')
+  @ConfigKey({ validate: (v) => Number(v) <= 100 })
+  poolSize = 10;
+  @Field('leyyo.core.Integer')
+  @ConfigKey()
+  timeoutMs = 1_000;
 }
 
 config.onChange(DbConfig, 'timeoutMs'); // opens one field, read on every use; no listener needed
@@ -64,7 +68,8 @@ config.onChange(DbConfig, (changes) => pool.resize(changes['poolSize']?.next)); 
 
 @Injectable()
 class Pool {
-  @OnConfigChange(DbConfig, 'poolSize') resize(next: number, previous: number): void { ... }
+  @OnConfigChange(DbConfig, 'poolSize')
+  resize(next: number, previous: number): void { ... }
 }
 ```
 
