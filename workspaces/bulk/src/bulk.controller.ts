@@ -7,7 +7,7 @@ import { FQN } from './namespace.ts';
 
 /**
  * `POST /{basic-name}/bulk`: several requests of the service in one, entries by key, answered
- * with the results by the same keys (always 200; each result has its own status).
+ * with the results by the same keys (200 for a valid body, also when entries fail; each result has its own status).
  */
 // A route of Leyyo (`leyyo.` FQN): it needs no security of its own, each entry passes the
 // security of the route it names when it is replayed.

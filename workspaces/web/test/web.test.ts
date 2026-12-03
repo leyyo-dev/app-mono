@@ -133,6 +133,22 @@ describe('the files at the root of the host', () => {
     }
   });
 
+  test('[app-t186] the links are root-relative paths, so a forged Host header never reaches the files', async () => {
+    const stop = await start({});
+    try {
+      const forged = { Host: 'evil.example', 'X-Forwarded-Host': 'evil.example' };
+      const llms = String((await get('/llms.txt', forged)).body);
+      assert.ok(llms.includes('](/orders-api/infra/openapi.json)'), llms);
+      const catalog = String((await get('/.well-known/api-catalog', forged)).body);
+      assert.match(catalog, /"href":\s*"\/orders-api"/);
+      for (const written of [llms, catalog]) {
+        assert.equal(written.includes('evil.example'), false, written);
+      }
+    } finally {
+      await stop();
+    }
+  });
+
   test("[app-t170] a contact turns security.txt on, WEB_LLMS_FULL the full llms.txt, and the application's own file wins", async () => {
     const web = join(root, 'assets', 'web');
     mkdirSync(web, { recursive: true });

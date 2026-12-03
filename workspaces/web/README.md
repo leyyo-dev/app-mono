@@ -71,7 +71,7 @@ second copy of it in one process fails at import.
 ## The files
 
 All six sit at the root of the host, outside the context path of the HTTP server: `/robots.txt`,
-never `/orders-api/robots.txt` (that one is a 404). Their standards fix the paths.
+never `/orders-api/robots.txt` (that one is a 404; app-t169). Their standards fix the paths.
 
 - **`/favicon.ico`** (`image/x-icon`): Leyyo's icon, a file of the package's own assets
   (`web/favicon.ico`).
@@ -122,7 +122,7 @@ Version: 1.4.0
 ```
 
 The links are root-relative paths of this host, so the files never depend on a `Host` header a
-client can forge.
+client can forge (app-t186).
 
 ### The API documents named
 

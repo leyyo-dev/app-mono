@@ -423,6 +423,42 @@ describe('bulk requests', () => {
     assert.equal(ids[0], reply.headers['Correlation-Id']);
   });
 
+  test('[app-t183] a valid body is answered 200 also when every entry fails', async () => {
+    load();
+    const reply = await bulk({
+      locked: { method: 'GET', path: '/orders/13' },
+      missing: { method: 'GET', path: '/nothing' },
+    });
+    assert.equal(reply.status, 200);
+    const results = reply.body as BulkResponseBody;
+    testMatch.same(
+      Object.values(results).map((r) => r.status),
+      [409, 404],
+    );
+  });
+
+  test('[app-t184] an entry never sets its correlation id: it is refused alone, the others carry the bulk call one', async () => {
+    load();
+    const results = (
+      await bulk(
+        {
+          own: { method: 'GET', path: '/echo', headers: { 'Correlation-Id': 'entry-own' } },
+          alias: { method: 'GET', path: '/echo', headers: { 'X-Correlation-Id': 'entry-own' } },
+          fine: { method: 'GET', path: '/echo' },
+        },
+        { 'correlation-id': 'bulk-7' },
+      )
+    ).body as BulkResponseBody;
+    for (const key of ['own', 'alias']) {
+      testMatch.like(results[key], {
+        status: 400,
+        body: { name: 'leyyo.bulk.BulkHeaderNotAllowedError' },
+      });
+    }
+    assert.equal(results['fine']?.headers['Correlation-Id'], 'bulk-7');
+    assert.ok(!JSON.stringify(results).includes('entry-own'));
+  });
+
   test('[app-t154] an entry may set only the listed headers; another one is refused alone', async () => {
     load({ BULK_ENTRY_HEADERS: ['accept'] });
     const results = (

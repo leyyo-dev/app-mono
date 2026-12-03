@@ -103,7 +103,7 @@ For each section, one change at a time (a newer one waits):
    goes on.
 
 `apply` never throws for the data: each section's end (a `ChangeOutcome`, the literal
-`leyyo.config.ChangeOutcome`: `applied`, `unchanged`, `refused`, `rolled-back`) is in the results, logged and kept in `audit` (secrets masked; the newest `CHANGE_AUDIT_LIMIT`, 1000, entries).
+`leyyo.config.ChangeOutcome`: `applied`, `unchanged`, `refused`, `rolled-back`) is in the results, logged and kept in `audit` (secrets masked; the newest `CHANGE_AUDIT_LIMIT`, 1000, entries; app-t54, app-t55).
 
 ## Start and files
 
@@ -114,4 +114,4 @@ For each section, one change at a time (a newer one waits):
   their changed fields applied like a change by `file`.
 - `configChanges.schema()`: the sections with their sealed, secret and open fields. The config area
   of `@leyyo/app-hub` (`hubAreas.config(configChanges, settingsChanges)`) declares it, so the config
-  server never offers what cannot change.
+  server never offers what cannot change (app-t61, app-t77).

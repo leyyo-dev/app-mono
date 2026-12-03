@@ -239,6 +239,23 @@ describe('watched errors', () => {
     assert.equal(made.params['invoiceId'], 1);
   });
 
+  test('[app-t185] the loop that ends the windows runs on an unreferenced timer, so it never keeps the process alive', async () => {
+    config.load({
+      sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true', HUB_ERRORS_WINDOW_MS: '37' })],
+    });
+    const central = testTool.transport();
+    central.answer = { on: ['velo.invoice.*'], off: [] };
+    hub.use(central);
+    const timers = vi.spyOn(globalThis, 'setInterval');
+    await hub.start();
+    const made = [new InvoiceLockedError({ invoiceId: 1 }), new InvoiceLockedError()];
+    await testTool.until(() => timers.mock.calls.some((c) => c[1] === 37));
+    const index = timers.mock.calls.findIndex((c) => c[1] === 37);
+    const timer = timers.mock.results[index]?.value as NodeJS.Timeout;
+    assert.equal(timer.hasRef(), false);
+    assert.equal(made.length, 2);
+  });
+
   test('[app-t91] the errors of one name in a window go up as one message with their count', async () => {
     config.load({
       sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true', HUB_ERRORS_WINDOW_MS: '40' })],
