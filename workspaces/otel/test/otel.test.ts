@@ -27,8 +27,12 @@ import { InMemorySpanExporter } from '@opentelemetry/sdk-trace';
 import { OtelConfig, OtelHost } from '@leyyo/app-otel';
 
 class Card {
-  @Field('leyyo.core.PlainText') @Pii({ mask: 'full' }) holder!: string;
-  @Field('leyyo.core.PlainText') @Secret() cvc!: string;
+  @Field('leyyo.core.PlainText')
+  @Pii({ mask: 'full' })
+  holder!: string;
+  @Field('leyyo.core.PlainText')
+  @Secret()
+  cvc!: string;
 }
 
 const hostDef = defineHost({ fqn: 'otel-test.Controller', context: 'http' });

@@ -18,9 +18,13 @@ import { ConfigChangeRefusedError, settingsChanges } from '@leyyo/app-config';
 
 @Settings('test.settings.WorkerSettings')
 class WorkerSettings {
-  @Field('leyyo.core.Integer') batchSize = 500;
-  @Field('leyyo.core.Integer') pauseMs = 0;
-  @Field('leyyo.core.Integer') @Sealed() threads = 4;
+  @Field('leyyo.core.Integer')
+  batchSize = 500;
+  @Field('leyyo.core.Integer')
+  pauseMs = 0;
+  @Field('leyyo.core.Integer')
+  @Sealed()
+  threads = 4;
 }
 
 let root = '';

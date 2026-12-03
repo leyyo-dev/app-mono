@@ -147,14 +147,16 @@ describe('graceful shutdown', () => {
     const calls: string[] = [];
     @Injectable()
     class Store {
-      @OnShutdown() close(): void {
+      @OnShutdown()
+      close(): void {
         calls.push('store closed');
       }
     }
     @Injectable()
     class Consumer {
       // Hangs: without the deadline it would take a hook's time (10 s), past the force exit.
-      @OnDrain() drain(): Promise<void> {
+      @OnDrain()
+      drain(): Promise<void> {
         return new Promise<void>(() => undefined);
       }
     }

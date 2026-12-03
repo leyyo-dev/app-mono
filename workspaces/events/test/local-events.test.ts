@@ -62,13 +62,15 @@ describe('@OnLocalEvent', () => {
     const seen: string[] = [];
     @Injectable()
     class TextCache {
-      @OnLocalEvent(CHANGED) clear(data: { names: string[] }): void {
+      @OnLocalEvent(CHANGED)
+      clear(data: { names: string[] }): void {
         seen.push(`clear:${data.names.join(',')}`);
       }
     }
     @Injectable()
     class Hub {
-      @OnReady() async start(): Promise<void> {
+      @OnReady()
+      async start(): Promise<void> {
         await localEvents.emit(CHANGED, { names: ['at-ready'] });
       }
     }
@@ -84,7 +86,8 @@ describe('@OnLocalEvent', () => {
     const call = vi.fn(() => {
       @Injectable()
       class Bad {
-        @OnLocalEvent(CHANGED) static clear(): void {
+        @OnLocalEvent(CHANGED)
+        static clear(): void {
           throw new Error('never called');
         }
       }

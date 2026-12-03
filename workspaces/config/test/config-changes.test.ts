@@ -28,16 +28,29 @@ import {
   validate: (v) => Number(v['poolSize']) !== 13,
 })
 class DbConfig {
-  @Field('leyyo.core.PlainText') @ConfigKey() @Sealed() host = 'db.local';
-  @Field('leyyo.core.PlainText') @Secret() @ConfigKey() password!: string;
-  @Field('leyyo.core.Integer') @ConfigKey({ validate: (v) => Number(v) <= 100 }) poolSize = 10;
-  @Field('leyyo.core.Integer') @ConfigKey() timeoutMs = 1_000;
-  @Field('leyyo.core.Integer') port = 5432;
+  @Field('leyyo.core.PlainText')
+  @ConfigKey()
+  @Sealed()
+  host = 'db.local';
+  @Field('leyyo.core.PlainText')
+  @Secret()
+  @ConfigKey()
+  password!: string;
+  @Field('leyyo.core.Integer')
+  @ConfigKey({ validate: (v) => Number(v) <= 100 })
+  poolSize = 10;
+  @Field('leyyo.core.Integer')
+  @ConfigKey()
+  timeoutMs = 1_000;
+  @Field('leyyo.core.Integer')
+  port = 5432;
 }
 
 @Config('config.test.Cache', { prefix: 'CHG_CACHE', path: 'config.test.cache' })
 class CacheConfig {
-  @Field('leyyo.core.Integer') @ConfigKey() ttlMs = 60_000;
+  @Field('leyyo.core.Integer')
+  @ConfigKey()
+  ttlMs = 60_000;
 }
 
 const load = (): void => {
@@ -152,7 +165,8 @@ describe('applying a change', () => {
     const calls: number[] = [];
     @Injectable()
     class Pool {
-      @OnConfigChange(DbConfig, 'poolSize') resize(next: number): void {
+      @OnConfigChange(DbConfig, 'poolSize')
+      resize(next: number): void {
         calls.push(next);
       }
     }
@@ -193,7 +207,8 @@ describe('applying a change', () => {
     load();
     config.onChange(DbConfig, 'poolSize');
     class Uses {
-      @InjectConfig(DbConfig) accessor db!: DbConfig;
+      @InjectConfig(DbConfig)
+      accessor db!: DbConfig;
     }
     const uses = new Uses();
     assert.equal(uses.db.poolSize, 10);
@@ -252,13 +267,19 @@ describe('applying a change', () => {
     // leyyo-sample-start: app#1
     @Config('velo.orders.Db', { prefix: 'DB', path: 'orders.db' })
     class DbConfig {
-      @Field('leyyo.core.PlainText') @ConfigKey() @Sealed() host = 'db.local';
-      @Field('leyyo.core.Integer') @ConfigKey({ validate: (v) => Number(v) <= 100 }) poolSize = 10;
+      @Field('leyyo.core.PlainText')
+      @ConfigKey()
+      @Sealed()
+      host = 'db.local';
+      @Field('leyyo.core.Integer')
+      @ConfigKey({ validate: (v) => Number(v) <= 100 })
+      poolSize = 10;
     }
 
     @Injectable()
     class Pool {
-      @OnConfigChange(DbConfig, 'poolSize') resize(next: number, previous: number) {
+      @OnConfigChange(DbConfig, 'poolSize')
+      resize(next: number, previous: number) {
         resized.push([previous, next]);
       }
     }
@@ -328,7 +349,8 @@ describe('schema, remote sources and the lifecycle', () => {
 
     @Injectable()
     class Wrong {
-      @OnConfigChange(DbConfig, 'host') never(): void {
+      @OnConfigChange(DbConfig, 'host')
+      never(): void {
         // never called
       }
     }

@@ -11,5 +11,6 @@ export class ConfigChangesConfig {
    * may take for one change. One that takes longer is given up and the section rolled back, so a
    * listener that never settles cannot hold the later changes of its section.
    */
-  @Field('leyyo.core.Integer') handlerTimeoutMs = DEFAULT_HANDLER_TIMEOUT_MS;
+  @Field('leyyo.core.Integer')
+  handlerTimeoutMs = DEFAULT_HANDLER_TIMEOUT_MS;
 }
