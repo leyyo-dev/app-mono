@@ -53,8 +53,14 @@ A field changes while running only when someone listens to it:
 ```ts
 @Config('shop.DbConfig', { prefix: 'DB', path: 'shop.db', validate: (v) => v['min'] <= v['max'] })
 class DbConfig {
-  @Field('leyyo.core.PlainText') @ConfigKey() @Sealed() host!: string; // never changes while running
-  @Field('leyyo.core.PlainText') @ConfigKey() @Secret() password!: string; // only a rotation changes it
+  @Field('leyyo.core.PlainText')
+  @ConfigKey()
+  @Sealed()
+  host!: string; // never changes while running
+  @Field('leyyo.core.PlainText')
+  @ConfigKey()
+  @Secret()
+  password!: string; // only a rotation changes it
   @Field('leyyo.core.Integer')
   @ConfigKey({ validate: (v) => Number(v) <= 100 })
   poolSize = 10;
