@@ -146,7 +146,8 @@ its own with `serviceInfoReader.addPart(...)`.
 - Every metric has the `service` and `env` labels, and the HTTP metrics of `@leyyo/server`
   (`http_server_requests_total`, `http_server_request_duration_seconds`) are attached on their
   own.
-- prom-client is re-exported as `prometheus`, so services never install a second copy.
+- The Prometheus client (`@prometheus-io/client`, the successor of the deprecated prom-client) is
+  re-exported as `prometheus`, so services never install a second copy.
 - Before a pod is drained, one request tells whether work deferred after its answers is still
   running; the gauge `background_work_pending` shows the same count on a dashboard.
 
@@ -589,7 +590,7 @@ web application (a manifest, a sitemap) belong to that application, not to a bac
   typed event object (the data type travels with the name) and a checked dotted name;
   `@nestjs/event-emitter` is at least as capable, with wildcards and namespaces that Leyyo does
   not have.
-- **Prometheus metrics** (`metrics.createCounter(...)`): the same prom-client as
-  `@willsoto/nestjs-prometheus`; the gains are the token and the labels described above.
+- **Prometheus metrics** (`metrics.createCounter(...)`): `@prometheus-io/client`, the
+  successor of the prom-client that `@willsoto/nestjs-prometheus` uses, with the same API; the gains are the token and the labels described above.
 
 **app-u34**

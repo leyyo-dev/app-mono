@@ -13,7 +13,7 @@ and does not depend on `@leyyo/core`, which is for Node.js only.
 
 - `@leyyo/core` (leyyo/common-mono) and `@leyyo/server` (leyyo/server-mono) come from the
   registry. They are peer dependencies of every package, and dev dependencies for its own tests.
-- A library a package needs (prom-client) is installed by that package only and re-exported from
+- A library a package needs (`@prometheus-io/client`) is installed by that package only and re-exported from
   it.
 - Inside this repository packages resolve to their source through the `@leyyo/app-mono`
   condition (tsconfig `customConditions`, Vitest `resolve.conditions`), in builds to `dist/`.

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.31 (2026-12-04)
+
+infra: @prometheus-io/client instead of prom-client; started in @OnServe
+
 ## 2.0.30 (2026-12-04)
 
 Leave a request that carries a traceparent to its client; infra paths without a context path

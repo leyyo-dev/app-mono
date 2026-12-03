@@ -8,11 +8,11 @@ import {
   type CounterConfiguration,
   type GaugeConfiguration,
   type HistogramConfiguration,
-} from 'prom-client';
+} from '@prometheus-io/client';
 import { InfraConfig } from '../config/infra.config.ts';
 /**
- * Business metrics of the service, on a registry of its own; the global registry of prom-client
- * is never touched. The infra endpoints and the lifecycle use the shared instance, `metrics`.
+ * Business metrics of the service, on a registry of its own; the global registry of
+ * `@prometheus-io/client` is never touched. The infra endpoints and the lifecycle use the shared instance, `metrics`.
  */
 export interface MetricsService {
   /** The media type of {@link MetricsService.render}. */
@@ -49,7 +49,7 @@ export interface MetricsService {
 }
 
 class MetricsServiceImpl implements MetricsService {
-  /** The prom-client registry the metrics are kept in. */
+  /** The `@prometheus-io/client` registry the metrics are kept in. */
   private readonly _registry = new Registry();
   private _isStarted = false;
 
@@ -104,7 +104,7 @@ class MetricsServiceImpl implements MetricsService {
         `The metric ${name} is created twice`,
         {
           name,
-          hint: 'A metric name is registered once per process; a second create would split its values or fail in prom-client.',
+          hint: 'A metric name is registered once per process; a second create would split its values or fail in the Prometheus client.',
           fix: `Create "${name}" once (e.g. a field of a singleton service) and share the instance, or give the second metric another name.`,
         },
       );

@@ -2,7 +2,13 @@ import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { config, DeveloperError, getFqn, testResets } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { InfraController, InfraMetricsController, metrics, metricsAccess } from '@leyyo/app-infra';
+import {
+  InfraController,
+  InfraMetricsController,
+  metrics,
+  metricsAccess,
+  prometheus,
+} from '@leyyo/app-infra';
 
 function load(values: Record<string, unknown> = {}): void {
   config.load({ sources: [testTool.source(values)] });
@@ -79,5 +85,20 @@ describe('metrics', () => {
     );
     await testResets.$testRun();
     assert.doesNotThrow(() => metrics.createCounter(spec));
+  });
+
+  test('[app-t189] the Prometheus client is @prometheus-io/client: text exposition, a summary through `prometheus`, the event loop utilization', async () => {
+    load({ DEPLOY_ENV: 'staging' });
+    metrics.start();
+    const registry = new prometheus.Registry();
+    const summary = new prometheus.Summary({
+      name: 'job_duration_seconds',
+      help: 'Duration of a job',
+      registers: [registry],
+    });
+    summary.observe(0.5);
+    assert.ok((await registry.metrics()).includes('job_duration_seconds_count 1'));
+    assert.equal(metrics.contentType, prometheus.Registry.PROMETHEUS_CONTENT_TYPE);
+    assert.ok((await metrics.render()).includes('nodejs_eventloop_utilization_histogram'));
   });
 });

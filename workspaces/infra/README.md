@@ -148,8 +148,12 @@ private readonly ordersCreated = metrics.createCounter({
 });
 ```
 
-Every metric gets the `service` and `env` labels. prom-client itself is re-exported as
-`prometheus`; never install it in a service.
+Every metric gets the `service` and `env` labels. The Prometheus client,
+[`@prometheus-io/client`](https://github.com/prometheus/client_js) (the successor of the deprecated
+`prom-client`, same API), is re-exported as `prometheus` for what `metrics` does not offer (a
+summary, its types); never install it in a service. With `INFRA_COLLECT_DEFAULT_METRICS` the process
+metrics include the event loop utilization
+(`nodejs_eventloop_utilization_summary`, `_histogram`) besides the lag.
 
 ## Shutdown
 
