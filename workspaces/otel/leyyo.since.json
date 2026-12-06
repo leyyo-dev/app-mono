@@ -1,0 +1,19 @@
+{
+  "leyyo.otel.OtelConfig": "2.0.0",
+  "leyyo.otel.OtelConfig.exporterOtlpEndpoint": "2.0.0",
+  "leyyo.otel.OtelConfig.exporterOtlpHeaders": "2.0.0",
+  "leyyo.otel.OtelConfig.exporterOtlpTimeout": "2.0.0",
+  "leyyo.otel.OtelConfig.exporterOtlpTracesEndpoint": "2.0.0",
+  "leyyo.otel.OtelConfig.exporterOtlpTracesTimeout": "2.0.0",
+  "leyyo.otel.OtelConfig.insecure": "2.0.0",
+  "leyyo.otel.OtelConfig.sdkDisabled": "2.0.0",
+  "leyyo.otel.OtelConfig.tracesSampler": "2.0.0",
+  "leyyo.otel.OtelConfig.tracesSamplerArg": "2.0.0",
+  "leyyo.otel.OtelSampler": "2.0.0",
+  "leyyo.otel.OtelSampler#always_off": "2.0.0",
+  "leyyo.otel.OtelSampler#always_on": "2.0.0",
+  "leyyo.otel.OtelSampler#parentbased_always_off": "2.0.0",
+  "leyyo.otel.OtelSampler#parentbased_always_on": "2.0.0",
+  "leyyo.otel.OtelSampler#parentbased_traceidratio": "2.0.0",
+  "leyyo.otel.OtelSampler#traceidratio": "2.0.0"
+}

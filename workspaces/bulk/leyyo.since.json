@@ -1,0 +1,21 @@
+{
+  "leyyo.bulk.BulkBodyInvalidError": "2.0.0",
+  "leyyo.bulk.BulkConfig": "2.0.0",
+  "leyyo.bulk.BulkConfig.concurrency": "2.0.0",
+  "leyyo.bulk.BulkConfig.entryDeniedHeaders": "2.0.0",
+  "leyyo.bulk.BulkConfig.entryHeaders": "2.0.0",
+  "leyyo.bulk.BulkConfig.entryMaxHeaderBytes": "2.0.0",
+  "leyyo.bulk.BulkConfig.entryMaxHeaders": "2.0.0",
+  "leyyo.bulk.BulkConfig.inheritedCookies": "2.0.0",
+  "leyyo.bulk.BulkConfig.maxEntries": "2.0.0",
+  "leyyo.bulk.BulkConfig.maxResponseBytes": "2.0.0",
+  "leyyo.bulk.BulkConfig.timeoutMs": "2.0.0",
+  "leyyo.bulk.BulkController": "2.0.0",
+  "leyyo.bulk.BulkController.run": "2.0.0",
+  "leyyo.bulk.BulkHeaderNotAllowedError": "2.0.0",
+  "leyyo.bulk.BulkHeadersTooLargeError": "2.0.0",
+  "leyyo.bulk.BulkResultTooLargeError": "2.0.0",
+  "leyyo.bulk.BulkTimeoutError": "2.0.0",
+  "leyyo.bulk.BulkTooLargeError": "2.0.0",
+  "leyyo.bulk.NestedBulkError": "2.0.0"
+}

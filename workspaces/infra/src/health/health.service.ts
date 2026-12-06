@@ -73,8 +73,8 @@ export interface HealthService {
    * @throws {DeveloperError} `leyyo.infra.health.invalid-check-name`, `leyyo.infra.health.duplicate-check`.
    */
   register(check: HealthCheck): void;
-  /** Marks the application as started; the lifecycle does it when it gets ready. */
-  markStarted(): void;
+  /** Marks startup complete, or gates startup and readiness on the owning lifecycle's predicate. */
+  markStarted(isComplete?: () => boolean): void;
   /** From now on every report is `DOWN` with the given reason, without running the checks. */
   markShuttingDown(reason: string): void;
   /**
@@ -88,13 +88,13 @@ export interface HealthService {
 
 class HealthServiceImpl implements HealthService {
   private readonly _checks = new Map<string, HealthCheck>();
-  private _isStarted = false;
+  private _startupComplete: (() => boolean) | undefined;
   private _shutdownReason: string | undefined;
   private _cached: { report: HealthReport; expiresAt: number } | undefined;
   private _pending: Promise<HealthReport> | undefined;
 
   get isStarted(): boolean {
-    return this._isStarted;
+    return this._startupComplete?.() ?? false;
   }
 
   get isShuttingDown(): boolean {
@@ -128,8 +128,9 @@ class HealthServiceImpl implements HealthService {
     this._cached = undefined;
   }
 
-  markStarted(): void {
-    this._isStarted = true;
+  markStarted(isComplete: () => boolean = () => true): void {
+    this._startupComplete = isComplete;
+    this._cached = undefined;
   }
 
   markShuttingDown(reason: string): void {
@@ -139,15 +140,16 @@ class HealthServiceImpl implements HealthService {
 
   $testReset(): void {
     this._checks.clear();
-    this._isStarted = false;
+    this._startupComplete = undefined;
     this._shutdownReason = undefined;
     this._cached = undefined;
     this._pending = undefined;
   }
 
   async check(): Promise<HealthReport> {
-    if (this._shutdownReason !== undefined) {
-      return this._report('DOWN', {}, this._shutdownReason);
+    const unavailable = this._unavailableReason();
+    if (unavailable !== undefined) {
+      return this._report('DOWN', {}, unavailable);
     }
     if (this._cached !== undefined && this._cached.expiresAt > Date.now()) {
       return this._cached.report;
@@ -156,6 +158,13 @@ class HealthServiceImpl implements HealthService {
       this._pending = undefined;
     });
     return this._pending;
+  }
+
+  private _unavailableReason(): string | undefined {
+    return (
+      this._shutdownReason ??
+      (this._startupComplete !== undefined && !this.isStarted ? 'starting' : undefined)
+    );
   }
 
   private async _runChecks(): Promise<HealthReport> {
@@ -168,8 +177,9 @@ class HealthServiceImpl implements HealthService {
     );
     const components: Record<string, ComponentReport> = Object.fromEntries(results);
     // A shutdown that started while the checks were running wins over their result.
-    if (this._shutdownReason !== undefined) {
-      return this._report('DOWN', {}, this._shutdownReason);
+    const unavailable = this._unavailableReason();
+    if (unavailable !== undefined) {
+      return this._report('DOWN', {}, unavailable);
     }
     const report = this._report(this._statusOf(Object.values(components)), components);
     if (cacheTtlMs > 0) {

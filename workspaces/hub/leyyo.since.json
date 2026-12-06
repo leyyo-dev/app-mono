@@ -1,0 +1,22 @@
+{
+  "leyyo.hub.HubConfigConfig": "2.0.0",
+  "leyyo.hub.HubConfigConfig.canChange": "2.0.0",
+  "leyyo.hub.HubConfigConfig.previousSigningKey": "2.0.0",
+  "leyyo.hub.HubConfigConfig.shouldFetchOnStart": "2.0.0",
+  "leyyo.hub.HubConfigConfig.signingKey": "2.0.0",
+  "leyyo.hub.HubErrorsConfig": "2.0.0",
+  "leyyo.hub.HubErrorsConfig.canWatch": "2.0.0",
+  "leyyo.hub.HubErrorsConfig.maxPerSecond": "2.0.0",
+  "leyyo.hub.HubErrorsConfig.maxWatched": "2.0.0",
+  "leyyo.hub.HubErrorsConfig.previousSigningKey": "2.0.0",
+  "leyyo.hub.HubErrorsConfig.shouldFetchOnStart": "2.0.0",
+  "leyyo.hub.HubErrorsConfig.signingKey": "2.0.0",
+  "leyyo.hub.HubErrorsConfig.windowMs": "2.0.0",
+  "leyyo.hub.HubLoggerConfig": "2.0.0",
+  "leyyo.hub.HubLoggerConfig.canSetLevels": "2.0.0",
+  "leyyo.hub.HubLoggerConfig.previousSigningKey": "2.0.0",
+  "leyyo.hub.HubLoggerConfig.shouldFetchOnStart": "2.0.0",
+  "leyyo.hub.HubLoggerConfig.signingKey": "2.0.0",
+  "leyyo.hub.HubMessagingConfig": "2.0.0",
+  "leyyo.hub.HubMessagingConfig.commands": "2.0.0"
+}

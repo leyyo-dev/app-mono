@@ -1,0 +1,8 @@
+{
+  "leyyo.web.WebConfig": "2.0.0",
+  "leyyo.web.WebConfig.llmsFull": "2.0.0",
+  "leyyo.web.WebConfig.maxAgeSeconds": "2.0.0",
+  "leyyo.web.WebConfig.securityContact": "2.0.0",
+  "leyyo.web.WebConfig.securityExpiresDays": "2.0.0",
+  "leyyo.web.WebConfig.securityPolicy": "2.0.0"
+}

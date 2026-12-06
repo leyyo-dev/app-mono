@@ -1,4 +1,5 @@
 import {
+  type HookCall,
   Injectable,
   isolated,
   OnDrain,
@@ -11,6 +12,9 @@ import { coreHooks } from './core-hooks.ts';
 import { health } from './health/health.service.ts';
 import { metrics } from './metrics/metrics.service.ts';
 import { shutdown } from './shutdown.ts';
+
+// Older Core versions still call the hooks without a startup completion predicate.
+type InfraHookCall = HookCall & { readonly isStartupComplete?: () => boolean };
 
 /** The signals that start the graceful shutdown. */
 export const SHUTDOWN_SIGNALS: readonly NodeJS.Signals[] = ['SIGTERM', 'SIGINT'];
@@ -36,9 +40,12 @@ export class InfraHost {
    * signals; its metrics go to the main thread.
    */
   @OnReady()
-  start(): void {
+  start(call?: InfraHookCall): void {
     if (isolated.isWorker) {
       return;
+    }
+    if (call?.isStartupComplete !== undefined) {
+      health.markStarted(call.isStartupComplete);
     }
     coreHooks.plug();
     metrics.start();
@@ -63,13 +70,10 @@ export class InfraHost {
     }
   }
 
-  /**
-   * Marks the service started (the startup probe turns `UP`) once every check of the start passed
-   * (`@OnServe` of `@leyyo/core`), so a start that fails never reports `UP`, not even for a moment.
-   */
+  /** Preserves startup reporting for Core versions without the lifecycle completion predicate. */
   @OnServe()
-  serve(): void {
-    if (!isolated.isWorker) {
+  serve(call?: InfraHookCall): void {
+    if (!isolated.isWorker && call?.isStartupComplete === undefined) {
       health.markStarted();
     }
   }

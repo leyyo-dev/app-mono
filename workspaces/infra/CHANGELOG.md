@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.32 (2026-12-07)
+
+Report health of infra only after startup; raise core to 2.0.168
+
 ## 2.0.31 (2026-12-04)
 
 infra: @prometheus-io/client instead of prom-client; started in @OnServe

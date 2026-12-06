@@ -17,6 +17,8 @@ import {
   health,
   HealthCheckTimeoutError,
   InfraConfig,
+  InfraController,
+  InfraHost,
   serviceDependencies,
   serviceInfoReader,
 } from '@leyyo/app-infra';
@@ -31,6 +33,32 @@ afterEach(() => {
 });
 
 describe('health checks', () => {
+  test('[app-t197] both probes wait for the startup completion predicate', async () => {
+    load();
+    let didStart = false;
+    const host = new InfraHost();
+    const probes = new InfraController();
+    const context = {
+      signal: new AbortController().signal,
+      timeoutMs: 1000,
+      isStartupComplete: () => didStart,
+    };
+    host.start({ ...context, stage: 'ready' });
+    onTestFinished(() => {
+      host.stop();
+    });
+    host.serve({ ...context, stage: 'serve' });
+
+    assert.equal(probes.startup(undefined).status, 'DOWN');
+    const before = await health.check();
+    assert.equal(before.status, 'DOWN');
+    assert.equal(before.reason, 'starting');
+
+    didStart = true;
+    assert.equal(probes.startup(undefined).status, 'UP');
+    assert.equal((await health.check()).status, 'UP');
+  });
+
   test('[app-t104] all checks up is UP; a failing non-critical one is DEGRADED, a critical one DOWN', async () => {
     load({ INFRA_CACHE_TTL_MS: '0' });
     let isCacheUp = true;
