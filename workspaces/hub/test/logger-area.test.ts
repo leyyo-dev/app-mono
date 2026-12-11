@@ -2,7 +2,7 @@ import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { config, hub, logger, systemInfo } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { hubAreas } from '@leyyo/app-hub';
+import { hubAreas, LoggerArea, type CallLevelData } from '@leyyo/app-hub';
 import { logLevels } from '@leyyo/log-levels';
 
 // The logger area feeds the OTA layer of the levels package.
@@ -164,5 +164,43 @@ describe('the logger area of the hub', () => {
     );
     testMatch.like(audited[0]?.fields, { levels: { '*': 'silent' }, reason: 'quiet' });
     await lifecycle.stop();
+  });
+
+  test('[app-t203] the call rules of the hub go to the OTA layer like the name rules; a change without them keeps them', async () => {
+    config.load({ sources: [testTool.source({ HUB_LOGGER_CAN_SET_LEVELS: 'true' })] });
+    const calls: string[] = [];
+    const area = new LoggerArea({
+      resetLevels: (layer) => calls.push(`reset ${layer}`),
+      ota: {
+        setLevels: (patch, change) => {
+          calls.push(`levels ${JSON.stringify(patch)} ${change.reason ?? ''}`);
+          return [];
+        },
+        setCallLevels: (rules: readonly CallLevelData[], change) => {
+          calls.push(`calls ${JSON.stringify(rules)} ${change.reason ?? ''}`);
+          return [];
+        },
+      },
+    }).area();
+    const lines = logger.$testCapture();
+    const rule = { when: { tenant: '42' }, level: 'debug', ttlMs: 60_000, sample: 0.1 };
+    await area.resync?.apply({ version: 1, levels: { '*': 'info' }, callLevels: [rule] });
+    const changed = area.channels?.[0];
+    await changed?.apply({ version: 2, callLevels: [], reason: 'done' });
+    await changed?.apply({ version: 3, levels: { 'test.hub.X': 'warn' } });
+    await changed?.apply({ version: 4, callLevels: 'not a list' });
+    await changed?.apply({ version: 5 });
+    testMatch.same(calls, [
+      'reset ota',
+      'levels {"*":"info"} the state at start',
+      `calls ${JSON.stringify([rule])} the state at start`,
+      'calls [] done',
+      'levels {"test.hub.X":"warn"} ',
+    ]);
+    // The audit line counts the call rules; the levels package writes them, pii values hashed.
+    testMatch.like(lines.find((l) => l.message === 'log levels change from the hub')?.fields, {
+      version: 1,
+      callLevels: 1,
+    });
   });
 });

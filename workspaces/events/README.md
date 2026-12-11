@@ -54,3 +54,19 @@ await localEvents.emit(CATALOG_CHANGED, { names: ['orders'] });
 
 The lifecycle of leyyo/core attaches the `@OnLocalEvent` methods after the bootstrap hooks and
 removes them after the drain (through `lifecycleExtensions`).
+
+A listener may take a pattern over the dotted names instead of one event, as EventEmitter2
+(`@nestjs/event-emitter`) allows: `*` is one part, `**` any number of parts, none too. The pattern
+is checked when the listener registers (`leyyo.events.local-event.invalid-pattern`), and the
+listener gets the event's name as its second argument. A failing listener of a pattern is logged
+like any other; the rest still run.
+
+```ts
+localEvents.on('leyyo.i18n.*', (data, name) => { ... });
+
+@Injectable()
+class Audit {
+  @OnLocalEvent('orders.**')
+  record(data: unknown, name: string): void { ... }
+}
+```

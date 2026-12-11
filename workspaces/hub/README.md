@@ -88,6 +88,13 @@ holds when the process exits is not sent.
 | `HUB_{AREA}_SIGNING_KEY`           | none    | the area's own signing key (`LOGGER`, `ERRORS`, `CONFIG`); `HUB_SIGNING_KEY` of `@leyyo/core` without it |
 | `HUB_{AREA}_PREVIOUS_SIGNING_KEY`  | none    | the key before it, accepted while a rotation runs                                                        |
 
+The logger area carries the call rules of `@leyyo/log-levels` (log-69) next to the name rules:
+a message of `logger.levels-changed` or `logger.levels` has `levels`, `callLevels` or both.
+`callLevels` (`{ when, level, ttlMs, sample? }` each) replaces the call rules of the OTA layer
+(`logLevels.ota.setCallLevels`, 2.0.14 and later); a change without it keeps them, and the state
+at start replaces both. The audit line counts the call rules; the levels package writes them
+itself, the values of a `pii` field hashed.
+
 The areas that change what a service does are off by default; a change they apply is written
 before it applies, at `warn`, through the audit logger `leyyo.audit.hub` (tagged `audit`). The
 messages are signed: see section 2 of `docs/design.md` and section 6.12 of `docs/hooks.md` in

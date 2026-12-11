@@ -7,7 +7,7 @@ export { HubConfigConfig } from './config/hub-config.config.ts';
 export { HubErrorsConfig } from './config/hub-errors.config.ts';
 export { errorHub, type ErrorHub, type ErrorRaised, type ErrorWatch } from './errors/error-hub.ts';
 export { HubLoggerConfig } from './config/hub-logger.config.ts';
-export { LoggerArea, type LoggerLevelsTarget } from './logger/logger-area.ts';
+export { LoggerArea, type CallLevelData, type LoggerLevelsTarget } from './logger/logger-area.ts';
 export { HubMessagingConfig } from './config/hub-messaging.config.ts';
 export { MessagingArea } from './messaging/messaging-area.ts';
 export { hubAreas, type HubAreas } from './hub-areas.ts';

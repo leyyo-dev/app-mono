@@ -57,6 +57,83 @@ describe('local events', () => {
   });
 });
 
+describe('patterns', () => {
+  test('[app-t198] * matches one part, ** any number; the listener gets the name', async () => {
+    const seen: string[] = [];
+    localEvents.on('leyyo.test.*', (_d, name) => {
+      seen.push(`one:${name}`);
+    });
+    localEvents.on('leyyo.**', (_d, name) => {
+      seen.push(`any:${name}`);
+    });
+    const stop = localEvents.on('**', (_d, name) => {
+      seen.push(`all:${name}`);
+    });
+    await localEvents.emit(CHANGED, { names: [] });
+    await localEvents.emit(defineLocalEvent('leyyo.test.deep.changed'), {});
+    await localEvents.emit(defineLocalEvent('other.changed'), {});
+    stop();
+    await localEvents.emit(defineLocalEvent('other.gone'), {});
+    testMatch.same(seen, [
+      'one:leyyo.test.catalog-changed',
+      'any:leyyo.test.catalog-changed',
+      'all:leyyo.test.catalog-changed',
+      'any:leyyo.test.deep.changed',
+      'all:leyyo.test.deep.changed',
+      'all:other.changed',
+    ]);
+    assert.equal(localEvents.count(CHANGED), 2);
+  });
+
+  test('[app-t199] a failing pattern listener is logged and the others go on', async () => {
+    const seen: string[] = [];
+    localEvents.on('leyyo.test.*', () => {
+      throw new Error('broken');
+    });
+    localEvents.on(CHANGED, () => {
+      seen.push('exact');
+    });
+    localEvents.on('**', () => {
+      seen.push('all');
+    });
+    await assert.doesNotReject(localEvents.emit(CHANGED, { names: [] }));
+    testMatch.same(seen, ['exact', 'all']);
+  });
+
+  test('[app-t200] a pattern of another form is a developer error when the listener registers', () => {
+    for (const pattern of ['leyyo.*x', 'leyyo..*', 'Leyyo.*', 'leyyo.***', 'changed', '']) {
+      assert.throws(() => localEvents.on(pattern, () => undefined), DeveloperError, pattern);
+    }
+    assert.throws(() => {
+      @Injectable()
+      class Bad {
+        @OnLocalEvent('leyyo.test.?')
+        clear(): void {
+          return undefined;
+        }
+      }
+      return Bad;
+    }, DeveloperError);
+  });
+
+  test('[app-t201] @OnLocalEvent takes a pattern; the method gets the data and the name', async () => {
+    const seen: string[] = [];
+    @Injectable()
+    class Audit {
+      @OnLocalEvent('leyyo.test.*')
+      record(_data: unknown, name: string): void {
+        seen.push(name);
+      }
+    }
+    const lifecycle = testTool.lifecycle([Audit]);
+    await lifecycle.start();
+    await localEvents.emit(CHANGED, { names: [] });
+    await lifecycle.stop();
+    await localEvents.emit(CHANGED, { names: [] });
+    testMatch.same(seen, ['leyyo.test.catalog-changed']);
+  });
+});
+
 describe('@OnLocalEvent', () => {
   test('[app-t75] the lifecycle attaches the methods before the ready hooks and removes them at stop', async () => {
     const seen: string[] = [];

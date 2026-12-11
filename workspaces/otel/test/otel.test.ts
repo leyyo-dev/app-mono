@@ -22,7 +22,7 @@ import {
   transportPolicy,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { SpanKind, SpanStatusCode, trace } from '@opentelemetry/api';
+import { context, ROOT_CONTEXT, SpanKind, SpanStatusCode, trace } from '@opentelemetry/api';
 import { InMemorySpanExporter } from '@opentelemetry/sdk-trace';
 import { OtelConfig, OtelHost, otelInstrumentations } from '@leyyo/app-otel';
 
@@ -208,6 +208,38 @@ describe('spans of the calls', () => {
     const [inner, outer] = exporter.getFinishedSpans();
     assert.equal(inner?.name, 'resolver');
     assert.equal(inner.parentSpanContext?.spanId, outer?.spanContext().spanId);
+  });
+  test('[app-t204] the caller of a message wins over a span of another trace; one of its own trace stays the parent', async () => {
+    const exporter = open();
+    const tracer = trace.getTracer('otel-test');
+    const fromCaller = (): void => {
+      propagation.fromHeaders({ traceparent: `00-${CALLER_TRACE}-${CALLER_SPAN}-01` });
+    };
+    // The span around a poll loop belongs to a trace of its own.
+    const loop = tracer.startSpan('poll loop');
+    await context.with(trace.setSpan(context.active(), loop), () =>
+      plan('get').invoke({}, fromCaller),
+    );
+    loop.end();
+    // The server span of the HTTP instrumentation continues the caller's trace.
+    const callerContext = trace.setSpanContext(ROOT_CONTEXT, {
+      traceId: CALLER_TRACE,
+      spanId: CALLER_SPAN,
+      traceFlags: 1,
+      isRemote: true,
+    });
+    const server = tracer.startSpan('GET', { kind: SpanKind.SERVER }, callerContext);
+    await context.with(trace.setSpan(context.active(), server), () =>
+      plan('get').invoke({}, fromCaller),
+    );
+    server.end();
+    const [joined, , below] = exporter.getFinishedSpans();
+    assert.equal(joined?.spanContext().traceId, CALLER_TRACE);
+    assert.equal(joined.parentSpanContext?.spanId, CALLER_SPAN);
+    assert.equal(joined.kind, SpanKind.SERVER);
+    assert.equal(below?.spanContext().traceId, CALLER_TRACE);
+    assert.equal(below.parentSpanContext?.spanId, server.spanContext().spanId);
+    assert.equal(below.kind, SpanKind.INTERNAL);
   });
 });
 

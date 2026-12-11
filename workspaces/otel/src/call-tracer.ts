@@ -112,10 +112,14 @@ class OtelCallTracer implements CallTracer {
 
   start(name: string, kind: string, parent: unknown): TraceSpan {
     const active = context.active();
-    const outer = trace.getSpan(active);
-    // A span of an instrumentation below the transport (the HTTP server span) is the parent; it
-    // already continues the caller's trace. Else the caller's context read from the headers.
-    const base = outer !== undefined || !this._isContext(parent) ? active : parent;
+    const caller = this._isContext(parent) ? parent : undefined;
+    const below = trace.getSpan(active);
+    // A span of an instrumentation below the transport is the parent when it continues the
+    // caller's trace already (the HTTP server span read the same `traceparent`). One of another
+    // trace (the span around a pg-boss or Kafka poll loop) loses to the caller's context read from
+    // the message, so a job joins its producer's trace.
+    const outer = below !== undefined && this._continues(below, caller) ? below : undefined;
+    const base = outer !== undefined || caller === undefined ? active : caller;
     const spanKind =
       outer !== undefined
         ? SpanKind.INTERNAL
@@ -143,6 +147,12 @@ class OtelCallTracer implements CallTracer {
       return undefined;
     }
     return { traceId: span.traceId, spanId: span.spanId };
+  }
+
+  /** Whether the active span carries on the caller's trace, or there is no caller to join. */
+  private _continues(span: Span, caller: Context | undefined): boolean {
+    const wanted = caller === undefined ? undefined : trace.getSpanContext(caller);
+    return wanted === undefined || span.spanContext().traceId === wanted.traceId;
   }
 
   /** Whether a value is a context of OpenTelemetry. */
