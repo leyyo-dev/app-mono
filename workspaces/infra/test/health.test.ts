@@ -87,6 +87,27 @@ describe('health checks', () => {
     assert.ok(!('error' in (down.components['db'] ?? {})));
   });
 
+  test('[app-t205] a failing check is warned once per outage, and said again when it passes', async () => {
+    load({ INFRA_CACHE_TTL_MS: '0' });
+    const lines = logger.$testCapture();
+    let isDbUp = false;
+    health.register({
+      name: 'db',
+      check: () => (isDbUp ? Promise.resolve() : Promise.reject(new Error('no db'))),
+    });
+    for (let probe = 0; probe < 3; probe++) {
+      await health.check();
+    }
+    isDbUp = true;
+    await health.check();
+    isDbUp = false;
+    await health.check();
+    testMatch.same(
+      lines.filter((l) => l.level !== 'debug').map((l) => l.message),
+      ['a health check failed', 'a health check passes again', 'a health check failed'],
+    );
+  });
+
   test('[app-t105] a check that runs out of time is DOWN and its signal is aborted', async () => {
     load({ INFRA_CACHE_TTL_MS: '0' });
     let reason: unknown;

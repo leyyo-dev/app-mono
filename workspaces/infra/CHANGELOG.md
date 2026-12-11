@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.33 (2026-12-11)
+
+app-infra: a failing health check is warned once per outage and said again when it passes
+
 ## 2.0.32 (2026-12-07)
 
 Report health of infra only after startup; raise core to 2.0.168

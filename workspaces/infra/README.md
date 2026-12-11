@@ -128,7 +128,9 @@ health.register({
 A check that throws is `DOWN`; one that resolves is `UP`, or gives `{ status, details }`. A
 failing critical check (the default) makes the service `DOWN`, a non-critical one `DEGRADED`.
 Keep checks cheap, a ping or a trivial query, and let them throw instead of logging: the service
-logs the error of a failing check.
+logs the error of a failing check once per outage (`warn`, "a health check failed"; the probes
+after it at `debug`) and says when it passes again (`info`), so a probe every few seconds during
+an outage writes one line, not one per probe (app-t205).
 
 The data-source packages register a non-critical check per connection with its `connection`
 (`connections` of `@leyyo/core`): the report then shows `required` (false when its setup said

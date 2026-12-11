@@ -92,6 +92,8 @@ class HealthServiceImpl implements HealthService {
   private _shutdownReason: string | undefined;
   private _cached: { report: HealthReport; expiresAt: number } | undefined;
   private _pending: Promise<HealthReport> | undefined;
+  /** The checks that failed last time: a failure is logged when a check starts failing, not on every probe. */
+  private readonly _failing = new Set<string>();
 
   get isStarted(): boolean {
     return this._startupComplete?.() ?? false;
@@ -144,6 +146,7 @@ class HealthServiceImpl implements HealthService {
     this._shutdownReason = undefined;
     this._cached = undefined;
     this._pending = undefined;
+    this._failing.clear();
   }
 
   async check(): Promise<HealthReport> {
@@ -204,10 +207,19 @@ class HealthServiceImpl implements HealthService {
       if (result?.details !== undefined) {
         report.details = result.details;
       }
+      if (this._failing.delete(check.name)) {
+        log.info('a health check passes again', { check: check.name });
+      }
     } catch (e) {
       // The report may be public (`/infra/ready` with `INFRA_PUBLIC_READY_DETAILS`); the error of
-      // a driver may name hosts, users or queries, so it goes to the log only.
-      log.warn('a health check failed', e, { check: check.name });
+      // a driver may name hosts, users or queries, so it goes to the log only. Once per outage:
+      // a probe every few seconds would repeat it (vs-nestjs, 2026-12-11).
+      if (!this._failing.has(check.name)) {
+        this._failing.add(check.name);
+        log.warn('a health check failed', e, { check: check.name });
+      } else {
+        log.debug('a health check still fails', e, { check: check.name });
+      }
       report = { status: 'DOWN', critical, durationMs: 0 };
     }
     report.durationMs = Math.round((performance.now() - startedAt) * 100) / 100;
