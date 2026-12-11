@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.21 (2026-12-11)
+
+app-otel: queue and delayed jobs are consumer spans (common-1760)
+
 ## 2.0.20 (2026-12-11)
 
 app: wildcard event listeners, traceparent parent wins, call levels over the hub

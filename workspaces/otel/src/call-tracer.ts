@@ -25,7 +25,7 @@ const TRACER_NAME = '@leyyo/app-otel';
 /** Context kinds whose calls come from another process. */
 const SERVER_KINDS: ReadonlySet<string> = new Set(['http', 'graphql', 'grpc', 'ws']);
 /** Context kinds whose calls are messages. */
-const CONSUMER_KINDS: ReadonlySet<string> = new Set(['event']);
+const CONSUMER_KINDS: ReadonlySet<string> = new Set(['event', 'queue', 'delayed']);
 
 /** Reads the headers of a transport, which may hold lists. */
 const getter: TextMapGetter<HeaderBag> = {
