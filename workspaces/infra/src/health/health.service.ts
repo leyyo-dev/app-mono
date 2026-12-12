@@ -1,5 +1,6 @@
 import { performance } from 'node:perf_hooks';
 import { config, DeveloperError, logger, testResets, type Connection } from '@leyyo/core';
+import { httpServer } from '@leyyo/server';
 import { InfraConfig } from '../config/infra.config.ts';
 import { ComponentStatusItems, type ComponentStatus } from './component-status.ts';
 import { HealthCheckTimeoutError } from './health-check-timeout.error.ts';
@@ -64,7 +65,10 @@ const CHECK_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
  * The infra endpoints and the lifecycle use the shared instance, `health`.
  */
 export interface HealthService {
-  /** Whether the application has started (the startup probe). */
+  /**
+   * Whether the application has started (the startup probe), with its routes warmed up when the
+   * HTTP server warms them (`SERVER_SHOULD_WARM_UP`).
+   */
   readonly isStarted: boolean;
   /** Whether the service is going down; every report is then `DOWN`. */
   readonly isShuttingDown: boolean;
@@ -96,7 +100,8 @@ class HealthServiceImpl implements HealthService {
   private readonly _failing = new Set<string>();
 
   get isStarted(): boolean {
-    return this._startupComplete?.() ?? false;
+    // `SERVER_SHOULD_WARM_UP`: the routes are warmed up first, so no request competes with it.
+    return (this._startupComplete?.() ?? false) && httpServer.isWarm;
   }
 
   get isShuttingDown(): boolean {

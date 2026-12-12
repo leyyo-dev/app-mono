@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, onTestFinished, test } from 'vitest';
+import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
   backgroundWork,
@@ -13,6 +13,7 @@ import {
   systemInfo,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
+import { httpServer } from '@leyyo/server';
 import {
   health,
   HealthCheckTimeoutError,
@@ -216,6 +217,19 @@ describe('health checks', () => {
     finish();
     await backgroundWork.settle();
     assert.equal(serviceInfoReader.read().backgroundWorkPending, 0);
+  });
+
+  test('[app-t206] the startup probe waits for the warm-up of the routes (SERVER_SHOULD_WARM_UP)', () => {
+    load();
+    health.markStarted();
+    const warm = vi.spyOn(httpServer, 'isWarm', 'get').mockReturnValue(false);
+    onTestFinished(() => {
+      warm.mockRestore();
+      health.$testReset();
+    });
+    assert.equal(health.isStarted, false);
+    warm.mockReturnValue(true);
+    assert.equal(health.isStarted, true);
   });
 
   test('[app-t110] $testReset forgets the checks, the cached report and the state', async () => {

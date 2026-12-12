@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.34 (2026-12-12)
+
+infra: the startup probe waits for the warm-up of the routes (server-537)
+
 ## 2.0.33 (2026-12-11)
 
 app-infra: a failing health check is warned once per outage and said again when it passes

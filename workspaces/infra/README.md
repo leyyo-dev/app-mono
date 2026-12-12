@@ -55,6 +55,10 @@ with `k8s`), `INFRA_METRICS_PATH` (`infra/metrics`) the metrics, which Prometheu
 OpenTelemetry Collector (its `prometheus` receiver) scrape. Change the probes and the scrape config
 with them.
 
+With `SERVER_SHOULD_WARM_UP=true` of `@leyyo/server`, `/startup` (and `/ready`) answer 503 until
+the server has warmed up its routes after `listen` (`httpServer.isWarm`), so Kubernetes sends no
+request that would compete with the warm-up.
+
 Never expose them through the public gateway.
 
 Who may read the metrics is `metricsAccess`: by default the bearer token of `INFRA_METRICS_TOKEN`
