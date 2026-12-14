@@ -88,6 +88,11 @@ holds when the process exits is not sent.
 | `HUB_{AREA}_SIGNING_KEY`           | none    | the area's own signing key (`LOGGER`, `ERRORS`, `CONFIG`); `HUB_SIGNING_KEY` of `@leyyo/core` without it |
 | `HUB_{AREA}_PREVIOUS_SIGNING_KEY`  | none    | the key before it, accepted while a rotation runs                                                        |
 
+The broadcast reader of a pod reads only the messages sent after it joined, so a change sent while
+the pod starts (a log level, a watched error, a config value) reaches it only through the fetch of
+`*_SHOULD_FETCH_ON_START`, which the central application answers; without an answer such a change
+is lost until it is sent again.
+
 The logger area carries the call rules of `@leyyo/log-levels` (log-69) next to the name rules:
 a message of `logger.levels-changed` or `logger.levels` has `levels`, `callLevels` or both.
 `callLevels` (`{ when, level, ttlMs, sample? }` each) replaces the call rules of the OTA layer

@@ -69,6 +69,7 @@ describe('the start', () => {
     testMatch.like(connections.find('config-server', 'main'), {
       isUp: false,
       isRequired: false,
+      direction: 'outbound',
     });
     server.isDown = false;
     await vi.advanceTimersByTimeAsync(1000);

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.35 (2026-12-14)
+
+Open the config server connection as outbound (common-1687); name the standards with @see tags (common-155); notes on the hub's start fetch and coreVersion (common-1496)
+
 ## 2.0.34 (2026-12-12)
 
 infra: the startup probe waits for the warm-up of the routes (server-537)

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.24 (2026-12-14)
+
+Open the config server connection as outbound (common-1687); name the standards with @see tags (common-155); notes on the hub's start fetch and coreVersion (common-1496)
+
 ## 2.0.23 (2026-12-11)
 
 app: wildcard event listeners, traceparent parent wins, call levels over the hub

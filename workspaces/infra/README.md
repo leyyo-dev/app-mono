@@ -82,7 +82,7 @@ The metrics include the HTTP requests the service answered, measured by `@leyyo/
 `InfraHost` attaches them when the application gets ready.
 
 `/infra/info` answers `ServiceInfo` (`serviceInfoReader.read()`): the name and version of the
-service, the version of `@leyyo/core`, the environment, the region, the commit and the build
+service, the version of `@leyyo/core` the process loaded (from its package.json, never a range), the environment, the region, the commit and the build
 time, the pod, its node, namespace and address (`NODE_NAME`, `POD_NAMESPACE`, `POD_IP`, given by
 the Downward API in the Deployment), the start, the uptime, the stage (`starting`, `ready`,
 `draining`) and `backgroundWorkPending`: how many works deferred after their answer

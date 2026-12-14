@@ -78,7 +78,10 @@ const FILES: readonly { path: string; contentType: string; kind: DefaultKind }[]
   { path: '/.well-known/api-catalog', contentType: LINKSET, kind: 'api-catalog' },
 ];
 
-/** An API is not indexed (RFC 9309). */
+/**
+ * An API is not indexed (RFC 9309).
+ * @see RFC 9309 2.2.2
+ */
 const ROBOTS = 'User-agent: *\nDisallow: /\n';
 
 const PACKAGE = '@leyyo/app-web';
@@ -167,7 +170,10 @@ class WebFilesImpl implements WebFiles {
     }
   }
 
-  /** The llms.txt of the service (llmstxt.org): its name, text, version and API documents. */
+  /**
+   * The llms.txt of the service (llmstxt.org): its name, text, version and API documents.
+   * @see llms.txt (llmstxt.org)
+   */
   private _llms(isFull: boolean): string {
     const name = systemInfo.serviceName ?? systemInfo.name ?? 'service';
     const title = config.isLoaded ? config.get(CommonConfig).title : undefined;
@@ -226,6 +232,8 @@ class WebFilesImpl implements WebFiles {
   /**
    * The API catalog of RFC 9727, a linkset (RFC 9264): the API of the service as an `item`, and
    * its served documents as `service-desc`. The links are paths of this host.
+   * @see RFC 9727
+   * @see RFC 9264
    */
   private _apiCatalog(): string {
     const base = provider.find(HttpServerProvider)?.contextPath ?? '';

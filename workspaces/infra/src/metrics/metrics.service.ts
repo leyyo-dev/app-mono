@@ -22,7 +22,10 @@ export interface MetricsService {
    * is off, the Node.js process metrics. The lifecycle does it once the config is loaded.
    */
   start(): void;
-  /** The metrics in the Prometheus text format. */
+  /**
+   * The metrics in the Prometheus text format.
+   * @see Prometheus exposition format
+   */
   render(): Promise<string>;
   /**
    * A counter, e.g. `orders_created_total`.

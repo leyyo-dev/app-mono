@@ -111,6 +111,8 @@ class ConfigServerImpl implements ConfigServer {
     await connections.open({
       area: AREA,
       name: NAME,
+      // The client only asks the config server (common-1687).
+      direction: 'outbound',
       open: async () => {
         const values = await this._fetch(options);
         this._version = values.version;

@@ -20,6 +20,9 @@ const API_CATALOG = '/.well-known/api-catalog';
  * the body; the API catalog also carries `Link: </.well-known/api-catalog>; rel="api-catalog"`
  * (RFC 9727). Behind the path of a gateway a crawler never reads them; they count where the
  * service is the root of its own host.
+ * @see RFC 9309 2.3
+ * @see RFC 9727
+ * @see llms.txt (llmstxt.org)
  */
 @Injectable()
 export class WebHost {

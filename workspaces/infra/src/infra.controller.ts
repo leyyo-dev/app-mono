@@ -112,6 +112,7 @@ export class InfraMetricsController {
   /**
    * The metrics in the Prometheus text format, when `metricsAccess` allows the call (the bearer
    * token of `INFRA_METRICS_TOKEN` by default).
+   * @see Prometheus exposition format
    * @throws {MetricsUnauthorizedError} when it refuses, with its challenge in `WWW-Authenticate`.
    */
   @Get()
