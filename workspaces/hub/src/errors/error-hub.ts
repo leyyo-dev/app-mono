@@ -424,11 +424,15 @@ class ErrorHubImpl implements ErrorHub {
       isList(value['on']) &&
       isList(value['off']) &&
       hubData.hasTexts(value, ['service']) &&
-      (value['version'] === undefined || typeof value['version'] === 'number')
+      (value['version'] === undefined || isVersion(value['version']))
       ? value
       : undefined;
   }
 }
+
+/** A version of the hub's messages: a whole number from 0, as `hubData.isVersioned` takes (app-9). */
+const isVersion = (value: unknown): boolean =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 
 const errorHubImpl = new ErrorHubImpl();
 

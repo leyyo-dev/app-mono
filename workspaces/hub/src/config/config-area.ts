@@ -109,19 +109,32 @@ export class ConfigArea {
       config: keysOf(values.config),
       ...(values.settings === undefined ? {} : { settings: keysOf(values.settings) }),
     });
+    // Marked first, so the same version delivered again while it applies is skipped; put back
+    // when the apply throws, so the version comes again on the next resync (app-9).
+    const previous = this._applied;
     this._applied = values.version;
     const options = {
       actor: values.actor ?? 'hub',
       ...(values.reason === undefined ? {} : { reason: values.reason }),
+      version: values.version,
     };
     const results: ConfigSectionResult[] = [];
-    if (values.config !== undefined) {
-      results.push(...this._resultsOf('config', await this._config.apply(values.config, options)));
-    }
-    if (values.settings !== undefined && this._settings !== undefined) {
-      results.push(
-        ...this._resultsOf('settings', await this._settings.apply(values.settings, options)),
-      );
+    try {
+      if (values.config !== undefined) {
+        results.push(
+          ...this._resultsOf('config', await this._config.apply(values.config, options)),
+        );
+      }
+      if (values.settings !== undefined && this._settings !== undefined) {
+        results.push(
+          ...this._resultsOf('settings', await this._settings.apply(values.settings, options)),
+        );
+      }
+    } catch (e) {
+      if (this._applied === values.version) {
+        this._applied = previous;
+      }
+      throw e;
     }
     const transport = hub.transportOf('config');
     if (transport === undefined || results.length === 0) {

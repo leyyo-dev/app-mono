@@ -61,6 +61,10 @@ configServer.use({ client: 'config-server', environment: 'prod' });
   `config server down` once and tries again in the background (an optional connection); once it
   answers, its values are applied like a change while running, with the `actor` the server sends
   (`config-server` when it sends none).
+  Its version goes with them: values of a version not above one the hub applied meanwhile are
+  skipped, so a late answer never undoes a newer change (`version` of `configChanges.apply`).
+- An answer that is not the values of a service (`null`, a version that is no whole number from 0) is a `ConfigServerAnswerError` (502): the service goes on below the server and tries again,
+  as when it is down.
 - This client only reads the values at start (and again once the server returns). Changes while
   running and the results of every pod travel on the hub, through the config area of
   `@leyyo/app-hub` (`hubAreas.config`, `config.values-changed` and `config.results`), not through

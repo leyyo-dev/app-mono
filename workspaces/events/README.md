@@ -52,6 +52,10 @@ class TextCache {
 await localEvents.emit(CATALOG_CHANGED, { names: ['orders'] });
 ```
 
+`emit` waits for each listener at most `LOCAL_EVENT_TIMEOUT_MS` (30 s), or the `timeoutMs` it is
+given (`emit(event, data, { timeoutMs: 5000 })`): a listener that takes longer is logged with a
+`LocalEventTimeoutError` and left running, so a hung listener never holds the one who emits.
+
 The lifecycle of leyyo/core attaches the `@OnLocalEvent` methods after the bootstrap hooks and
 removes them after the drain (through `lifecycleExtensions`).
 

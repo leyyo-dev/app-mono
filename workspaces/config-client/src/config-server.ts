@@ -2,6 +2,7 @@ import { connections, DeveloperError, logger, systemInfo } from '@leyyo/core';
 import { configChanges, settingsChanges } from '@leyyo/app-config';
 import type { ConfigServerValues } from '@leyyo/app-types';
 import { httpClients } from '@leyyo/http';
+import { ConfigServerAnswerError } from './config-server-answer.error.ts';
 import { ConfigServerUnavailableError } from './config-server-unavailable.error.ts';
 
 /** The area and the name of the connection to the config server, in `connections`. */
@@ -133,7 +134,7 @@ class ConfigServerImpl implements ConfigServer {
 
   /**
    * One call to the server.
-   * @throws {DeveloperError} `leyyo.config.server.invalid-answer` for an answer that is not values.
+   * @throws {ConfigServerAnswerError} for an answer that is not values (`null` too).
    */
   private async _fetch(options: Required<ConfigServerOptions>): Promise<ConfigServerValues> {
     const reply = await httpClients
@@ -141,32 +142,31 @@ class ConfigServerImpl implements ConfigServer {
       .get(`/services/${encodeURIComponent(options.service)}/values`, {
         query: { environment: options.environment },
       });
-    const body = reply.body as Partial<ConfigServerValues> | undefined;
+    const body = reply.body as Partial<ConfigServerValues> | null | undefined;
     const isSections = (v: unknown): boolean =>
       v === undefined || (typeof v === 'object' && v !== null && !Array.isArray(v));
     if (
       typeof body !== 'object' ||
-      typeof body.version !== 'number' ||
+      body === null ||
+      !Number.isSafeInteger(body.version) ||
+      (body.version ?? -1) < 0 ||
       !isSections(body.config) ||
       !isSections(body.settings)
     ) {
-      throw new DeveloperError(
-        'leyyo.config.server.invalid-answer',
-        'The config server answered something that is not the values of a service',
-        {
-          client: options.client,
-          service: options.service,
-          hint: 'The answer is ConfigServerValues of @leyyo/app-types: { version, config, settings }.',
-          fix: 'Point the HTTP client at the config server, or fix the answer of the server.',
-        },
-      );
+      throw new ConfigServerAnswerError({ client: options.client, service: options.service });
     }
     return body as ConfigServerValues;
   }
 
   /** The values of a server that came back after the start, applied like a change while running. */
   private async _applyLate(values: ConfigServerValues): Promise<void> {
-    const options = { actor: values.actor ?? AREA, reason: 'the config server is back' };
+    // The version keeps a newer change of the hub, applied while the server was down, from being
+    // undone by these older values (app-9).
+    const options = {
+      actor: values.actor ?? AREA,
+      reason: 'the config server is back',
+      version: values.version,
+    };
     log.info('config server back', { version: values.version });
     if (values.config !== undefined) {
       await configChanges.apply(values.config, options);

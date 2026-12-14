@@ -89,11 +89,12 @@ export class LoggerArea {
               return;
             }
             this._audit(levels, 'a change');
-            this._applied = levels.version;
             this._apply(levels, {
               actor: 'hub',
               ...(levels.reason === undefined ? {} : { reason: levels.reason }),
             });
+            // Marked once applied: a version whose rules were refused comes again (app-9).
+            this._applied = levels.version;
           },
         },
       ],
@@ -108,9 +109,9 @@ export class LoggerArea {
           }
           // The whole state: the hub owns the levels set over the air.
           this._audit(levels, 'the state at start');
-          this._applied = levels.version;
           this._target.resetLevels('ota');
           this._apply(levels, { actor: 'hub', reason: 'the state at start' });
+          this._applied = levels.version;
         },
       },
     };

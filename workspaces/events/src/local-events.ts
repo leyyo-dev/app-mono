@@ -8,6 +8,22 @@ import {
   testResets,
   type AnyClass,
 } from '@leyyo/core';
+import { LocalEventTimeoutError } from './local-event-timeout.error.ts';
+
+/**
+ * How long `emit` waits for one listener by default (app-9): a listener that hangs never holds the
+ * one who emits, such as the hub handing a change down.
+ */
+export const LOCAL_EVENT_TIMEOUT_MS = 30_000;
+
+/** The longest delay a timer of Node waits; a longer one fires after 1 ms. */
+const MAX_TIMER_MS = 2_147_483_647;
+
+/** Options of `emit`. */
+export interface EmitOptions {
+  /** How long to wait for each listener, in milliseconds; `LOCAL_EVENT_TIMEOUT_MS` by default. */
+  readonly timeoutMs?: number;
+}
 
 /** A name of a local event: dotted, every part kebab-case (`leyyo.i18n.catalog-changed`). */
 const NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*(\.[a-z][a-z0-9]*(-[a-z0-9]+)*)+$/;
@@ -51,10 +67,12 @@ export interface LocalEvents {
   on(pattern: string, listener: LocalListener<unknown>): () => void;
   /**
    * Calls every listener of the event, all at once, in the context of the caller, and resolves
-   * when all of them are done. A listener that fails is logged (`error`) and the others go on;
-   * `emit` itself never rejects. Without listeners it does nothing.
+   * when all of them are done, waiting for each at most `timeoutMs` (`LOCAL_EVENT_TIMEOUT_MS`):
+   * one that takes longer is logged with a `LocalEventTimeoutError` (`error`) and left running. A
+   * listener that fails is logged (`error`) and the others go on; `emit` itself never rejects.
+   * Without listeners it does nothing.
    */
-  emit<D>(event: LocalEvent<D>, data: D): Promise<void>;
+  emit<D>(event: LocalEvent<D>, data: D, options?: EmitOptions): Promise<void>;
   /** The number of listeners of the event, those of the patterns that match it included. */
   count(event: LocalEvent<unknown>): number;
   /** Removes every listener. Only for tests. */
@@ -97,17 +115,39 @@ class LocalEventsImpl implements LocalEvents {
     };
   }
 
-  async emit<D>(event: LocalEvent<D>, data: D): Promise<void> {
+  async emit<D>(event: LocalEvent<D>, data: D, options?: EmitOptions): Promise<void> {
     const listeners = this._listenersOf(event.name);
     if (listeners.length === 0) {
       return;
     }
+    const timeoutMs = Math.min(
+      Math.max(1, options?.timeoutMs ?? LOCAL_EVENT_TIMEOUT_MS),
+      MAX_TIMER_MS,
+    );
     await Promise.all(
       listeners.map(async (listener) => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const late = new Promise<'late'>((resolve) => {
+          timer = setTimeout(() => {
+            resolve('late');
+          }, timeoutMs);
+        });
         try {
-          await listener(data, event.name);
+          const end = await Promise.race([
+            Promise.resolve().then(() => listener(data, event.name)),
+            late,
+          ]);
+          if (end === 'late') {
+            log.error(
+              'a local event listener timed out',
+              new LocalEventTimeoutError({ event: event.name, timeoutMs }),
+              { event: event.name },
+            );
+          }
         } catch (e) {
           log.error('a local event listener failed', BaseError.cast(e), { event: event.name });
+        } finally {
+          clearTimeout(timer);
         }
       }),
     );

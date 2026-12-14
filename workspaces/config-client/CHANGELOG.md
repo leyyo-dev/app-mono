@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.19 (2026-12-14)
+
+Check the config server's answer and versions, apply hub versions once applied, bound local event listeners (app-9)
+
 ## 2.0.18 (2026-12-14)
 
 Open the config server connection as outbound (common-1687); name the standards with @see tags (common-155); notes on the hub's start fetch and coreVersion (common-1496)

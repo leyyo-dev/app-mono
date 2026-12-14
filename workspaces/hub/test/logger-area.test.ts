@@ -203,4 +203,40 @@ describe('the logger area of the hub', () => {
       callLevels: 1,
     });
   });
+
+  test('[app-t211] a version whose levels fail to apply is not marked: the same version applies when it comes again', async () => {
+    config.load({
+      sources: [
+        testTool.source({
+          HUB_LOGGER_SHOULD_FETCH_ON_START: 'false',
+          HUB_LOGGER_CAN_SET_LEVELS: 'true',
+        }),
+      ],
+    });
+    logger.named('test.hub.Refunds').isEnabled('info');
+    const transport = testTool.transport();
+    hub.use(transport);
+    const lifecycle = testTool.lifecycle();
+    await lifecycle.start();
+    const levelsChanged = transport.handlers.get('logger.levels-changed');
+    const setLevels = logLevels.ota.setLevels.bind(logLevels.ota);
+    let shouldFail = true;
+    logLevels.ota.setLevels = (levels, change) => {
+      if (shouldFail) {
+        shouldFail = false;
+        throw new TypeError('the levels package is not ready');
+      }
+      return setLevels(levels, change);
+    };
+    try {
+      await Promise.resolve(
+        levelsChanged?.({ version: 5, levels: { 'test.hub.Refunds': 'warn' } }),
+      ).catch(() => undefined);
+      await levelsChanged?.({ version: 5, levels: { 'test.hub.Refunds': 'warn' } });
+      assert.equal(logLevels.match('test.hub.Refunds').level, 'warn');
+    } finally {
+      logLevels.ota.setLevels = setLevels;
+      await lifecycle.stop();
+    }
+  });
 });

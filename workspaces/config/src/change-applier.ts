@@ -33,6 +33,12 @@ export interface ChangeOptions {
   readonly isRotation?: boolean;
   /** Where `@OnConfigChange` classes come from; the container of the lifecycle by default. */
   readonly container?: Container;
+  /**
+   * The version of the values, when their source counts them (the config server and the hub's
+   * config area share one count, app-9): values of a version not above the highest applied are
+   * skipped, so values that arrive late never undo a newer change. Without it the change applies.
+   */
+  readonly version?: number;
 }
 
 /** The changed fields with their values; secrets masked. */
@@ -100,9 +106,12 @@ export interface ChangeApplier {
    * listeners run, then the section's, each awaited; a failing one, or one that takes longer than
    * `CONFIG_CHANGES_HANDLER_TIMEOUT_MS` (30 s by default), puts the section back and the next
    * change of the section goes on. Never throws for the data: each section's end is in the
-   * results, logged and audited.
+   * results, logged and audited. Values with a `version` not above the highest applied are
+   * skipped (no results, one `info` line).
    */
   apply(values: ChangeValues, options: ChangeOptions): Promise<readonly ChangeResult[]>;
+  /** The highest `version` of the values applied; `undefined` before any with a version. */
+  readonly version: number | undefined;
   /** The sections a change may name, with their fields: sealed, secret, open. */
   schema(container?: Container): readonly SchemaSection[];
   /** The changes that reached the values, oldest first; the newest `CHANGE_AUDIT_LIMIT` of them. */
@@ -139,6 +148,7 @@ export class ChangeApplierImpl implements ChangeApplier {
   private readonly _queues = new Map<string, Promise<unknown>>();
   private _remotes: readonly RemoteValuesSource[] = [];
   private _container: Container | undefined;
+  private _version: number | undefined;
   private readonly _log: Logger;
 
   /**
@@ -157,7 +167,23 @@ export class ChangeApplierImpl implements ChangeApplier {
     return this._audit;
   }
 
+  get version(): number | undefined {
+    return this._version;
+  }
+
   apply(values: ChangeValues, options: ChangeOptions): Promise<readonly ChangeResult[]> {
+    const version = options.version;
+    if (version !== undefined) {
+      if (this._version !== undefined && version <= this._version) {
+        this._log.info('older values skipped', {
+          version,
+          applied: this._version,
+          actor: options.actor,
+        });
+        return Promise.resolve([]);
+      }
+      this._version = version;
+    }
     const access = this._access();
     const sections = access.sections();
     return Promise.all(
@@ -233,6 +259,7 @@ export class ChangeApplierImpl implements ChangeApplier {
     this._queues.clear();
     this._remotes = [];
     this._container = undefined;
+    this._version = undefined;
   }
 
   private _containerOf(options?: ChangeOptions): Container {

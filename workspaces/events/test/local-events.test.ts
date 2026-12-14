@@ -1,8 +1,13 @@
 import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { DeveloperError, Injectable, OnReady, runInScope, asl } from '@leyyo/core';
+import { DeveloperError, Injectable, OnReady, runInScope, asl, logger } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { defineLocalEvent, localEvents, OnLocalEvent } from '@leyyo/app-events';
+import {
+  defineLocalEvent,
+  LOCAL_EVENT_TIMEOUT_MS,
+  localEvents,
+  OnLocalEvent,
+} from '@leyyo/app-events';
 
 const CHANGED = defineLocalEvent<{ names: string[] }>('leyyo.test.catalog-changed');
 
@@ -171,5 +176,34 @@ describe('@OnLocalEvent', () => {
       return Bad;
     });
     assert.throws(call, DeveloperError);
+  });
+
+  test('[app-t210] emit waits for a listener at most its time; a hung one is logged and left running', async () => {
+    vi.useFakeTimers();
+    try {
+      const lines = logger.$testCapture();
+      const seen: string[] = [];
+      localEvents.on(CHANGED, () => new Promise<void>(() => undefined));
+      localEvents.on(CHANGED, () => {
+        seen.push('quick');
+      });
+      const emitted = localEvents.emit(CHANGED, { names: ['a'] }, { timeoutMs: 50 });
+      let isDone = false;
+      void emitted.then(() => {
+        isDone = true;
+      });
+      await vi.advanceTimersByTimeAsync(49);
+      assert.equal(isDone, false);
+      await vi.advanceTimersByTimeAsync(1);
+      await emitted;
+      testMatch.same(seen, ['quick']);
+      testMatch.like(lines.find((l) => l.message === 'a local event listener timed out')?.error, {
+        name: 'leyyo.events.LocalEventTimeoutError',
+      });
+      assert.equal(LOCAL_EVENT_TIMEOUT_MS, 30_000);
+    } finally {
+      vi.useRealTimers();
+      logger.$testReset();
+    }
   });
 });

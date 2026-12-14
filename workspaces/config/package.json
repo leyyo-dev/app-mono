@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/app-config",
-  "version": "2.0.22",
+  "version": "2.0.23",
   "description": "Changes of config and settings while running for the Leyyo platform: applies pushed values to the fields that listen (onChange), checks them, runs the listeners, rolls back, rotates secrets, keeps an audit, loads remote sources and watches the settings files",
   "keywords": [
     "leyyo",

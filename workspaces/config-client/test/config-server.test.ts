@@ -1,6 +1,6 @@
 import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { Config, config, ConfigKey, connections, Field, provider } from '@leyyo/core';
+import { Config, config, ConfigKey, connections, Field, logger, provider } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { configChanges } from '@leyyo/app-config';
 import { HttpClient, httpClients } from '@leyyo/http';
@@ -78,6 +78,69 @@ describe('the start', () => {
       actor: 'config-server',
       reason: 'the config server is back',
     });
+    await lifecycle.stop();
+  });
+
+  test('[app-t208] a null or wrong answer is a failure of the server, not a TypeError: the service starts below it', async () => {
+    for (const body of ['null', '{"version":-1}', '{"version":1.5}']) {
+      MemoryHttpClientProvider.create()
+        .handle(() => ({
+          status: 200,
+          headers: { 'content-type': 'application/json' },
+          body: new TextEncoder().encode(body),
+        }))
+        .attach();
+      new HttpClient({
+        name: 'config-server',
+        baseUrl: 'https://config.test',
+        timeoutMs: 1000,
+      }).attach();
+      config.load({ sources: [testTool.source({ SRV_TEST_ORDERS_PAGE_SIZE: '30' }, 'env')] });
+      configServer.use({ client: 'config-server', environment: 'prod', service: 'orders-service' });
+      const records = logger.$testCapture();
+      const lifecycle = testTool.lifecycle();
+      await lifecycle.start();
+      assert.equal(config.get(OrdersConfig).pageSize, 30, body);
+      assert.equal(configServer.version, undefined, body);
+      testMatch.like(connections.find('config-server', 'main'), { isUp: false }, body);
+      testMatch.like(
+        records.find((r) => r.message === 'connection down')?.error,
+        { name: 'leyyo.config.ConfigServerAnswerError' },
+        body,
+      );
+      await lifecycle.stop();
+      configServer.$testReset();
+      configChanges.$testReset();
+      connections.$testReset();
+      httpClients.$testReset();
+      provider.$testClear('http-client');
+      config.$testReset();
+      logger.$testReset();
+    }
+  });
+
+  test('[app-t209] values of the server that come back late never undo a newer change of the hub', async () => {
+    vi.useFakeTimers();
+    config.load({ sources: [testTool.source({ SRV_TEST_ORDERS_PAGE_SIZE: '30' }, 'env')] });
+    config.onChange(OrdersConfig, 'pageSize');
+    const server = serverOf().set('orders-service', 'prod', {
+      version: 5,
+      config: { 'test.server.orders': { pageSize: 60 } },
+    });
+    server.isDown = true;
+    configServer.use({ client: 'config-server', environment: 'prod', service: 'orders-service' });
+    const lifecycle = testTool.lifecycle();
+    await lifecycle.start();
+    await configChanges.apply(
+      { 'test.server.orders': { pageSize: 70 } },
+      { actor: 'hub', version: 7 },
+    );
+    assert.equal(config.get(OrdersConfig).pageSize, 70);
+    server.isDown = false;
+    await vi.advanceTimersByTimeAsync(1000);
+    assert.equal(configServer.version, 5);
+    assert.equal(config.get(OrdersConfig).pageSize, 70);
+    assert.equal(configChanges.version, 7);
     await lifecycle.stop();
   });
 

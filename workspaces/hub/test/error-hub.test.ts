@@ -335,4 +335,20 @@ describe('watched errors', () => {
       1,
     );
   });
+
+  test('[app-t212] a watch whose version is no whole number from 0 is skipped as a wrong shape', async () => {
+    config.load({ sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true' })] });
+    const central = testTool.transport();
+    central.answer = { on: [], off: [] };
+    hub.use(central);
+    await hub.start();
+    const changed = central.handlers.get('errors.watch-changed');
+    // `JSON.parse('1e400')` is Infinity: such a version would block every later change.
+    for (const version of [Number.POSITIVE_INFINITY, Number.NaN, -1, 1.5]) {
+      await changed?.({ version, on: ['orders.*'] });
+    }
+    testMatch.same(errorHub.watched, []);
+    await changed?.({ version: 2, on: ['orders.*'] });
+    testMatch.same(errorHub.watched, ['orders.*']);
+  });
 });
