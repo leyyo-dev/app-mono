@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.22 (2026-12-14)
+
+app-otel: the OpenTelemetry context goes along with asl.capture (asl.carry, common-1892)
+
 ## 2.0.21 (2026-12-11)
 
 app-otel: queue and delayed jobs are consumer spans (common-1760)

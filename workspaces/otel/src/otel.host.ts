@@ -1,4 +1,5 @@
 import {
+  asl,
   CommonConfig,
   config,
   ConfigValueError,
@@ -53,6 +54,8 @@ export interface OtelStartOptions {
 @Injectable()
 export class OtelHost {
   private _provider: TracerProvider | undefined;
+  /** Stops `asl.capture` from carrying the OpenTelemetry context (`asl.carry`). */
+  private _uncarry: (() => void) | undefined;
   /** Where the spans go, without credentials or query; for the warning of a failed last flush. */
   private _endpoint: string | undefined;
   /** The time limit of an export (`OTEL_EXPORTER_OTLP_TIMEOUT`), read when the traces start. */
@@ -135,6 +138,12 @@ export class OtelHost {
       ],
     });
     context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable());
+    // Work the core runs later in a call's context (the error answer, the writer of an HTTP
+    // answer) keeps the span of that call: `asl.capture` takes only the core's own store.
+    this._uncarry = asl.carry({
+      capture: () => context.active(),
+      run: (value, work) => context.with(value, work),
+    });
     // Only the trace context: the context fields travel in the baggage of `propagation` of the core.
     propagation.setGlobalPropagator(new W3CTraceContextPropagator());
     trace.setGlobalTracerProvider(this._provider);
@@ -166,6 +175,8 @@ export class OtelHost {
       await this._shutdownWithin(provider, limitMs);
     } finally {
       this._endpoint = undefined;
+      this._uncarry?.();
+      this._uncarry = undefined;
       trace.disable();
       propagation.disable();
       context.disable();

@@ -209,6 +209,29 @@ describe('spans of the calls', () => {
     assert.equal(inner?.name, 'resolver');
     assert.equal(inner.parentSpanContext?.spanId, outer?.spanContext().spanId);
   });
+  test('[app-t207] work run later through asl.capture keeps the span active when it was captured, until the stop', async () => {
+    open();
+    const tracer = trace.getTracer('otel-test');
+    const span = tracer.startSpan('call');
+    const later = context.with(trace.setSpan(context.active(), span), () =>
+      asl.$test({}, () => asl.capture()),
+    );
+    assert.equal(
+      later(() => trace.getActiveSpan()),
+      span,
+    );
+    span.end();
+    await host?.stop();
+    host = undefined;
+    const plain = context.with(trace.setSpan(ROOT_CONTEXT, span), () =>
+      asl.$test({}, () => asl.capture()),
+    );
+    assert.equal(
+      plain(() => trace.getActiveSpan()),
+      undefined,
+    );
+  });
+
   test('[app-t204] the caller of a message wins over a span of another trace; one of its own trace stays the parent', async () => {
     const exporter = open();
     const tracer = trace.getTracer('otel-test');
