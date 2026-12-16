@@ -7,6 +7,7 @@ import {
   hub,
   hubSigning,
   logger,
+  nameMatcher,
   setErrorWatcher,
   systemInfo,
   testResets,
@@ -402,17 +403,9 @@ class ErrorHubImpl implements ErrorHub {
     }
   }
 
-  /** Whether a name is watched: the name itself, a `prefix.*` over whole parts, or `*`. */
+  /** Whether a name is watched (`nameMatcher`): the name, a `prefix.*` over whole parts, `*`. */
   private _isWatched(name: string): boolean {
-    for (const watched of this._names) {
-      if (watched === '*' || watched === name) {
-        return true;
-      }
-      if (watched.endsWith('.*') && name.startsWith(watched.slice(0, -1))) {
-        return true;
-      }
-    }
-    return false;
+    return nameMatcher.matchesAny(this._names, name);
   }
 
   /** The watch, when it has the shape of one; `undefined` otherwise (it comes from outside). */

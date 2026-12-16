@@ -130,6 +130,14 @@ again, and the stop sends the metrics one last time within the same limit as the
 The headers, `OTEL_INSECURE_REASON` and the transport policy apply as for the traces. Without
 `@leyyo/app-infra` (no metrics package) nothing is exported.
 
+## Other backends
+
+Datadog, New Relic, Axiom and Honeycomb need no package of their own: each takes OTLP, from a
+Collector or directly at its OTLP endpoint, so `OTEL_EXPORTER_OTLP_ENDPOINT` and the vendor's key in
+`OTEL_EXPORTER_OTLP_HEADERS` (`DD-API-KEY=...`, `api-key=...`, `Authorization=Bearer%20...`,
+`x-honeycomb-team=...`) are all a service sets. Sentry is not a tracing backend here: the errors go
+to it through `@leyyo/error`, with the Sentry target of `@leyyo/error-sentry`.
+
 ## Tests
 
 `new OtelHost().open(new InMemorySpanExporter(), { isImmediate: true })` starts the traces with an

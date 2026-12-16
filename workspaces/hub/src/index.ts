@@ -5,6 +5,12 @@ import { hubAreas } from './hub-areas.ts';
 export { ConfigArea, type ConfigChangesTarget } from './config/config-area.ts';
 export { HubConfigConfig } from './config/hub-config.config.ts';
 export { HubErrorsConfig } from './config/hub-errors.config.ts';
+export {
+  ErrorReportsArea,
+  type ErrorReportRules,
+  type ErrorReportRulesTarget,
+} from './error-reports/error-reports-area.ts';
+export { HubErrorReportsConfig } from './config/hub-error-reports.config.ts';
 export { errorHub, type ErrorHub, type ErrorRaised, type ErrorWatch } from './errors/error-hub.ts';
 export { HubLoggerConfig } from './config/hub-logger.config.ts';
 export { LoggerArea, type CallLevelData, type LoggerLevelsTarget } from './logger/logger-area.ts';

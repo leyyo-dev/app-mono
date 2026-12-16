@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.26 (2026-12-16)
+
+Add the error-reports hub area and use the core name matcher for watched errors
+
 ## 2.0.25 (2026-12-14)
 
 Check the config server's answer and versions, apply hub versions once applied, bound local event listeners (app-9)

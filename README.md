@@ -40,7 +40,7 @@ leyyo/server-mono; both are installed from the registry. Each workspace versions
 | events        | `workspaces/events`        | `@leyyo/app-events`        | in-process events and `@OnLocalEvent` listeners (`x-be-component`)                                                     |
 | config        | `workspaces/config`        | `@leyyo/app-config`        | changes of config and settings while running, remote sources (`x-be-component`)                                        |
 | config-client | `workspaces/config-client` | `@leyyo/app-config-client` | the client of the config server, with a memory server for tests (`x-be-component`)                                     |
-| hub           | `workspaces/hub`           | `@leyyo/app-hub`           | hub areas beyond the core: watched errors, logger levels, config values (`x-be-component`)                             |
+| hub           | `workspaces/hub`           | `@leyyo/app-hub`           | hub areas beyond the core: watched errors, logger levels, config values, error report rules (`x-be-component`)         |
 | web           | `workspaces/web`           | `@leyyo/app-web`           | the files at the root of the host: favicon.ico, robots.txt, llms.txt, security.txt, the API catalog (`x-be-component`) |
 
 ## Commands

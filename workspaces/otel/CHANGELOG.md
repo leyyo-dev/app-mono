@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.24 (2026-12-16)
+
+Add the error-reports hub area and use the core name matcher for watched errors
+
 ## 2.0.23 (2026-12-16)
 
 Metrics over OTLP next to Prometheus: otelMetrics reads the registry (app-18)

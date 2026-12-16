@@ -42,20 +42,23 @@ npm install @leyyo/core @leyyo/app-hub
 import { hubAreas } from '@leyyo/app-hub';
 import { logLevels } from '@leyyo/log-levels';
 import { configChanges, settingsChanges } from '@leyyo/app-config';
+import { errorReports } from '@leyyo/error';
 
 hubAreas.errors(); // the errors the central application watches (errorHub)
 hubAreas.messaging(); // pause and resume of readers (broker, queue, pubsub, mqtt)
 logLevels.install();
 hubAreas.logger(logLevels); // the levels the central application sets, into the OTA layer
 hubAreas.config(configChanges, settingsChanges); // the values it sets (@leyyo/app-config)
+hubAreas.errorReports(errorReports); // which errors go to the error tracker (@leyyo/error)
 ```
 
-| Area              | Folder          | What it does                                                                                                               |
-| ----------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `errors`          | `src/errors`    | `errors.watch-changed` names the watched errors; each one created goes up as `errors.raised`                               |
-| `logger`          | `src/logger`    | declares the loggers; `logger.levels-changed` and `logger.levels` feed the OTA layer of a levels package                   |
-| `{area}-commands` | `src/messaging` | `{area}.pause-reader` / `resume-reader` pause and resume the readers of a messaging area; `{area}.paused-readers` at start |
-| `config`          | `src/config`    | declares the schemas (sealed, secret, open fields); `config.values-changed` and `config.values` feed an applier of changes |
+| Area              | Folder              | What it does                                                                                                                 |
+| ----------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `errors`          | `src/errors`        | `errors.watch-changed` names the watched errors; each one created goes up as `errors.raised`                                 |
+| `logger`          | `src/logger`        | declares the loggers; `logger.levels-changed` and `logger.levels` feed the OTA layer of a levels package                     |
+| `{area}-commands` | `src/messaging`     | `{area}.pause-reader` / `resume-reader` pause and resume the readers of a messaging area; `{area}.paused-readers` at start   |
+| `config`          | `src/config`        | declares the schemas (sealed, secret, open fields); `config.values-changed` and `config.values` feed an applier of changes   |
+| `error-reports`   | `src/error-reports` | `error-reports.rules-changed` and `error-reports.rules` set which errors, beside the mandatory ones, go to the error tracker |
 
 An error created while one is being told (by the transport or its library, at once or in the work
 the send starts) is never watched, so a failing transport cannot feed the watcher with itself (app-t86).
@@ -73,25 +76,34 @@ second; an error past it waits in its window. At most 1 000 names have an open w
 error goes up on its own within the limit, or is dropped and counted in one warning. What a window
 holds when the process exits is not sent.
 
-| Variable                           | Default |                                                                                                          |
-| ---------------------------------- | ------- | -------------------------------------------------------------------------------------------------------- |
-| `HUB_ERRORS_SHOULD_FETCH_ON_START` | `true`  | take the watched errors when the pod starts                                                              |
-| `HUB_LOGGER_SHOULD_FETCH_ON_START` | `true`  | take the levels set centrally when the pod starts                                                        |
-| `HUB_MESSAGING_COMMANDS`           | empty   | the messaging areas whose readers take the commands (`broker;queue`)                                     |
-| `HUB_CONFIG_SHOULD_FETCH_ON_START` | `true`  | take the values set centrally when the pod starts                                                        |
-| `HUB_ERRORS_CAN_WATCH`             | `false` | let the central application name the errors to watch (off: not listened to)                              |
-| `HUB_ERRORS_MAX_WATCHED`           | `1000`  | the names of errors watched at most; a name past it is skipped with a warning                            |
-| `HUB_ERRORS_WINDOW_MS`             | `10000` | the errors of one name in a window go up as one message (`count`, `firstAt`); `0` sends each on its own  |
-| `HUB_ERRORS_MAX_PER_SECOND`        | `20`    | the `errors.raised` messages a pod sends at most per second; past it an error waits in its window        |
-| `HUB_LOGGER_CAN_SET_LEVELS`        | `false` | let the central application set the levels (off: not listened to)                                        |
-| `HUB_CONFIG_CAN_CHANGE`            | `false` | let the central application change config values (off: not listened to)                                  |
-| `HUB_{AREA}_SIGNING_KEY`           | none    | the area's own signing key (`LOGGER`, `ERRORS`, `CONFIG`); `HUB_SIGNING_KEY` of `@leyyo/core` without it |
-| `HUB_{AREA}_PREVIOUS_SIGNING_KEY`  | none    | the key before it, accepted while a rotation runs                                                        |
+| Variable                                  | Default |                                                                                                                           |
+| ----------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `HUB_ERRORS_SHOULD_FETCH_ON_START`        | `true`  | take the watched errors when the pod starts                                                                               |
+| `HUB_LOGGER_SHOULD_FETCH_ON_START`        | `true`  | take the levels set centrally when the pod starts                                                                         |
+| `HUB_MESSAGING_COMMANDS`                  | empty   | the messaging areas whose readers take the commands (`broker;queue`)                                                      |
+| `HUB_CONFIG_SHOULD_FETCH_ON_START`        | `true`  | take the values set centrally when the pod starts                                                                         |
+| `HUB_ERRORS_CAN_WATCH`                    | `false` | let the central application name the errors to watch (off: not listened to)                                               |
+| `HUB_ERRORS_MAX_WATCHED`                  | `1000`  | the names of errors watched at most; a name past it is skipped with a warning                                             |
+| `HUB_ERRORS_WINDOW_MS`                    | `10000` | the errors of one name in a window go up as one message (`count`, `firstAt`); `0` sends each on its own                   |
+| `HUB_ERRORS_MAX_PER_SECOND`               | `20`    | the `errors.raised` messages a pod sends at most per second; past it an error waits in its window                         |
+| `HUB_LOGGER_CAN_SET_LEVELS`               | `false` | let the central application set the levels (off: not listened to)                                                         |
+| `HUB_CONFIG_CAN_CHANGE`                   | `false` | let the central application change config values (off: not listened to)                                                   |
+| `HUB_ERROR_REPORTS_CAN_SET_RULES`         | `false` | let the central application choose the errors reported (off: not listened to)                                             |
+| `HUB_ERROR_REPORTS_SHOULD_FETCH_ON_START` | `true`  | take the rules set centrally when the pod starts                                                                          |
+| `HUB_{AREA}_SIGNING_KEY`                  | none    | the area's own signing key (`LOGGER`, `ERRORS`, `CONFIG`, `ERROR_REPORTS`); `HUB_SIGNING_KEY` of `@leyyo/core` without it |
+| `HUB_{AREA}_PREVIOUS_SIGNING_KEY`         | none    | the key before it, accepted while a rotation runs                                                                         |
 
 The broadcast reader of a pod reads only the messages sent after it joined, so a change sent while
 the pod starts (a log level, a watched error, a config value) reaches it only through the fetch of
 `*_SHOULD_FETCH_ON_START`, which the central application answers; without an answer such a change
 is lost until it is sent again.
+
+The error reports area feeds `errorReports` of `@leyyo/error` (any target with `setRules`):
+a message `{ version, service?, include?, exclude?, reason? }` replaces the configured
+`ERROR_INCLUDE` / `ERROR_EXCLUDE` until the next change, and one without lists goes
+back to them (app-t216). The names take the form of the watched errors (an FQN, `prefix.*`, `*`);
+a change with a wrong name or more than 1 000 names is skipped whole. The errors answered with 5xx
+and the developer errors are reported whatever the rules say.
 
 The logger area carries the call rules of `@leyyo/log-levels` (log-69) next to the name rules:
 a message of `logger.levels-changed` or `logger.levels` has `levels`, `callLevels` or both.
