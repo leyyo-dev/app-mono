@@ -1,8 +1,9 @@
 import { Config, Field, Secret, TransportInsecureConfig } from '@leyyo/core';
+import type { OtelMetricsExporter } from '../otel-metrics-exporter.ts';
 import type { OtelSampler } from '../otel-sampler.ts';
 
 /**
- * Settings of the traces, under the names of the OpenTelemetry specification (`OTEL_*`), so the
+ * Settings of the traces and the metrics, under the names of the OpenTelemetry specification (`OTEL_*`), so the
  * Collector, the Kubernetes operator and the service read the same keys. The service name, its
  * version and its environment come from `systemInfo` and `CommonConfig` of `@leyyo/core`.
  * @see OpenTelemetry Specification
@@ -52,4 +53,21 @@ export class OtelConfig {
   /** The ratio of the `traceidratio` samplers, from 0 to 1 (`OTEL_TRACES_SAMPLER_ARG`). */
   @Field('number')
   tracesSamplerArg = 1;
+  /**
+   * Sends the metrics over OTLP too (`otlp`), next to the Prometheus endpoint of
+   * `@leyyo/app-infra`, which stays (`OTEL_METRICS_EXPORTER`). `none` by default, unlike the
+   * specification's `otlp`: a service exports its metrics only when it is told to, so an
+   * application that only traces sends no metrics to a Collector that does not take them.
+   */
+  @Field('leyyo.otel.OtelMetricsExporter')
+  metricsExporter: OtelMetricsExporter = 'none';
+  /** The full URL of the metrics, over the endpoint (`OTEL_EXPORTER_OTLP_METRICS_ENDPOINT`). */
+  @Field('leyyo.core.PlainText | undefined')
+  exporterOtlpMetricsEndpoint: string | undefined;
+  /** The time limit of the metrics, over the common one (`OTEL_EXPORTER_OTLP_METRICS_TIMEOUT`). */
+  @Field('number | undefined')
+  exporterOtlpMetricsTimeout: number | undefined;
+  /** Milliseconds between two exports of the metrics, 60 seconds by default (`OTEL_METRIC_EXPORT_INTERVAL`). */
+  @Field('number')
+  metricExportInterval = 60_000;
 }

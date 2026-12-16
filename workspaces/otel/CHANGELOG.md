@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.23 (2026-12-16)
+
+Metrics over OTLP next to Prometheus: otelMetrics reads the registry (app-18)
+
 ## 2.0.22 (2026-12-14)
 
 app-otel: the OpenTelemetry context goes along with asl.capture (asl.carry, common-1892)

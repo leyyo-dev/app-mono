@@ -16,8 +16,10 @@ import {
 import { context, propagation, trace } from '@opentelemetry/api';
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks';
 import { W3CTraceContextPropagator } from '@opentelemetry/core';
+import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-proto';
-import { resourceFromAttributes } from '@opentelemetry/resources';
+import { resourceFromAttributes, type Resource } from '@opentelemetry/resources';
+import { AggregationTemporalityPreference } from '@opentelemetry/exporter-metrics-otlp-http';
 import {
   AlwaysOffSampler,
   AlwaysOnSampler,
@@ -32,6 +34,7 @@ import {
 import { otelCallTracer } from './call-tracer.ts';
 import { OtelConfig } from './config/otel.config.ts';
 import { otelInstrumentations } from './instrumentations.ts';
+import { otelMetrics } from './otel-metrics.ts';
 
 const log = logger.named('leyyo.otel.OtelHost');
 
@@ -102,6 +105,50 @@ export class OtelHost {
     if (isNew) {
       this._endpoint = this._endpointOf(url);
     }
+    if (settings.metricsExporter === 'otlp') {
+      this._startMetrics(settings, headers);
+    }
+  }
+
+  /**
+   * Starts the OTLP export of the metrics (`OTEL_METRICS_EXPORTER=otlp`), next to the Prometheus
+   * endpoint: the same registry, read every `OTEL_METRIC_EXPORT_INTERVAL`.
+   * @throws {ConfigValueError} for an interval or a time limit that is not a positive number;
+   * {DeveloperError} the refusals of the transport policy, as for the traces.
+   */
+  private _startMetrics(settings: OtelConfig, headers: Record<string, string>): void {
+    const url =
+      settings.exporterOtlpMetricsEndpoint ??
+      `${settings.exporterOtlpEndpoint.replace(/\/+$/, '')}/v1/metrics`;
+    const timeoutMillis = this._positiveOf(
+      settings.exporterOtlpMetricsTimeout ?? settings.exporterOtlpTimeout,
+      settings.exporterOtlpMetricsTimeout === undefined
+        ? 'OTEL_EXPORTER_OTLP_TIMEOUT'
+        : 'OTEL_EXPORTER_OTLP_METRICS_TIMEOUT',
+    );
+    const intervalMs = this._positiveOf(
+      settings.metricExportInterval,
+      'OTEL_METRIC_EXPORT_INTERVAL',
+    );
+    transportPolicy.check({
+      kind: 'otlp',
+      name: 'metrics',
+      address: url,
+      tls: /^https:/i.test(url) ? 'verified' : 'none',
+      hasCredentials: Object.keys(headers).length > 0,
+      insecure: settings.insecure,
+      setting:
+        'OTEL_EXPORTER_OTLP_ENDPOINT (OTEL_EXPORTER_OTLP_METRICS_ENDPOINT), or OTEL_INSECURE_REASON',
+    });
+    otelMetrics.open(
+      new OTLPMetricExporter({
+        url,
+        headers,
+        timeoutMillis,
+        temporalityPreference: AggregationTemporalityPreference.CUMULATIVE,
+      }),
+      { resource: this._resource(), intervalMs, endpoint: this._endpointOf(url) },
+    );
   }
 
   /**
@@ -116,20 +163,8 @@ export class OtelHost {
     this._timeoutMs = this._timeoutOf(settings);
     // Libraries loaded from here on; `--import @leyyo/app-otel/register` covers the earlier ones.
     otelInstrumentations.register();
-    const common = config.get(CommonConfig);
-    const name = systemInfo.serviceName ?? systemInfo.name ?? 'unknown-service';
-    const resource = resourceFromAttributes({
-      'service.name': name,
-      ...(systemInfo.version === undefined ? {} : { 'service.version': systemInfo.version }),
-      'service.instance.id':
-        systemInfo.pid === undefined
-          ? systemInfo.instance
-          : `${systemInfo.instance}-${String(systemInfo.pid)}`,
-      'deployment.environment.name': common.deployEnv,
-      ...(systemInfo.hostname === undefined ? {} : { 'host.name': systemInfo.hostname }),
-    });
     this._provider = new TracerProvider({
-      resource,
+      resource: this._resource(),
       sampler: this._samplerOf(settings),
       spanProcessors: [
         options.isImmediate === true
@@ -150,6 +185,22 @@ export class OtelHost {
     tracing.use(otelCallTracer);
   }
 
+  /** The resource of the service: its name, version, instance, environment and host. */
+  private _resource(): Resource {
+    const common = config.get(CommonConfig);
+    const name = systemInfo.serviceName ?? systemInfo.name ?? 'unknown-service';
+    return resourceFromAttributes({
+      'service.name': name,
+      ...(systemInfo.version === undefined ? {} : { 'service.version': systemInfo.version }),
+      'service.instance.id':
+        systemInfo.pid === undefined
+          ? systemInfo.instance
+          : `${systemInfo.instance}-${String(systemInfo.pid)}`,
+      'deployment.environment.name': common.deployEnv,
+      ...(systemInfo.hostname === undefined ? {} : { 'host.name': systemInfo.hostname }),
+    });
+  }
+
   /**
    * Sends the spans left and lets the globals of OpenTelemetry go. A collector that cannot be
    * reached or does not answer within `OTEL_EXPORTER_OTLP_TIMEOUT` (and within the hook's own
@@ -161,16 +212,20 @@ export class OtelHost {
    */
   @OnShutdown()
   async stop(call?: HookCall): Promise<void> {
-    const provider = this._provider;
-    if (provider === undefined) {
-      return;
-    }
-    this._provider = undefined;
     const limitMs =
       call === undefined
         ? this._timeoutMs
         : Math.min(this._timeoutMs, Math.floor(call.timeoutMs * FLUSH_SHARE_OF_HOOK));
+    // The metrics and the spans flush side by side, each within the limit.
+    const metrics = otelMetrics.stop(limitMs);
+    const provider = this._provider;
+    if (provider === undefined) {
+      await metrics;
+      return;
+    }
+    this._provider = undefined;
     try {
+      await metrics;
       // The plugged tracer stays; without a provider its spans are no-ops.
       await this._shutdownWithin(provider, limitMs);
     } finally {
@@ -251,17 +306,33 @@ export class OtelHost {
    */
   private _timeoutOf(settings: OtelConfig): number {
     const isTraces = settings.exporterOtlpTracesTimeout !== undefined;
-    const value = settings.exporterOtlpTracesTimeout ?? settings.exporterOtlpTimeout;
+    return this._positiveOf(
+      settings.exporterOtlpTracesTimeout ?? settings.exporterOtlpTimeout,
+      isTraces ? 'OTEL_EXPORTER_OTLP_TRACES_TIMEOUT' : 'OTEL_EXPORTER_OTLP_TIMEOUT',
+    );
+  }
+
+  /**
+   * A number of milliseconds from 1 to 2147483647 (what a timer takes).
+   * @throws {ConfigValueError} for another value, named by its key.
+   */
+  private _positiveOf(value: number, key: string): number {
     if (Number.isFinite(value) && value > 0 && value <= 2_147_483_647) {
       return value;
     }
-    const key = isTraces ? 'OTEL_EXPORTER_OTLP_TRACES_TIMEOUT' : 'OTEL_EXPORTER_OTLP_TIMEOUT';
+    const isInterval = key === 'OTEL_METRIC_EXPORT_INTERVAL';
     throw new ConfigValueError({
       key,
       value,
-      problem: 'the time limit of an export is not a positive number of milliseconds',
-      hint: 'The OTLP exporter waits at most this long for an export, its retries included, and the last flush at the stop as long.',
-      fix: `Set ${key} to milliseconds from 1 to 2147483647 (10000 by default).`,
+      problem: isInterval
+        ? 'the interval of the metric exports is not a positive number of milliseconds'
+        : 'the time limit of an export is not a positive number of milliseconds',
+      hint: isInterval
+        ? 'The metrics are read and sent every interval.'
+        : 'The OTLP exporter waits at most this long for an export, its retries included, and the last flush at the stop as long.',
+      fix: isInterval
+        ? `Set ${key} to milliseconds from 1 to 2147483647 (60000 by default).`
+        : `Set ${key} to milliseconds from 1 to 2147483647 (10000 by default).`,
     });
   }
 

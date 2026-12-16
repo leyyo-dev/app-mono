@@ -1,4 +1,13 @@
-import { CommonConfig, config, DeveloperError, systemInfo, testResets } from '@leyyo/core';
+import {
+  CommonConfig,
+  config,
+  DeveloperError,
+  systemInfo,
+  testResets,
+  type MetricHistogramSample,
+  type MetricLabels,
+  type MetricSnapshot,
+} from '@leyyo/core';
 import {
   collectDefaultMetrics,
   Counter,
@@ -27,6 +36,12 @@ export interface MetricsService {
    * @see Prometheus exposition format
    */
   render(): Promise<string>;
+  /**
+   * Every metric as it is now (`metricFactory.collect()` of `@leyyo/core`): counters and gauges
+   * with their values, histograms with their buckets, counts and sums, cumulative since the
+   * process started; summaries are left out. The labels carry the default `service` and `env`.
+   */
+  collect(): Promise<readonly MetricSnapshot[]>;
   /**
    * A counter, e.g. `orders_created_total`.
    * @throws {DeveloperError} `leyyo.infra.metrics.duplicate` when the name is taken.
@@ -76,6 +91,90 @@ class MetricsServiceImpl implements MetricsService {
 
   render(): Promise<string> {
     return this._registry.metrics();
+  }
+
+  async collect(): Promise<readonly MetricSnapshot[]> {
+    const snapshots: MetricSnapshot[] = [];
+    for (const metric of await this._registry.getMetricsAsJSON()) {
+      const values = metric.values as readonly {
+        value: number;
+        labels: Readonly<Record<string, string | number | undefined>>;
+        metricName?: string;
+      }[];
+      if (metric.type === 'counter' || metric.type === 'gauge') {
+        snapshots.push({
+          kind: metric.type,
+          name: metric.name,
+          help: metric.help,
+          samples: values.map((v) => ({ labels: this._labelsOf(v.labels), value: v.value })),
+        });
+      } else if (metric.type === 'histogram') {
+        snapshots.push({
+          kind: 'histogram',
+          name: metric.name,
+          help: metric.help,
+          samples: this._histogramOf(metric.name, values),
+        });
+      }
+    }
+    return snapshots;
+  }
+
+  /** The series of a histogram from its `_bucket`, `_sum` and `_count` values. */
+  private _histogramOf(
+    name: string,
+    values: readonly {
+      value: number;
+      labels: Readonly<Record<string, string | number | undefined>>;
+      metricName?: string;
+    }[],
+  ): MetricHistogramSample[] {
+    const series = new Map<
+      string,
+      { labels: MetricLabels; count: number; sum: number; buckets: [number, number][] }
+    >();
+    for (const v of values) {
+      const { le, ...rest } = v.labels;
+      const labels = this._labelsOf(rest);
+      const key = JSON.stringify(Object.entries(labels).sort());
+      let one = series.get(key);
+      if (one === undefined) {
+        one = { labels, count: 0, sum: 0, buckets: [] };
+        series.set(key, one);
+      }
+      if (v.metricName === `${name}_sum`) {
+        one.sum = v.value;
+      } else if (v.metricName === `${name}_count`) {
+        one.count = v.value;
+      } else if (v.metricName === `${name}_bucket` && le !== '+Inf' && le !== undefined) {
+        one.buckets.push([Number(le), v.value]);
+      }
+    }
+    return [...series.values()].map((one) => {
+      const sorted = one.buckets.sort((a, b) => a[0] - b[0]);
+      // Prometheus counts a bucket with every value below its bound; OTLP each on its own.
+      const cumulative = [...sorted.map((b) => b[1]), one.count];
+      return {
+        labels: one.labels,
+        count: one.count,
+        sum: one.sum,
+        bounds: sorted.map((b) => b[0]),
+        bucketCounts: cumulative.map(
+          (c, index) => c - (index === 0 ? 0 : (cumulative[index - 1] ?? 0)),
+        ),
+      };
+    });
+  }
+
+  /** The labels as text. */
+  private _labelsOf(given: Readonly<Record<string, string | number | undefined>>): MetricLabels {
+    const labels: Record<string, string> = {};
+    for (const [name, value] of Object.entries(given)) {
+      if (value !== undefined) {
+        labels[name] = String(value);
+      }
+    }
+    return labels;
   }
 
   createCounter<T extends string>(config: Omit<CounterConfiguration<T>, 'registers'>): Counter<T> {

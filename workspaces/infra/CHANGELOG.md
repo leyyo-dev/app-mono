@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.36 (2026-12-16)
+
+Metrics over OTLP next to Prometheus: otelMetrics reads the registry (app-18)
+
 ## 2.0.35 (2026-12-14)
 
 Open the config server connection as outbound (common-1687); name the standards with @see tags (common-155); notes on the hub's start fetch and coreVersion (common-1496)

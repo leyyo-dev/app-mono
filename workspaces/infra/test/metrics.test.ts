@@ -35,6 +35,29 @@ describe('metrics', () => {
     assert.ok(!text.includes('process_cpu'));
   });
 
+  test('[app-t213] collect gives counters, gauges and histograms with buckets on their own', async () => {
+    load({ DEPLOY_ENV: 'staging', INFRA_COLLECT_DEFAULT_METRICS: 'false' });
+    metrics.start();
+    metrics.createCounter({ name: 'jobs_total', help: 'Jobs', labelNames: [] }).inc(3);
+    const took = metrics.createHistogram({
+      name: 'jobs_duration_seconds',
+      help: 'Took',
+      labelNames: ['queue'],
+      buckets: [0.1, 1],
+    });
+    for (const value of [0.05, 0.5, 5]) {
+      took.observe({ queue: 'mail' }, value);
+    }
+    const [counter, histogram] = await metrics.collect();
+    testMatch.like(counter, { kind: 'counter', name: 'jobs_total', samples: [{ value: 3 }] });
+    assert.equal(counter?.samples[0]?.labels['env'], 'staging');
+    testMatch.like(histogram, {
+      kind: 'histogram',
+      samples: [{ count: 3, sum: 5.55, bounds: [0.1, 1], bucketCounts: [1, 1, 1] }],
+    });
+    assert.equal(histogram?.samples[0]?.labels['queue'], 'mail');
+  });
+
   test('[app-t122] the process metrics are collected unless turned off', async () => {
     load();
     metrics.start();

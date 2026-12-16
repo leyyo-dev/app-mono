@@ -110,6 +110,26 @@ Since 2026-12-02 (common-1660) a plain `http://` endpoint off loopback is refuse
 The resource is `service.name` and `service.version` of `systemInfo`, `deployment.environment.name`
 of `CommonConfig` (`deployEnv`), `host.name` and `service.instance.id`.
 
+## Metrics over OTLP
+
+The Prometheus endpoint of `@leyyo/app-infra` stays; `OTEL_METRICS_EXPORTER=otlp` sends the same
+metrics to the Collector too. Every `OTEL_METRIC_EXPORT_INTERVAL` `otelMetrics` reads the registry
+(`metricFactory.collect()` of `@leyyo/core`) and exports it as cumulative sums (counters), gauges
+and histograms (their buckets), so no metric is defined twice and both sides show the same values.
+The `service` and `env` labels are the resource on OTLP, not attributes of each point; summaries
+are left out. A collector that cannot be reached is warned about once until an export works
+again, and the stop sends the metrics one last time within the same limit as the spans.
+
+| Key                                   | Default | Meaning                                                                        |
+| ------------------------------------- | ------- | ------------------------------------------------------------------------------ |
+| `OTEL_METRICS_EXPORTER`               | `none`  | `otlp` sends the metrics to the Collector (`none` by default, unlike the spec) |
+| `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` |         | the full URL of the metrics, over `{endpoint}/v1/metrics`                      |
+| `OTEL_EXPORTER_OTLP_METRICS_TIMEOUT`  |         | the time limit of the metrics, over `OTEL_EXPORTER_OTLP_TIMEOUT`               |
+| `OTEL_METRIC_EXPORT_INTERVAL`         | `60000` | milliseconds between two exports                                               |
+
+The headers, `OTEL_INSECURE_REASON` and the transport policy apply as for the traces. Without
+`@leyyo/app-infra` (no metrics package) nothing is exported.
+
 ## Tests
 
 `new OtelHost().open(new InMemorySpanExporter(), { isImmediate: true })` starts the traces with an

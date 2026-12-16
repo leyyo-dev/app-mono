@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/app-otel",
-  "version": "2.0.22",
+  "version": "2.0.23",
   "description": "OpenTelemetry traces of a Leyyo service: a span per call, the trace context across services, the library instrumentations and the OTLP exporter",
   "keywords": [
     "leyyo",
@@ -62,19 +62,22 @@
     "x:type": "tsc --noEmit"
   },
   "peerDependencies": {
-    "@leyyo/core": "^2.0.235"
+    "@leyyo/core": "^2.0.250"
   },
   "devDependencies": {
-    "@leyyo/core": "^2.0.235"
+    "@leyyo/core": "^2.0.250"
   },
   "dependencies": {
     "@opentelemetry/api": "^1.10.0",
     "@opentelemetry/auto-instrumentations-node": "^0.83.0",
     "@opentelemetry/context-async-hooks": "^3.1.0",
     "@opentelemetry/core": "^3.1.0",
+    "@opentelemetry/exporter-metrics-otlp-http": "^0.301.0",
+    "@opentelemetry/exporter-metrics-otlp-proto": "^0.301.0",
     "@opentelemetry/exporter-trace-otlp-proto": "^0.301.0",
     "@opentelemetry/instrumentation": "^0.301.0",
     "@opentelemetry/resources": "^3.1.0",
+    "@opentelemetry/sdk-metrics": "^3.1.0",
     "@opentelemetry/sdk-trace": "^3.1.0",
     "import-in-the-middle": "^3.6.0"
   }
