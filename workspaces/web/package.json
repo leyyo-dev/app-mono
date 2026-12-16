@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/app-web",
-  "version": "2.0.9",
+  "version": "2.0.10",
   "description": "The files a host is asked for at its root, served by @leyyo/server: favicon.ico, robots.txt, llms.txt, security.txt and the API catalog; the application's own files win",
   "keywords": [
     "leyyo",

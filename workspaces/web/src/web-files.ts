@@ -47,6 +47,8 @@ interface ApiDocLike {
   readonly version?: unknown;
   readonly mediaType?: unknown;
   readonly document?: unknown;
+  /** The pages that show the document to people (Swagger UI), full paths. */
+  readonly pages?: unknown;
 }
 
 /** An API document served by the HTTP server. */
@@ -57,6 +59,8 @@ interface ServedDoc {
   readonly title: string | undefined;
   readonly version: string | undefined;
   readonly mediaType: string;
+  /** The pages that show it to people and that the server serves (doc-150). */
+  readonly pages: readonly string[];
   /** The document as JSON text. */
   text(): string;
 }
@@ -190,7 +194,10 @@ class WebFilesImpl implements WebFiles {
       lines.push('## API documents', '');
       for (const doc of docs) {
         const about = [doc.title, doc.version].filter((v) => v !== undefined).join(' ');
-        lines.push(`- [${doc.label}](${doc.href})${about === '' ? '' : `: ${about}`}`);
+        const pages = doc.pages.map((p) => `[page](${p})`).join(', ');
+        lines.push(
+          `- [${doc.label}](${doc.href})${about === '' ? '' : `: ${about}`}${pages === '' ? '' : ` (${pages})`}`,
+        );
       }
       lines.push('');
       if (isFull) {
@@ -230,8 +237,9 @@ class WebFilesImpl implements WebFiles {
   }
 
   /**
-   * The API catalog of RFC 9727, a linkset (RFC 9264): the API of the service as an `item`, and
-   * its served documents as `service-desc`. The links are paths of this host.
+   * The API catalog of RFC 9727, a linkset (RFC 9264): the API of the service as an `item`, its
+   * served documents as `service-desc` and the pages that show them to people (Swagger UI, the
+   * AsyncAPI viewer) as `service-doc`. The links are paths of this host.
    * @see RFC 9727
    * @see RFC 9264
    */
@@ -243,9 +251,13 @@ class WebFilesImpl implements WebFiles {
     ];
     const docs = this._docs();
     if (docs.length > 0) {
+      const pages = [...new Set(docs.flatMap((d) => d.pages))];
       linkset.push({
         anchor: api,
         'service-desc': docs.map((d) => ({ href: d.href, type: d.mediaType })),
+        ...(pages.length === 0
+          ? {}
+          : { 'service-doc': pages.map((href) => ({ href, type: 'text/html' })) }),
       });
     }
     return JSON.stringify({ linkset });
@@ -279,6 +291,10 @@ class WebFilesImpl implements WebFiles {
         title: typeof doc.title === 'string' ? doc.title : undefined,
         version: typeof doc.version === 'string' ? doc.version : undefined,
         mediaType: typeof doc.mediaType === 'string' ? doc.mediaType : 'application/json',
+        // A page is named only when the server serves it, as the document itself.
+        pages: (Array.isArray(doc.pages) ? (doc.pages as unknown[]) : []).filter(
+          (p): p is string => typeof p === 'string' && routes.has(p),
+        ),
         text: () => (typeof build === 'function' ? JSON.stringify(build.call(doc), null, 2) : ''),
       });
     }

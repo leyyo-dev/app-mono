@@ -18,6 +18,8 @@ class TestOpenApi extends TestDocProvider {
   readonly title = 'orders';
   readonly version = '1.2.3';
   readonly mediaType = 'application/json';
+  // The viewer serves the first page only.
+  readonly pages = ['/orders-api/infra/openapi', '/orders-api/infra/elsewhere'];
 
   constructor(
     name: string,
@@ -49,11 +51,13 @@ describe('the files at the root of the host', () => {
     provider.$leyyo.attach(new TestOpenApi('openapi', '/infra/openapi.json'));
     provider.$leyyo.attach(new TestOpenApi('hidden', '/infra/hidden.json'));
     // Only the first document is served, as leyyo/doc-mono adds its route.
-    httpServer.addRoute({
-      method: 'GET',
-      path: '/orders-api/infra/openapi.json',
-      handle: () => Promise.resolve({ status: 200, headers: {}, body: {} }),
-    });
+    for (const path of ['/orders-api/infra/openapi.json', '/orders-api/infra/openapi']) {
+      httpServer.addRoute({
+        method: 'GET',
+        path,
+        handle: () => Promise.resolve({ status: 200, headers: {}, body: {} }),
+      });
+    }
     const lifecycle = testTool.lifecycle([WebHost, HttpServerHost]);
     await lifecycle.start();
     return async () => {
@@ -106,7 +110,13 @@ describe('the files at the root of the host', () => {
 
       const llms = String((await get('/llms.txt')).body);
       assert.match(llms, /^# \S+/);
-      assert.ok(llms.includes('- [openapi](/orders-api/infra/openapi.json): orders 1.2.3'), llms);
+      // With the page that shows the document to people, when the server serves it (doc-150).
+      assert.ok(
+        llms.includes(
+          '- [openapi](/orders-api/infra/openapi.json): orders 1.2.3 ([page](/orders-api/infra/openapi))\n',
+        ),
+        llms,
+      );
       assert.ok(!llms.includes('hidden'), llms);
 
       const catalog = await get('/.well-known/api-catalog');
@@ -121,6 +131,7 @@ describe('the files at the root of the host', () => {
           {
             anchor: '/orders-api',
             'service-desc': [{ href: '/orders-api/infra/openapi.json', type: 'application/json' }],
+            'service-doc': [{ href: '/orders-api/infra/openapi', type: 'text/html' }],
           },
         ],
       });
