@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.37 (2026-12-17)
+
+Probes on an optional internal port (isInternal routes)
+
 ## 2.0.36 (2026-12-16)
 
 Metrics over OTLP next to Prometheus: otelMetrics reads the registry (app-18)
