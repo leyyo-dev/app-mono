@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.20 (2026-12-18)
+
+app-config-*: peer @leyyo/app-config ^2.0.24
+
 ## 2.0.19 (2026-12-14)
 
 Check the config server's answer and versions, apply hub versions once applied, bound local event listeners (app-9)

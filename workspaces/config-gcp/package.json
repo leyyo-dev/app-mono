@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/app-config-gcp",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "GCP Secret Manager as a source of the secret fields of config, with rotations, for @leyyo/app-config",
   "keywords": [
     "leyyo",
@@ -63,7 +63,7 @@
   },
   "peerDependencies": {
     "@leyyo/core": "^2.0.168",
-    "@leyyo/app-config": "^2.0.0"
+    "@leyyo/app-config": "^2.0.24"
   },
   "devDependencies": {
     "@leyyo/core": "^2.0.168",
