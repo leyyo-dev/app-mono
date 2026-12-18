@@ -1,0 +1,95 @@
+<!-- prettier-ignore-start -->
+<!-- banner:start -->
+```text
+ ░██████  ░████████ ░████████
+      ░██ ░██    ░██░██    ░██
+ ░███████ ░██    ░██░██    ░██
+░██   ░██ ░███   ░██░███   ░██
+ ░█████░██░██░█████ ░██░█████
+          ░██       ░██
+          ░██       ░██
+
+                                 ░████░██
+                                ░██
+ ░███████  ░███████ ░████████░████████░██ ░████████
+░██    ░██░██    ░██░██    ░██  ░██   ░██░██    ░██
+░██       ░██    ░██░██    ░██  ░██   ░██░██    ░██
+░██    ░██░██    ░██░██    ░██  ░██   ░██░██   ░███
+ ░███████  ░███████ ░██    ░██  ░██   ░██ ░█████░██
+                                                ░██
+                                          ░███████
+
+                            ░██   ░██
+                            ░██   ░██
+░██    ░██░██████ ░██    ░██░██░████████
+░██    ░██     ░██░██    ░██░██   ░██
+ ░██  ░██ ░███████░██    ░██░██   ░██
+  ░██░██ ░██   ░██░██   ░███░██   ░██
+   ░███   ░█████░██░█████░██░██    ░████
+```
+<!-- banner:end -->
+<!-- prettier-ignore-end -->
+
+🟩 leyyo
+🟩 app
+🟩 config
+🟩 secrets
+🟩 vault
+🟩 openbao
+🟩 experimental
+
+🟦 typescript
+
+🟥 x-be-component
+🟥 x-mr-child
+
+Stability: experimental — may change in any version until it is tried against the real store.
+
+# @leyyo/app-config-vault
+
+HashiCorp Vault and OpenBao as a source of the secret fields of config.
+
+```bash
+npm install @leyyo/core @leyyo/http @leyyo/app-config @leyyo/app-config-vault
+```
+
+It reads the KV version 2 engine (`GET /v1/{mount}/data/{path}`) through an HTTP client of
+`@leyyo/http` that the application attaches with the server's address and its token; no SDK.
+Vault and OpenBao answer the same API.
+
+```ts
+import { secretSources } from '@leyyo/app-config';
+import { VaultSecretStore } from '@leyyo/app-config-vault';
+import { HttpClient } from '@leyyo/http';
+
+new HttpClient({
+  name: 'vault',
+  baseUrl: config.get(VaultConfig).address, // https://vault.internal:8200
+  headers: { 'X-Vault-Token': config.get(VaultConfig).token }, // a @Secret field
+}).attach();
+secretSources.use({
+  store: new VaultSecretStore({ client: 'vault' }),
+  secrets: { 'shop.db': { user: 'shop/db#username', password: 'shop/db#password' } },
+});
+```
+
+The store fills the secret fields named in `secrets` at the start and gives a new version to its
+field while running, as a rotation; logs, errors, the audit and `configChanges.schema()` never
+show a value. See "Secret stores" in the README of `@leyyo/app-config` for the start, the
+rotations and `CONFIG_SECRETS_REFRESH_MS`.
+
+| Option   | Default    | What it is                                                                  |
+| -------- | ---------- | --------------------------------------------------------------------------- |
+| `client` | (required) | the name of the HTTP client of the server, looked up at every read          |
+| `mount`  | `secret`   | the mount of the KV version 2 engine (`kv/team` for a nested one)           |
+| `name`   | `vault`    | the name among the sources: the actor of rotations, the layer in the report |
+
+- A secret is the JSON object of its fields, so a field is named with `#` (`shop/db#password`);
+  without `#` the field gets the whole object as JSON. `shop/db?version=3` pins a version.
+- The version number tells a rotation: writing the secret again (`vault kv put`) rotates it.
+- A token that expires: give the HTTP client a `signer` that reads the renewed token, instead of
+  fixed `headers`. The policy needs `read` on `{mount}/data/{path}`.
+- KV version 1 and the dynamic engines (database credentials with leases) are not read.
+
+The tests run against a KV engine in memory behind `MemoryHttpClientProvider` (app-t246,
+app-t247); a Vault or OpenBao container is not in the catalog yet.

@@ -7,6 +7,8 @@ import {
   ConfigChangeRefusedError,
   ConfigChangeRolledBackError,
   ConfigChangeTimeoutError,
+  SecretFormatError,
+  SecretReadError,
 } from '@leyyo/app-config';
 import en from '../src/assets/i18n/en.json' with { type: 'json' };
 
@@ -27,6 +29,8 @@ describe('en texts', () => {
       ConfigChangeRefusedError,
       ConfigChangeRolledBackError,
       ConfigChangeTimeoutError,
+      SecretFormatError,
+      SecretReadError,
     ];
     testMatch.same(
       Object.keys(texts['leyyo.config.error'] ?? {}).sort(),

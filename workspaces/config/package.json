@@ -1,12 +1,13 @@
 {
   "name": "@leyyo/app-config",
-  "version": "2.0.23",
-  "description": "Changes of config and settings while running for the Leyyo platform: applies pushed values to the fields that listen (onChange), checks them, runs the listeners, rolls back, rotates secrets, keeps an audit, loads remote sources and watches the settings files",
+  "version": "2.0.24",
+  "description": "Changes of config and settings while running for the Leyyo platform: applies pushed values to the fields that listen (onChange), checks them, runs the listeners, rolls back, rotates secrets, keeps an audit, loads remote sources and the secret stores (rotations included) and watches the settings files",
   "keywords": [
     "leyyo",
     "app",
     "config",
     "settings",
+    "secrets",
     "stable",
     "typescript",
     "x-be-component",
@@ -31,6 +32,11 @@
       "@leyyo/app-mono": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./testing": {
+      "@leyyo/app-mono": "./src/testing/index.ts",
+      "types": "./dist/testing/index.d.ts",
+      "default": "./dist/testing/index.js"
     }
   },
   "files": [

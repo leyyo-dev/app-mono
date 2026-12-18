@@ -1,0 +1,7 @@
+{
+  "leyyo.analytics.AnalyticsConfig": "2.0.0",
+  "leyyo.analytics.AnalyticsConfig.batchSize": "2.0.0",
+  "leyyo.analytics.AnalyticsConfig.flushMs": "2.0.0",
+  "leyyo.analytics.AnalyticsConfig.maxQueue": "2.0.0",
+  "leyyo.analytics.AnalyticsConfig.shutdownTimeoutMs": "2.0.0"
+}

@@ -27,9 +27,14 @@
     "workspaces/otel",
     "workspaces/bulk",
     "workspaces/events",
+    "workspaces/analytics",
     "workspaces/config",
     "workspaces/hub",
     "workspaces/config-client",
+    "workspaces/config-aws",
+    "workspaces/config-gcp",
+    "workspaces/config-azure",
+    "workspaces/config-vault",
     "workspaces/web"
   ],
   "engines": {

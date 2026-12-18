@@ -8,5 +8,9 @@
   "leyyo.config.ConfigChangeRolledBackError": "2.0.0",
   "leyyo.config.ConfigChangeTimeoutError": "2.0.0",
   "leyyo.config.ConfigChangesConfig": "2.0.0",
-  "leyyo.config.ConfigChangesConfig.handlerTimeoutMs": "2.0.0"
+  "leyyo.config.ConfigChangesConfig.handlerTimeoutMs": "2.0.0",
+  "leyyo.config.SecretFormatError": "2.0.0",
+  "leyyo.config.SecretReadError": "2.0.0",
+  "leyyo.config.SecretSourcesConfig": "2.0.0",
+  "leyyo.config.SecretSourcesConfig.refreshMs": "2.0.0"
 }

@@ -409,6 +409,46 @@ the others; each pod tells its result, and a rollback is a new change, never an 
 
 **app-u28**
 
+## Secret fields from a secret store, rotated while running (`@leyyo/app-config`, 2026-12-18)
+
+**Situation.** The database password lives in AWS Secrets Manager (or GCP Secret Manager, Azure
+Key Vault, Vault, OpenBao) and is rotated there every 30 days. The service must take it at the
+start and take the new one without a restart, and the password must never show in logs, in the
+config schema the hub publishes or in errors.
+
+**In NestJS.** Nothing native; a custom loader in `ConfigModule.forRoot({ load: [...] })` calls the
+SDK once at start. A rotation needs a restart, or a timer and a cache written by hand.
+
+**What Leyyo offers.** A store is a source next to the environment and the files; each cloud is
+its own package, so the service installs only its SDK.
+
+```ts
+import { secretSources } from '@leyyo/app-config';
+import { AwsSecretStore, SecretsManagerClient } from '@leyyo/app-config-aws';
+
+secretSources.use({
+  store: new AwsSecretStore({ client: new SecretsManagerClient({ region: 'eu-west-1' }) }),
+  secrets: { 'shop.db': { password: 'prod/shop-db#password' } },
+});
+```
+
+**What it brings.**
+
+- The secrets load at bootstrap above the environment, all or nothing; only `@Secret` fields take
+  them.
+- Every `CONFIG_SECRETS_REFRESH_MS` (5 minutes) the store is asked again; a new version is applied
+  as a rotation, so `@OnConfigChange(DbConfig, 'password')` reconnects the pool, and a failing
+  listener rolls it back. `secretSources.refresh()` takes a rotation event at once.
+- The value is masked in the audit and the logs, absent from `configChanges.schema()` and from
+  every error; the sources keep only versions.
+- Tests use `SecretStoreMemory` of `@leyyo/app-config/testing` (`set` raises the version, `isDown`
+  fails reads).
+
+**Why it is shaped this way.** A config server never stores secrets; the store that rotates them
+stays their only owner, and the service reads them from there.
+
+**app-u254**
+
 ## The config server itself (planned, todo [4])
 
 **Situation.** The client and its contract exist; the server that keeps the values per service
@@ -420,6 +460,39 @@ client calls with the authorization of the HTTP client the application attached,
 come signed over the hub.
 
 **app-u29**
+
+## Product analytics from the events a service already emits (`@leyyo/app-analytics`, 2026-12-18)
+
+**Situation.** Product wants to know who places orders and who renews a subscription, in PostHog
+(or Segment, Mixpanel, Amplitude). The service already emits these as local events. The events
+must carry the user, and never an email, a name or a token.
+
+**In NestJS.** The service calls the vendor's SDK at each place (`posthog.capture(...)`), takes the
+user from the request by hand and picks the fields by hand; nothing stops an email from going out.
+
+**What Leyyo offers.** The events are chosen by name; the rest is the package's.
+
+```ts
+analytics.use({
+  sink: new PostHogSink({ client: 'posthog', apiKey }),
+  events: [ORDER_PLACED, 'shop.subscriptions.*'],
+});
+```
+
+**What it brings.**
+
+- The user comes from the call (`sub` of `AUTH_CLAIMS`); an event without one is skipped.
+- `@Pii` and `@Secret` fields, values seen as personal data in the call and the names of `omit`
+  never leave, at any depth.
+- Batches every `ANALYTICS_FLUSH_MS`, the rest at shutdown; a service that is down keeps the events
+  up to `ANALYTICS_MAX_QUEUE`; a UUID per event, so a batch sent twice counts once.
+- No SDK: each sink is one HTTP call through `@leyyo/http`, so the address (an EU region, a
+  self-hosted PostHog) and the credentials are the application's.
+
+**Why it is shaped this way.** Analytics reads what the code already says happened; it never adds
+calls to the business code, and personal data is left out by the same marks that mask logs.
+
+**app-u265**
 
 ## Pausing readers on every pod from the hub (2026-11-10)
 

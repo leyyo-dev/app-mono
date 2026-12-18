@@ -57,6 +57,30 @@ The server never stores secrets. Secret fields keep coming from the environment 
 secrets; they change only by a rotation (`isRotation: true` of `apply`), sent by the vault side,
 never typed into the server.
 
+A secret store is a source next to them (app-13, 2026-12-18): `secretSources.use({ store, secrets })`
+of `@leyyo/app-config` names a secret per secret field, by section path and key
+(`{ 'shop.db': { password: 'prod/db#password' } }`, `#` a field of a JSON secret).
+
+- The contract (`SecretStore`: `name`, `read(secret)` giving the text and a version) is in
+  `@leyyo/app-config`; each store is a workspace of its own, so an application installs one SDK:
+  `@leyyo/app-config-aws` (Secrets Manager, `VersionId`), `-gcp` (Secret Manager, the version's
+  name), `-azure` (Key Vault, the version id), `-vault` (Vault or OpenBao KV version 2 through an
+  HTTP client of `@leyyo/http`, the version number). The application builds the SDK client with its
+  region and credentials; the store never reads credentials itself.
+- The values load at bootstrap as a remote layer (`configChanges.useRemote`), all or nothing; a
+  store fills only fields marked `@Secret` and `@ConfigKey` (`leyyo.config.secrets.not-secret`
+  otherwise), so a secret never lands in a field that is shown.
+- Rotation: every `CONFIG_SECRETS_REFRESH_MS` (5 minutes; `0` off) each secret is read again and
+  one whose version changed (a digest of the value when the store gives no version) is applied with
+  `isRotation: true`, its store's name as the actor. `secretSources.refresh()` does the same at
+  once, for a rotation event. A secret that cannot be read keeps its value and is logged; a
+  rotation refused or rolled back is tried again at the next refresh.
+- A value never reaches logs, errors or the hub: the sources keep only versions or digests, the
+  audit and the logs of a rotation mask it, `configChanges.schema()` has no values, and a JSON
+  secret without the field fails with `SecretFormatError` without the parse error (it quotes the
+  text).
+- An isolated worker reads no store; the main thread forwards its changes.
+
 ### 1.5 The server
 
 - Keeps the values per service and environment, every change with its version, actor, reason and

@@ -26,6 +26,7 @@
 🟩 app
 🟩 config
 🟩 settings
+🟩 secrets
 🟩 stable
 
 🟦 typescript
@@ -126,3 +127,60 @@ For each section, one change at a time (a newer one waits):
 - `configChanges.schema()`: the sections with their sealed, secret and open fields. The config area
   of `@leyyo/app-hub` (`hubAreas.config(configChanges, settingsChanges)`) declares it, so the config
   server never offers what cannot change (app-t61, app-t77).
+
+## Secret stores
+
+`secretSources.use({ store, secrets })` adds a secret store as a source of the secret fields,
+next to the environment and the files. `secrets` names a secret per field, by section path and
+key; `name#field` takes a text field of a secret that is a JSON object:
+
+```ts
+import { secretSources } from '@leyyo/app-config';
+import { AwsSecretStore, SecretsManagerClient } from '@leyyo/app-config-aws';
+
+secretSources.use({
+  store: new AwsSecretStore({ client: new SecretsManagerClient({ region: 'eu-west-1' }) }),
+  secrets: { 'shop.db': { password: 'prod/shop-db#password' } },
+});
+```
+
+| Store                       | Package                     | Class               | Version that tells a rotation |
+| --------------------------- | --------------------------- | ------------------- | ----------------------------- |
+| AWS Secrets Manager         | `@leyyo/app-config-aws`     | `AwsSecretStore`    | `VersionId`                   |
+| GCP Secret Manager          | `@leyyo/app-config-gcp`     | `GoogleSecretStore` | the name of the version read  |
+| Azure Key Vault             | `@leyyo/app-config-azure`   | `AzureSecretStore`  | the version id                |
+| HashiCorp Vault and OpenBao | `@leyyo/app-config-vault`   | `VaultSecretStore`  | the KV version number         |
+| memory, for tests           | `@leyyo/app-config/testing` | `SecretStoreMemory` | raised by every `set`         |
+
+Any other store implements `SecretStore` (`name`, `read(secret)` giving `{ value, version? }`);
+without a version, a digest of the value is compared.
+
+- **Start.** The values load at the bootstrap stage with the remote sources, all or nothing: a
+  store that fails stops the start (`SecretReadError`, 503, the store's error as its cause), and
+  so does a JSON secret without the field (`SecretFormatError`). Each secret is read once, however
+  many fields it fills. A store fills only fields marked `@Secret()` and `@ConfigKey()`; any other
+  target is the developer error `leyyo.config.secrets.not-secret`.
+- **Rotation.** Every `CONFIG_SECRETS_REFRESH_MS` (5 minutes by default, `0` off) every secret is
+  read again; one whose version changed is applied with `configChanges.apply(..., { isRotation:
+true })`, the store's name as the actor and `rotation` as the reason, so its listeners run and a
+  failing one rolls it back. `secretSources.refresh()` does it at once (for a rotation event). A
+  secret that cannot be read keeps its value and logs `secret refresh failed`; a rotation refused
+  or rolled back is tried again at the next refresh.
+- **Never shown.** The sources keep only versions (or digests), never values. The audit and the
+  log lines of a rotation mask them, `configChanges.schema()` (and so the hub) has none, and the
+  errors carry the store and the secret's name only: the parse error of a JSON secret is dropped,
+  since it quotes the text.
+- A store name and a field are given by one source only (`leyyo.config.secrets.duplicate`); two
+  stores of one cloud take their own names (`new AwsSecretStore({ client, name: 'aws-eu' })`).
+- An isolated worker reads no store; the main thread forwards its changes.
+
+Tests use `SecretStoreMemory` (app-t234 – app-t242):
+
+```ts
+import { SecretStoreMemory } from '@leyyo/app-config/testing';
+
+const store = new SecretStoreMemory().set('prod/db', { password: 'p-1' });
+secretSources.use({ store, secrets: { 'shop.db': { password: 'prod/db#password' } } });
+store.set('prod/db', { password: 'p-2' }); // a rotation: the version goes up
+await secretSources.refresh();
+```

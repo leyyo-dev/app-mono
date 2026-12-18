@@ -8,6 +8,8 @@
   "leyyo.config.error": {
     "ConfigChangeRefusedError": "Change of {{section}} was refused: {{reason}}",
     "ConfigChangeRolledBackError": "Change of {{section}} was rolled back: a listener failed",
-    "ConfigChangeTimeoutError": "A listener of {{section}} did not finish within {{timeoutMs}} ms"
+    "ConfigChangeTimeoutError": "A listener of {{section}} did not finish within {{timeoutMs}} ms",
+    "SecretFormatError": "Secret {{secret}} of {{store}} has no text field {{field}}",
+    "SecretReadError": "Secret {{secret}} of {{store}} cannot be read"
   }
 }
