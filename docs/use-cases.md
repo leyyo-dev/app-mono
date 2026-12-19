@@ -242,6 +242,51 @@ Prometheus endpoint, so a service has one way to export each signal.
 
 **app-u25**
 
+## The trace id of a call before it has a context, in the format the platform sends (`@leyyo/app-otel`)
+
+**Situation.** A function platform or a load balancer puts its trace into a header of its own
+(`X-Cloud-Trace-Context`, B3) and the service wants that trace id as the correlation id of a call
+that came without one. The transport needs it before the call has a context, so nothing is active
+to ask, and a second parser of the header next to the tracer's drifts from it.
+
+**In NestJS.** The global propagator of the OpenTelemetry SDK is set in the tracing bootstrap; a
+middleware that needs the ids early calls `propagation.extract` itself or parses the header by
+hand.
+
+**What Leyyo offers.** `tracing.idsOf(headers)` of the core answers the trace id and the span id
+that the headers carry, read by the tracer of `@leyyo/app-otel` with the global propagator of
+OpenTelemetry: the same one that joins the call to its caller and writes the outgoing headers.
+It needs no context and starts no span; headers without a valid trace answer `undefined`. The
+propagator is the W3C one, unless the application set its own before the start:
+
+```ts
+import { propagation } from '@opentelemetry/api';
+import { CompositePropagator, W3CTraceContextPropagator } from '@opentelemetry/core';
+import { B3Propagator } from '@opentelemetry/propagator-b3';
+
+// Before the application starts (the top of main.ts, or a module of --import).
+propagation.setGlobalPropagator(
+  new CompositePropagator({ propagators: [new W3CTraceContextPropagator(), new B3Propagator()] }),
+);
+```
+
+```ts
+const ids = tracing.idsOf(request.headers); // { traceId, spanId } | undefined
+```
+
+**What it brings.**
+
+- One reader of the trace headers: the ids a transport asks for, the parent of the call's span
+  and the headers of the library instrumentations never disagree about the format.
+- A format the platform speaks is one line at the start, not a parser in every transport.
+- A broken or all-zero header is no trace: `undefined`, never an error of the call.
+
+**Why it is shaped this way.** The global propagator is where OpenTelemetry itself keeps this
+choice and what its instrumentations read, so a second setting of Leyyo's could only contradict
+it. The stop lets go of the propagator only when the package set it.
+
+**app-u268** app-t266, app-t267
+
 ## Tracing on, no Collector: the pod still stops cleanly (`@leyyo/app-otel`)
 
 **Situation.** Tracing is switched on in every environment, but the Collector is not always

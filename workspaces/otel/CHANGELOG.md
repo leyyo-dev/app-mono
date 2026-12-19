@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.25 (2026-12-19)
+
+app-otel: idsOf of incoming headers; the propagator the application set is kept (server-28)
+
 ## 2.0.24 (2026-12-16)
 
 Add the error-reports hub area and use the core name matcher for watched errors

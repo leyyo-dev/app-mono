@@ -22,7 +22,16 @@ import {
   transportPolicy,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { context, ROOT_CONTEXT, SpanKind, SpanStatusCode, trace } from '@opentelemetry/api';
+import {
+  context,
+  propagation as otelPropagation,
+  ROOT_CONTEXT,
+  SpanKind,
+  SpanStatusCode,
+  trace,
+  TraceFlags,
+  type TextMapPropagator,
+} from '@opentelemetry/api';
 import { InMemorySpanExporter } from '@opentelemetry/sdk-trace';
 import { OtelConfig, OtelHost, otelInstrumentations } from '@leyyo/app-otel';
 
@@ -267,6 +276,78 @@ describe('spans of the calls', () => {
 });
 
 describe('lifecycle', () => {
+  test('[app-t266] the ids of the trace that headers carry are named without a context; no valid trace is undefined', () => {
+    open();
+    const ids = { traceId: CALLER_TRACE, spanId: CALLER_SPAN };
+    // Outside any call and any span: a transport asks before the call has a context.
+    assert.equal(asl.isActive, false);
+    testMatch.same(tracing.idsOf({ traceparent: `00-${CALLER_TRACE}-${CALLER_SPAN}-01` }), ids);
+    // Header names in any case, and a header given as a list.
+    testMatch.same(tracing.idsOf({ Traceparent: [`00-${CALLER_TRACE}-${CALLER_SPAN}-00`] }), ids);
+    assert.equal(tracing.idsOf({}), undefined);
+    assert.equal(tracing.idsOf({ traceparent: 'not-a-trace' }), undefined);
+    assert.equal(
+      tracing.idsOf({ traceparent: `00-${'0'.repeat(32)}-${CALLER_SPAN}-01` }),
+      undefined,
+    );
+    assert.equal(
+      tracing.idsOf({ traceparent: `00-${CALLER_TRACE}-${'0'.repeat(16)}-01` }),
+      undefined,
+    );
+    // Asking leaves no span active and none exported.
+    assert.equal(trace.getActiveSpan(), undefined);
+  });
+
+  test('[app-t267] a propagator set before the start is the one the tracer reads and writes with, and the stop leaves it', async () => {
+    // A format of its own, as a cloud's trace header is: `Edge-Trace: <trace id>/<span id>`.
+    const edge: TextMapPropagator = {
+      fields: () => ['edge-trace'],
+      inject: (ctx, carrier, setter) => {
+        const span = trace.getSpanContext(ctx);
+        if (span !== undefined) {
+          setter.set(carrier, 'edge-trace', `${span.traceId}/${span.spanId}`);
+        }
+      },
+      extract: (ctx, carrier, getter) => {
+        const value = getter.get(carrier, 'Edge-Trace');
+        const [traceId, spanId] = (typeof value === 'string' ? value : '').split('/');
+        return traceId === undefined || spanId === undefined
+          ? ctx
+          : trace.setSpanContext(ctx, {
+              traceId,
+              spanId,
+              traceFlags: TraceFlags.SAMPLED,
+              isRemote: true,
+            });
+      },
+    };
+    assert.equal(otelPropagation.setGlobalPropagator(edge), true);
+    onTestFinished(() => {
+      otelPropagation.disable();
+    });
+    const exporter = open();
+    const header = `${CALLER_TRACE}/${CALLER_SPAN}`;
+    testMatch.same(tracing.idsOf({ 'edge-trace': header }), {
+      traceId: CALLER_TRACE,
+      spanId: CALLER_SPAN,
+    });
+    // The W3C header is not this propagator's, and a broken value names no trace.
+    assert.equal(tracing.idsOf({ traceparent: `00-${CALLER_TRACE}-${CALLER_SPAN}-01` }), undefined);
+    assert.equal(tracing.idsOf({ 'edge-trace': 'broken' }), undefined);
+    assert.equal(tracing.idsOf({ 'edge-trace': 'x/y' }), undefined);
+    // The call joins the caller's trace through the same format, and writes it on.
+    await plan('get').invoke({}, () => {
+      propagation.fromHeaders({ 'edge-trace': header });
+    });
+    const [span] = exporter.getFinishedSpans();
+    assert.equal(span?.spanContext().traceId, CALLER_TRACE);
+    assert.equal(span.parentSpanContext?.spanId, CALLER_SPAN);
+    assert.equal(outgoing[0]?.['edge-trace'], `${CALLER_TRACE}/${span.spanContext().spanId}`);
+    assert.equal(outgoing[0]['traceparent'], undefined);
+    await host?.stop();
+    assert.deepEqual(otelPropagation.fields(), ['edge-trace']);
+  });
+
   test('[app-t142] OTEL_SDK_DISABLED keeps the traces off', async () => {
     load({ OTEL_SDK_DISABLED: 'true' });
     const lifecycle = testTool.lifecycle([OtelHost]);

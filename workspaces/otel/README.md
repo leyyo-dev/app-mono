@@ -83,6 +83,15 @@ still fails the stop.
 - **Across services.** `propagation` of the core writes the `traceparent` of the active span into
   outgoing HTTP calls, gRPC calls and produced messages, and reads the caller's, so a call continues
   the caller's trace. The context fields keep travelling in `baggage`.
+  The format is the global propagator's of OpenTelemetry, which the library instrumentations use
+  too: the W3C trace context, unless the application set its own before the start
+  (`propagation.setGlobalPropagator(...)` of `@opentelemetry/api`: B3, a cloud's header, a
+  composite); the stop then leaves that propagator in place (app-t267).
+- **The ids of incoming headers.** `tracing.idsOf(headers)` of the core answers the `traceId` and
+  the `spanId` that headers carry, read with the same propagator, without a context and without
+  starting a span: a transport can ask before the call has one (a function platform that
+  correlates a call by its trace id). Headers with no trace, a broken value or an all-zero id
+  answer `undefined` (app-t266). It needs `@leyyo/core` 2.0.266 or later.
 - **Libraries.** The instrumentations of `@opentelemetry/auto-instrumentations-node` (`http`,
   `undici`, `pg`, `mysql2`, `mongodb`, `ioredis`, `kafkajs`, `amqplib`, `@grpc/grpc-js`, the AWS
   SDK...), except `fs`, `dns` and `net`. Their spans are children of the call's span.

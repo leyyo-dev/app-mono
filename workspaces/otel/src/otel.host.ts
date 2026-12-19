@@ -59,6 +59,8 @@ export class OtelHost {
   private _provider: TracerProvider | undefined;
   /** Stops `asl.capture` from carrying the OpenTelemetry context (`asl.carry`). */
   private _uncarry: (() => void) | undefined;
+  /** Whether the global propagator is the host's own, so the stop lets only that one go. */
+  private _ownsPropagator = false;
   /** Where the spans go, without credentials or query; for the warning of a failed last flush. */
   private _endpoint: string | undefined;
   /** The time limit of an export (`OTEL_EXPORTER_OTLP_TIMEOUT`), read when the traces start. */
@@ -180,7 +182,11 @@ export class OtelHost {
       run: (value, work) => context.with(value, work),
     });
     // Only the trace context: the context fields travel in the baggage of `propagation` of the core.
-    propagation.setGlobalPropagator(new W3CTraceContextPropagator());
+    // A propagator the application set before the start (B3, a cloud's own header) stays: the
+    // tracer and the instrumentations read and write the format it names.
+    this._ownsPropagator =
+      propagation.fields().length === 0 &&
+      propagation.setGlobalPropagator(new W3CTraceContextPropagator());
     trace.setGlobalTracerProvider(this._provider);
     tracing.use(otelCallTracer);
   }
@@ -233,7 +239,10 @@ export class OtelHost {
       this._uncarry?.();
       this._uncarry = undefined;
       trace.disable();
-      propagation.disable();
+      if (this._ownsPropagator) {
+        this._ownsPropagator = false;
+        propagation.disable();
+      }
       context.disable();
     }
   }

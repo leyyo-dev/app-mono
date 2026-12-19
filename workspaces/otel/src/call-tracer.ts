@@ -8,6 +8,7 @@ import {
 } from '@leyyo/core';
 import {
   context,
+  propagation,
   ROOT_CONTEXT,
   SpanKind,
   SpanStatusCode,
@@ -17,7 +18,6 @@ import {
   type TextMapGetter,
   type TextMapSetter,
 } from '@opentelemetry/api';
-import { W3CTraceContextPropagator } from '@opentelemetry/core';
 
 /** The name the spans of the calls are made under. */
 const TRACER_NAME = '@leyyo/app-otel';
@@ -32,7 +32,7 @@ const getter: TextMapGetter<HeaderBag> = {
   keys: (carrier) => Object.keys(carrier),
   get: (carrier, key) => {
     const found: string | readonly string[] | undefined = Object.entries(carrier).find(
-      ([k]) => k.toLowerCase() === key,
+      ([k]) => k.toLowerCase() === key.toLowerCase(),
     )?.[1];
     return typeof found === 'string' ? found : found?.[0];
   },
@@ -105,11 +105,11 @@ class OtelTraceSpan implements TraceSpan {
 
 /**
  * The tracer `@leyyo/app-otel` plugs into `tracing` of the core: the span of a call through the
- * global tracer provider, the W3C trace context in the headers.
+ * global tracer provider, the trace context in the headers through the global propagator of
+ * OpenTelemetry (the W3C one unless the application set its own before the start), which the
+ * library instrumentations use too.
  */
 class OtelCallTracer implements CallTracer {
-  private readonly _propagator = new W3CTraceContextPropagator();
-
   start(name: string, kind: string, parent: unknown): TraceSpan {
     const active = context.active();
     const caller = this._isContext(parent) ? parent : undefined;
@@ -133,12 +133,21 @@ class OtelCallTracer implements CallTracer {
   }
 
   inject(headers: Record<string, string>): void {
-    this._propagator.inject(context.active(), headers, setter);
+    propagation.inject(context.active(), headers, setter);
   }
 
   extract(headers: HeaderBag): unknown {
-    const found = this._propagator.extract(ROOT_CONTEXT, headers, getter);
+    const found = propagation.extract(ROOT_CONTEXT, headers, getter);
     return trace.getSpanContext(found) === undefined ? undefined : found;
+  }
+
+  idsOf(headers: HeaderBag): TraceIds | undefined {
+    // The root context, never the active one: the ids are the headers' own, and no call runs yet.
+    const span = trace.getSpanContext(propagation.extract(ROOT_CONTEXT, headers, getter));
+    if (span === undefined || !trace.isSpanContextValid(span)) {
+      return undefined;
+    }
+    return { traceId: span.traceId, spanId: span.spanId };
   }
 
   activeIds(): TraceIds | undefined {
