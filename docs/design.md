@@ -110,6 +110,51 @@ of `@leyyo/app-config` names a secret per secret field, by section path and key
   always named `RestError` in a log line, so only its message tells not-found from denied. The
   answers of the fakes come from the API references and the SDKs' types, not from a run: they
   stay fake-only until an account is at hand (app-13).
+- A `#field` that is a number or a boolean is its text (app-275; decided by the user,
+  2026-12-23). Before, only a text field was taken and `"port": 5432`, as the RDS secrets of AWS
+  have it, was a `SecretFormatError`. The one reader of every store (`_pick` of `secretSources`;
+  the stores only hand over the secret's text) now takes a number and a boolean with
+  `String(...)`: `5432`, `true`, `false`; the field of the config converts the text as it does a
+  value of the environment. Sub-decisions of the agent, on the user's proposal: a boolean is
+  taken like a number; `null`, an object and an array stay a `SecretFormatError` (no text says
+  what they are, and an object is what the secret without `#` is for); a number that
+  `JSON.parse` read as `Infinity` (`1e400`) is refused too, since `Infinity` was never written.
+  Documented, not fixed: the number is a double by the time it is read, so its text is
+  JavaScript's (`1.50` gives `1.5`, `1e21` gives `1e+21`) and a whole number beyond 2^53 has
+  lost its last digits (`9007199254740993` gives `9007199254740992`); reading the digits from
+  the raw text would need a JSON parser of our own for the secret, and such a value belongs in
+  the secret as a text. The message of `SecretFormatError` names the three kinds it takes
+  (app-t282; app-t287 on `ly-vault`).
+- The cloud stores bound a read (app-275; decided by the user, 2026-12-23: `GoogleSecretStore`
+  gets `timeoutMs`, and the siblings where they are unbounded). What each SDK does by default,
+  read in the installed versions: google-gax 6.18 retries `UNAVAILABLE` until the method's time
+  limit, 60 s; the AWS SDK 3 (`defaultsMode: 'legacy'`) sets neither a connection nor a request
+  timeout and makes 3 attempts, and its `requestTimeout` only logs a warning unless
+  `throwOnRequestTimeout` is set (the README told to set `requestTimeout`, which did not bound
+  anything; corrected); the Azure pipeline has its request timeout off and retries 3 times. So
+  a refused connection ends fast on AWS and Azure, and an endpoint that takes the connection and
+  never answers held all three for good or for 60 s. Vault is bound already: every client of
+  `@leyyo/http` must have a `timeoutMs`. Sub-decisions of the agent:
+  - One mechanism, `SecretReadLimit` of `@leyyo/app-config` (exported, so a store of an
+    application can use it): a timer around the whole read, the tries of the SDK included, an
+    `AbortSignal` handed to the SDK (`abortSignal` of AWS and Azure, `signal` of the gax call
+    options) so the call is cancelled, and a race, so the read ends also when a client ignores
+    the signal.
+  - The error is `SecretTimeoutError` (504, a class of its own by `err.1.2`), the cause of the
+    `SecretReadError` of the sources like every other failure of a store; not the SDK's abort
+    error, which says only that somebody cancelled.
+  - The default is 10 s in all three (no sibling had a timeout to take the default from; the
+    Vault tests and ioredis's connect use 10 s, and Azure's own three retries of a refused
+    connection, about 5 s, fit into it and keep their clearer error). `0` sets no limit.
+  - The application's `clientConfig` is not replaced: the gax call option `timeout` would set
+    the total, the first and the longest try of the call and so override `timeout_millis` and
+    the retry parameters of the application; the store passes only the signal. A shorter limit
+    of the client ends the read sooner with the SDK's error; a longer one is cut at
+    `timeoutMs`, and `timeoutMs: 0` leaves the client alone. This is the reading taken of "the
+    clientConfig still wins": the store cannot see whether a client was given call settings.
+  - A wrong `timeoutMs` is `leyyo.config.secrets.invalid-timeout`, at the constructor.
+    Verified on the fakes below the real SDK clients and on TCP servers of the test with each
+    SDK's own network stack (app-t283 … app-t286); no account yet (app-13).
 - A test run the machine sleeps through (app-275, 2026-12-23): app-t165 (otel, 186 s) and
   app-t92 (hub) failed together in the recording runs, in a clean environment (`env -i`). No
   variable makes the difference: the suite passes in the same clean environment in 4 s, and with

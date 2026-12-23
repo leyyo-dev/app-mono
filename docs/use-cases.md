@@ -496,7 +496,15 @@ secretSources.use({
   clients; no account yet): `ResourceNotFoundException` or `AccessDeniedException` of AWS, the
   gRPC code of GCP (`NOT_FOUND`, `FAILED_PRECONDITION` for a disabled version,
   `PERMISSION_DENIED`), a `RestError` of Azure (404 `SecretNotFound`, 403 `Forbidden`). The README
-  of each store has its table, and how to bound a store that cannot be reached.
+  of each store has its table.
+- A store that does not answer cannot hold the start: the three cloud stores end a read as a
+  whole at `timeoutMs` (10 s by default, the SDK's tries included) and cancel the call, with
+  `SecretTimeoutError` as the cause. Without it google-gax retried an unreachable service for
+  60 s, and the AWS and Azure clients waited without end on an endpoint that took the connection
+  and never answered (the user, 2026-12-23; app-t283 … app-t286).
+- A `#field` that is a number or a boolean is taken as its text, so the `port` of an AWS RDS
+  secret (`"port": 5432`) fills a field without rewriting the secret; an object, an array or
+  `null` stays a `SecretFormatError` (the user, 2026-12-23; app-t282, app-t287 on a real Vault).
 
 **Why it is shaped this way.** A config server never stores secrets; the store that rotates them
 stays their only owner, and the service reads them from there.

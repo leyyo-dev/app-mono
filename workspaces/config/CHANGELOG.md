@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.25 (2026-12-23)
+
+decided items: a clustered broker without Redis is not ready, Sentinel refused; number fields of a secret as text, read limits of the cloud stores; schema registry second round (mqtt-324, app-275, broker-11)
+
 ## 2.0.24 (2026-12-18)
 
 app: secret sources for config (app-13), analytics sinks (app-15)

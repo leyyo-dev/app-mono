@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/app-config-azure",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "description": "Azure Key Vault as a source of the secret fields of config, with rotations, for @leyyo/app-config",
   "keywords": [
     "leyyo",

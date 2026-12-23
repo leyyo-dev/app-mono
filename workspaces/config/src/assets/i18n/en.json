@@ -9,7 +9,8 @@
     "ConfigChangeRefusedError": "Change of {{section}} was refused: {{reason}}",
     "ConfigChangeRolledBackError": "Change of {{section}} was rolled back: a listener failed",
     "ConfigChangeTimeoutError": "A listener of {{section}} did not finish within {{timeoutMs}} ms",
-    "SecretFormatError": "Secret {{secret}} of {{store}} has no text field {{field}}",
-    "SecretReadError": "Secret {{secret}} of {{store}} cannot be read"
+    "SecretFormatError": "Secret {{secret}} of {{store}} has no text, number or boolean field {{field}}",
+    "SecretReadError": "Secret {{secret}} of {{store}} cannot be read",
+    "SecretTimeoutError": "Secret {{secret}} of {{store}} was not read within {{timeoutMs}} ms"
   }
 }

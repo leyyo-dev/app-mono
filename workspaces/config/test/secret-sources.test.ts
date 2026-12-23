@@ -4,9 +4,12 @@ import { Config, config, ConfigKey, Field, logger, Secret } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   configChanges,
+  DEFAULT_SECRET_READ_TIMEOUT_MS,
   SecretFormatError,
   SecretReadError,
+  SecretReadLimit,
   secretSources,
+  SecretTimeoutError,
   type SecretStore,
 } from '@leyyo/app-config';
 import { SecretStoreMemory } from '@leyyo/app-config/testing';
@@ -90,7 +93,7 @@ describe('the start', () => {
     secretSources.$testReset();
     configChanges.$testReset();
     secretSources.use({
-      store: new SecretStoreMemory().set('prod/db', '{"password":7,"hidden":"top-secret"}'),
+      store: new SecretStoreMemory().set('prod/db', '{"password":[7],"hidden":"top-secret"}'),
       secrets: { [SECTION]: { password: 'prod/db#password' } },
     });
     const wrong = await testTool.rejectionOf(configChanges.loadRemote());
@@ -246,5 +249,141 @@ describe('rotation', () => {
     assert.equal(config.get(DbConfig).password, 'p-1');
     testMatch.same(store.asked, ['prod/db']);
     await lifecycle.stop();
+  });
+});
+
+describe('the fields of a JSON secret', () => {
+  test('[app-t282] a #field that is a number or a boolean is taken as its text, at the start and at a rotation; null, an object, an array, a missing field and a number beyond the doubles stay a SecretFormatError', async () => {
+    load();
+    const store = new SecretStoreMemory().set(
+      'prod/db',
+      '{"port":5432,"isTls":true,"ratio":1.50,"big":9007199254740993,"off":false,"zero":0}',
+    );
+    secretSources.use({
+      store,
+      secrets: { [SECTION]: { password: 'prod/db#port', apiKey: 'prod/db#isTls' } },
+    });
+    await configChanges.loadRemote();
+    assert.equal(config.get(DbConfig).password, '5432');
+    assert.equal(config.get(DbConfig).apiKey, 'true');
+    // A rotation to another number is applied as its text.
+    store.set('prod/db', { port: 6543, isTls: false });
+    testMatch.like(await secretSources.refresh(), [{ outcome: 'applied' }]);
+    assert.equal(config.get(DbConfig).password, '6543');
+    assert.equal(config.get(DbConfig).apiKey, 'false');
+
+    // The text is what JavaScript writes for the number JSON.parse read: no zeros kept, and a
+    // whole number beyond 2^53 is the nearest double.
+    for (const [field, text] of [
+      ['ratio', '1.5'],
+      ['big', '9007199254740992'],
+      ['off', 'false'],
+      ['zero', '0'],
+    ] as const) {
+      secretSources.$testReset();
+      configChanges.$testReset();
+      config.$testReset();
+      load();
+      secretSources.use({
+        store: new SecretStoreMemory().set(
+          'prod/db',
+          '{"ratio":1.50,"big":9007199254740993,"off":false,"zero":0}',
+        ),
+        secrets: { [SECTION]: { password: `prod/db#${field}` } },
+      });
+      await configChanges.loadRemote();
+      assert.equal(config.get(DbConfig).password, text, field);
+    }
+
+    for (const field of ['none', 'pool', 'hosts', 'missing', 'huge']) {
+      secretSources.$testReset();
+      configChanges.$testReset();
+      config.$testReset();
+      load();
+      secretSources.use({
+        store: new SecretStoreMemory().set(
+          'prod/db',
+          '{"none":null,"pool":{"max":4},"hosts":["top-secret"],"huge":1e400}',
+        ),
+        secrets: { [SECTION]: { password: `prod/db#${field}` } },
+      });
+      const wrong = await testTool.rejectionOf(configChanges.loadRemote());
+      const text = textOf(wrong);
+      assert.match(text, new RegExp(SecretFormatError.name), field);
+      assert.match(text, /has no text, number or boolean field/, field);
+      assert.doesNotMatch(text, /top-secret/, field);
+      assert.equal(config.get(DbConfig).password, 'from-env', field);
+    }
+  });
+});
+
+describe('the time limit of a read', () => {
+  test('[app-t286] SecretReadLimit ends a read at timeoutMs with SecretTimeoutError and aborts its signal, also when the read ignores it; a read that settles sooner keeps its answer or its error; 0 sets no limit; a wrong timeoutMs is a developer error', async () => {
+    assert.equal(DEFAULT_SECRET_READ_TIMEOUT_MS, 10_000);
+    assert.equal(new SecretReadLimit('cloud', undefined).timeoutMs, 10_000);
+    for (const timeoutMs of [-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY, 2_147_483_648]) {
+      assert.throws(
+        () => new SecretReadLimit('cloud', timeoutMs),
+        testMatch.error({ code: 'leyyo.config.secrets.invalid-timeout' }),
+        String(timeoutMs),
+      );
+    }
+    const limit = new SecretReadLimit('cloud', 50);
+    // A read that never settles and never looks at the signal.
+    let given: AbortSignal | undefined;
+    const startedAt = Date.now();
+    const late = await testTool.rejectionOf(
+      limit.run('prod/db', (signal) => {
+        given = signal;
+        return new Promise<string>(() => undefined);
+      }),
+    );
+    assert.ok(late instanceof SecretTimeoutError);
+    testMatch.like(late.params, { store: 'cloud', secret: 'prod/db', timeoutMs: 50 });
+    assert.equal(given?.aborted, true);
+    assert.ok(Date.now() - startedAt < 2000);
+    // A read that follows the signal: the error of the limit is the answer, not its own.
+    const followed = await testTool.rejectionOf(
+      limit.run(
+        'prod/db',
+        (signal) =>
+          new Promise<string>((_resolve, reject) => {
+            signal?.addEventListener('abort', () => {
+              reject(new SecretReadError({ store: 'sdk', secret: 'aborted' }));
+            });
+          }),
+      ),
+    );
+    assert.ok(followed instanceof SecretTimeoutError);
+    // Sooner than the limit: the answer or the error of the read, and the signal stays open.
+    let open: AbortSignal | undefined;
+    assert.equal(
+      await limit.run('prod/db', (signal) => {
+        open = signal;
+        return Promise.resolve('p-1');
+      }),
+      'p-1',
+    );
+    assert.equal(open?.aborted, false);
+    const own = new SecretReadError({ store: 'sdk', secret: 'prod/db' });
+    assert.equal(await testTool.rejectionOf(limit.run('prod/db', () => Promise.reject(own))), own);
+    // No limit: no signal, and the read is left to its client.
+    const free = new SecretReadLimit('cloud', 0);
+    assert.equal(
+      await free.run('prod/db', (signal) => Promise.resolve(signal === undefined)),
+      true,
+    );
+
+    // Through the sources the timeout is the cause of the SecretReadError of the start.
+    load();
+    const slow: SecretStore = {
+      name: 'slow',
+      read: (secret) => limit.run(secret, () => new Promise(() => undefined)),
+    };
+    secretSources.use({ store: slow, secrets: { [SECTION]: { password: 'prod/db' } } });
+    const failed = textOf(await testTool.rejectionOf(configChanges.loadRemote()));
+    assert.match(failed, new RegExp(SecretReadError.name));
+    assert.match(failed, new RegExp(SecretTimeoutError.name));
+    assert.equal(config.get(DbConfig).password, 'from-env');
   });
 });

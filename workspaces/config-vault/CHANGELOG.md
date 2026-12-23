@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.3 (2026-12-23)
+
+decided items: a clustered broker without Redis is not ready, Sentinel refused; number fields of a secret as text, read limits of the cloud stores; schema registry second round (mqtt-324, app-275, broker-11)
+
 ## 2.0.2 (2026-12-23)
 
 config-vault: verified on a real Vault; an answer without the KV v2 version is refused; the fake answers as the server does (app-13)

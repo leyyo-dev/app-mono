@@ -347,7 +347,7 @@ describe.skipIf(liveUrl === undefined || liveToken === undefined)(
       }
     });
 
-    test('[app-t274] on a real server a secret field is filled at the start and a new version is a rotation; an unchanged, a deleted and an unreachable secret keep the value; a field that is no text is refused', async () => {
+    test('[app-t274] on a real server a secret field is filled at the start and a new version is a rotation; an unchanged, a deleted and an unreachable secret keep the value', async () => {
       const db = await put('live/db', { username: 'shop', password: 'p-1' });
       attach();
       use(`${db}#password`);
@@ -372,13 +372,33 @@ describe.skipIf(liveUrl === undefined || liveToken === undefined)(
       await put('live/db', { username: 'shop', password: 'p-3' });
       testMatch.like(await secretSources.refresh(), [{ outcome: 'applied' }]);
       assert.equal(config.get(DbConfig).password, 'p-3');
+    });
 
-      // A number written through the API is no text field of the secret.
+    test('[app-t287] a number and a boolean written through the API of a real server are taken as their text by #field; an object field stays a SecretFormatError', async () => {
+      attach();
+      const typed = await put('live/typed', { port: 5432, isTls: true, pool: { max: 4 } });
+      for (const [field, text] of [
+        ['port', '5432'],
+        ['isTls', 'true'],
+      ] as const) {
+        use(`${typed}#${field}`, 'typed');
+        await configChanges.loadRemote();
+        assert.equal(config.get(DbConfig).password, text, field);
+        secretSources.$testReset();
+        configChanges.$testReset();
+        config.$testReset();
+      }
+      // A new version with another number is a rotation to its text.
+      use(`${typed}#port`, 'typed');
+      await configChanges.loadRemote();
+      await put('live/typed', { port: 6543 });
+      testMatch.like(await secretSources.refresh(), [{ outcome: 'applied' }]);
+      assert.equal(config.get(DbConfig).password, '6543');
       secretSources.$testReset();
       configChanges.$testReset();
       config.$testReset();
-      const typed = await put('live/typed', { port: 5432 });
-      use(`${typed}#port`, 'typed');
+      await put('live/typed', { pool: { max: 4 } });
+      use(`${typed}#pool`, 'typed');
       const error = await testTool.rejectionOf(configChanges.loadRemote());
       assert.match(JSON.stringify(error), new RegExp(SecretFormatError.name));
       assert.equal(config.get(DbConfig).password, 'none');

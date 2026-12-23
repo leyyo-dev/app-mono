@@ -37,7 +37,8 @@ export interface SecretStore {
 
 /**
  * The secrets of the secret fields, by section path and key, each the name of a secret in the
- * store; `name#field` takes a text field of a secret that is a JSON object:
+ * store; `name#field` takes a field of a secret that is a JSON object, a text, or a number or a
+ * boolean as its text (`"port": 5432` gives `5432`):
  * `{ 'shop.db': { password: 'prod/shop-db#password' } }`.
  */
 export type SecretRefs = Readonly<Record<string, Readonly<Record<string, string>>>>;
@@ -259,8 +260,9 @@ class SecretSourcesImpl implements SecretSources {
   }
 
   /**
-   * The value of a target: the secret, or its field.
-   * @throws {SecretFormatError} when the field cannot be taken; the value never goes into it.
+   * The value of a target: the secret, or its field (a text; a number or a boolean as its text).
+   * @throws {SecretFormatError} when the field cannot be taken (the secret is no JSON object, the
+   * field is missing, `null`, an object or an array); the value never goes into it.
    */
   private _pick(store: SecretStore, target: SecretTarget, value: string): string {
     if (target.field === undefined) {
@@ -277,14 +279,21 @@ class SecretSourcesImpl implements SecretSources {
       typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
         ? (parsed as Record<string, unknown>)[target.field]
         : undefined;
-    if (typeof field !== 'string') {
-      throw new SecretFormatError({
-        store: store.name,
-        secret: target.secret,
-        field: target.field,
-      });
+    if (typeof field === 'string') {
+      return field;
     }
-    return field;
+    // A number or a boolean is taken as its text (`port: 5432` of an AWS RDS secret): the field
+    // of the config converts it as it does a value of the environment. `JSON.parse` has read the
+    // number as a double by now, so one beyond 2^53 is the text of the nearest double, and one
+    // beyond the doubles (`1e400`, read as `Infinity`) is no value.
+    if (typeof field === 'boolean' || (typeof field === 'number' && Number.isFinite(field))) {
+      return String(field);
+    }
+    throw new SecretFormatError({
+      store: store.name,
+      secret: target.secret,
+      field: target.field,
+    });
   }
 
   /** The version of a secret, or a digest of its value when the store gives none. */

@@ -1,5 +1,10 @@
 import type { SecretClient } from '@azure/keyvault-secrets';
-import { SecretReadError, type SecretStore, type SecretValue } from '@leyyo/app-config';
+import {
+  SecretReadError,
+  SecretReadLimit,
+  type SecretStore,
+  type SecretValue,
+} from '@leyyo/app-config';
 
 /** Options of `new AzureSecretStore(...)`. */
 export interface AzureSecretStoreOptions {
@@ -10,6 +15,13 @@ export interface AzureSecretStoreOptions {
   readonly client: Pick<SecretClient, 'getSecret'>;
   /** The name of the store among the sources; `azure-key-vault` by default. */
   readonly name?: string;
+  /**
+   * The time a read may take as a whole, in milliseconds, the retries of the client included;
+   * 10000 by default, `0` for no limit of the store. The client has no limit of its own (its
+   * request timeout is off by default): a vault that takes the connection and never answers
+   * would hold the start for good.
+   */
+  readonly timeoutMs?: number;
 }
 
 /**
@@ -18,9 +30,12 @@ export interface AzureSecretStoreOptions {
  */
 export class AzureSecretStore implements SecretStore {
   readonly name: string;
+  private readonly _limit: SecretReadLimit;
 
+  /** @throws {DeveloperError} `leyyo.config.secrets.invalid-timeout` for a wrong `timeoutMs`. */
   constructor(private readonly _options: AzureSecretStoreOptions) {
     this.name = _options.name ?? 'azure-key-vault';
+    this._limit = new SecretReadLimit(this.name, _options.timeoutMs);
   }
 
   /**
@@ -28,15 +43,17 @@ export class AzureSecretStore implements SecretStore {
    * is, a `RestError`: 404 `SecretNotFound` for a secret or a version that is not there or was
    * deleted, 403 `Forbidden` for a disabled version or an identity without the role, the code of
    * Node (`ECONNREFUSED`, ...) after the retries of the client for a vault that cannot be reached.
+   * @throws {SecretTimeoutError} when the read took longer than `timeoutMs`; its call is aborted.
    */
   async read(secret: string): Promise<SecretValue> {
     const at = secret.indexOf('/');
-    const answer =
-      at < 0
-        ? await this._options.client.getSecret(secret)
-        : await this._options.client.getSecret(secret.slice(0, at), {
-            version: secret.slice(at + 1),
-          });
+    const name = at < 0 ? secret : secret.slice(0, at);
+    const answer = await this._limit.run(secret, (signal) =>
+      this._options.client.getSecret(name, {
+        ...(at < 0 ? {} : { version: secret.slice(at + 1) }),
+        ...(signal === undefined ? {} : { abortSignal: signal }),
+      }),
+    );
     if (answer.value === undefined) {
       throw new SecretReadError({ store: this.name, secret });
     }

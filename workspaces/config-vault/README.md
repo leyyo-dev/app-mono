@@ -90,8 +90,12 @@ rotations and `CONFIG_SECRETS_REFRESH_MS`.
 - A token that expires: give the HTTP client a `signer` that reads the renewed token, instead of
   fixed `headers`. The policy needs `read` on `{mount}/data/{path}`.
 - A field is a text of the secret: `vault kv put` writes texts, while the HTTP API and the web UI
-  also take numbers, booleans and objects. A `#field` that is no text is a `SecretFormatError`;
-  without `#` the whole object comes as JSON, whatever its fields are.
+  also take numbers, booleans and objects. A `#field` that is a number or a boolean is taken as
+  its text (`5432`, `true`; decided by the user, 2026-12-23, app-t287); an object, an array or
+  `null` is a `SecretFormatError`. Without `#` the whole object comes as JSON, whatever its
+  fields are.
+- A read is bound by the `timeoutMs` of the HTTP client, which every client of `@leyyo/http`
+  must have; the store has no option of its own for it.
 - KV version 1 and the dynamic engines (database credentials with leases) are not read. A version
   1 mount has no `data/` route, so its secrets are not found; an answer without the version number
   of KV version 2 is a `SecretReadError`, never a secret.
@@ -123,7 +127,8 @@ no texts (app-t270); what is not there, deleted or destroyed, and a KV version 1
 a token with a policy, an unknown, a revoked and a missing token, and a `signer` that gives the
 renewed token (app-t272); a server that cannot be reached, at a read and at the start (app-t273);
 the start, a rotation by a new version, and a deleted and an unreachable secret at a refresh
-(app-t274). These tests run when `APP_VAULT_URL` and `APP_VAULT_TOKEN` are set (keys of the tests
+(app-t274); a number and a boolean field taken as their text, an object field refused
+(app-t287). These tests run when `APP_VAULT_URL` and `APP_VAULT_TOKEN` are set (keys of the tests
 only: the address and a token that may write secrets, enable mounts and make policies and tokens)
 and are skipped otherwise; they write secrets under a path of their own and delete what they made.
 

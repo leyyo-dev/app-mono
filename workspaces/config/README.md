@@ -132,7 +132,7 @@ For each section, one change at a time (a newer one waits):
 
 `secretSources.use({ store, secrets })` adds a secret store as a source of the secret fields,
 next to the environment and the files. `secrets` names a secret per field, by section path and
-key; `name#field` takes a text field of a secret that is a JSON object:
+key; `name#field` takes a field of a secret that is a JSON object:
 
 ```ts
 import { secretSources } from '@leyyo/app-config';
@@ -155,6 +155,20 @@ secretSources.use({
 Any other store implements `SecretStore` (`name`, `read(secret)` giving `{ value, version? }`);
 without a version, a digest of the value is compared.
 
+- **Fields.** A `#field` is a text of the JSON object. A number or a boolean is taken as its
+  text (decided by the user, 2026-12-23): `"port": 5432` of an AWS RDS secret gives `5432`,
+  `true` gives `true`, in every store, and the field of the config converts it as it does a
+  value of the environment. The text is what JavaScript writes for the number it read
+  (`String(n)`): `1.50` gives `1.5`, and a whole number beyond 2^53 has lost its last digits by
+  then (`9007199254740993` gives `9007199254740992`), so an id that long is stored as a text in
+  the secret. A field that is `null`, an object or an array, a missing field, a secret that is
+  no JSON object and a number beyond the doubles (`1e400`) are a `SecretFormatError`
+  (app-t282).
+- **Time limit.** The stores of the three clouds end a read as a whole at their `timeoutMs`
+  (10 s by default, the tries of the SDK included) with `SecretTimeoutError` as the cause of the
+  `SecretReadError`, and cancel the call; `SecretReadLimit` does it, also for a store of your
+  own (`new SecretReadLimit(name, timeoutMs).run(secret, (signal) => ...)`, app-t286). The Vault
+  store is bound by the `timeoutMs` of its HTTP client.
 - **Start.** The values load at the bootstrap stage with the remote sources, all or nothing: a
   store that fails stops the start (`SecretReadError`, 503, the store's error as its cause), and
   so does a JSON secret without the field (`SecretFormatError`). Each secret is read once, however
@@ -174,7 +188,7 @@ true })`, the store's name as the actor and `rotation` as the reason, so its lis
   stores of one cloud take their own names (`new AwsSecretStore({ client, name: 'aws-eu' })`).
 - An isolated worker reads no store; the main thread forwards its changes.
 
-Tests use `SecretStoreMemory` (app-t234 – app-t242):
+Tests use `SecretStoreMemory` (app-t234 – app-t242, app-t282):
 
 ```ts
 import { SecretStoreMemory } from '@leyyo/app-config/testing';

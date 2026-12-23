@@ -1,10 +1,15 @@
-import { afterEach, describe, test } from 'vitest';
+import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { createServer } from 'node:net';
+import { createServer, type Server, type Socket } from 'node:net';
 import { Readable } from 'node:stream';
 import { Config, config, ConfigKey, Field, logger, type LogRecord, Secret } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { configChanges, SecretReadError, secretSources } from '@leyyo/app-config';
+import {
+  configChanges,
+  SecretReadError,
+  secretSources,
+  SecretTimeoutError,
+} from '@leyyo/app-config';
 import {
   InvalidRequestException,
   ResourceNotFoundException,
@@ -188,6 +193,45 @@ class SecretsManagerMemory {
   }
 }
 
+/**
+ * A server of this machine that takes every connection and never answers it; `closed` counts the
+ * connections its clients gave up.
+ */
+class SilentServer {
+  closed = 0;
+  private readonly _sockets = new Set<Socket>();
+  private readonly _server: Server = createServer((socket) => {
+    this._sockets.add(socket);
+    // Read and dropped: a socket that is not read never tells that its client left.
+    socket.resume();
+    socket.on('error', () => undefined);
+    socket.on('close', () => {
+      this.closed += 1;
+      this._sockets.delete(socket);
+    });
+  });
+
+  /** Listens on a free port and gives it. */
+  listen(): Promise<number> {
+    return new Promise((resolve) => {
+      this._server.listen(0, '127.0.0.1', () => {
+        const address = this._server.address();
+        resolve(typeof address === 'object' && address !== null ? address.port : 0);
+      });
+    });
+  }
+
+  /** Drops the connections and stops listening. */
+  stop(): Promise<void> {
+    this._sockets.forEach((s) => s.destroy());
+    return new Promise((resolve) => {
+      this._server.close(() => {
+        resolve();
+      });
+    });
+  }
+}
+
 /** A port of this machine that nothing listens on. */
 function closedPort(): Promise<number> {
   return new Promise((resolve) => {
@@ -349,5 +393,58 @@ describe('AwsSecretStore', () => {
     client = aws.client();
     testMatch.like(await secretSources.refresh(), [{ outcome: 'applied' }]);
     assert.equal(config.get(DbConfig).password, 'p-2');
+  });
+
+  test('[app-t284] an endpoint that takes the connection and never answers ends the read at timeoutMs with SecretTimeoutError and its call aborted, a SecretReadError at the start; a shorter limit of the client itself keeps the error of the SDK; a wrong timeoutMs is a developer error', async () => {
+    const silent = new SilentServer();
+    const port = await silent.listen();
+    onTestFinished(() => silent.stop());
+    const options = {
+      region: 'eu-west-1',
+      maxAttempts: 3,
+      endpoint: `http://127.0.0.1:${String(port)}`,
+      credentials: { accessKeyId: ACCESS_KEY_ID, secretAccessKey: SECRET_ACCESS_KEY },
+    };
+    // The client as an application makes it: no connection and no request timeout of its own.
+    const client = new SecretsManagerClient(options);
+    const startedAt = Date.now();
+    const late = await testTool.rejectionOf(
+      new AwsSecretStore({ client, timeoutMs: 300 }).read('prod/db'),
+    );
+    assert.ok(late instanceof SecretTimeoutError);
+    testMatch.like(late.params, {
+      store: 'aws-secrets-manager',
+      secret: 'prod/db',
+      timeoutMs: 300,
+    });
+    assert.ok(Date.now() - startedAt < 3000);
+    // The SDK was told: it gave its connection up instead of waiting on.
+    await vi.waitFor(() => {
+      assert.ok(silent.closed >= 1);
+    });
+    use(new AwsSecretStore({ client, timeoutMs: 300 }), 'prod/db#password');
+    const error = JSON.stringify(await testTool.rejectionOf(configChanges.loadRemote()));
+    assert.match(error, new RegExp(SecretReadError.name));
+    assert.match(error, new RegExp(SecretTimeoutError.name));
+    assert.equal(config.get(DbConfig).password, 'none');
+    // A client with a request timeout of its own, shorter than the store's: its error stays.
+    // (`requestTimeout` alone only warns in the SDK; `throwOnRequestTimeout` makes it end the try.)
+    const quick = new SecretsManagerClient({
+      ...options,
+      requestHandler: { requestTimeout: 100, throwOnRequestTimeout: true },
+    });
+    const own = await testTool.rejectionOf(
+      new AwsSecretStore({ client: quick, timeoutMs: 5000 }).read('prod/db'),
+    );
+    testMatch.like(own, { name: 'TimeoutError', $metadata: { attempts: 3 } });
+    // Without a limit of the store the client's alone ends the read.
+    testMatch.like(
+      await testTool.rejectionOf(new AwsSecretStore({ client: quick, timeoutMs: 0 }).read('p')),
+      { name: 'TimeoutError' },
+    );
+    assert.throws(
+      () => new AwsSecretStore({ client, timeoutMs: -1 }),
+      testMatch.error({ code: 'leyyo.config.secrets.invalid-timeout' }),
+    );
   });
 });

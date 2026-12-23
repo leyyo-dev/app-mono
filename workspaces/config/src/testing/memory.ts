@@ -16,7 +16,7 @@ export class SecretStoreMemory implements SecretStore {
   constructor(readonly name = 'memory') {}
 
   /** Stores a secret, a text or an object kept as JSON, and raises its version. */
-  set(secret: string, value: string | Readonly<Record<string, string>>): this {
+  set(secret: string, value: string | Readonly<Record<string, unknown>>): this {
     const version = (this._secrets.get(secret)?.version ?? 0) + 1;
     const text = typeof value === 'string' ? value : JSON.stringify(value);
     this._secrets.set(secret, { value: text, version });

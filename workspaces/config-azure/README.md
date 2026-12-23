@@ -71,10 +71,11 @@ field while running, as a rotation; logs, errors, the audit and `configChanges.s
 show a value. See "Secret stores" in the README of `@leyyo/app-config` for the start, the
 rotations and `CONFIG_SECRETS_REFRESH_MS`.
 
-| Option   | Default           | What it is                                                                  |
-| -------- | ----------------- | --------------------------------------------------------------------------- |
-| `client` | (required)        | the SDK client, with the vault's address and a credential                   |
-| `name`   | `azure-key-vault` | the name among the sources: the actor of rotations, the layer in the report |
+| Option      | Default           | What it is                                                                  |
+| ----------- | ----------------- | --------------------------------------------------------------------------- |
+| `client`    | (required)        | the SDK client, with the vault's address and a credential                   |
+| `name`      | `azure-key-vault` | the name among the sources: the actor of rotations, the layer in the report |
+| `timeoutMs` | 10000             | the time a read may take as a whole, the SDK's retries included; `0`: none  |
 
 - A secret is named by its name (its latest version); `name/version` pins one. A secret without a
   value is a `SecretReadError`.
@@ -89,20 +90,32 @@ as the cause, so the logs tell the cases apart. The start fails with it and take
 refresh the field keeps its value and the failure is logged (`warn`). No error carries a
 credential or a value.
 
-| On the vault                                                     | Answer | The cause (`RestError` of the SDK, by its `code`)         |
-| ---------------------------------------------------------------- | ------ | --------------------------------------------------------- |
-| a secret or a pinned version that is not there, a deleted secret | 404    | `SecretNotFound`                                          |
-| the version read is disabled                                     | 403    | `Forbidden` (`SecretDisabled` in its `details`)           |
-| an identity without the role or the permission                   | 403    | `Forbidden` (`ForbiddenByRbac` in its `details`)          |
-| the vault cannot be reached                                      | none   | the code of Node (`ECONNREFUSED`, ...), after the retries |
+| On the vault                                                     | Answer | The cause (`RestError` of the SDK, by its `code`)              |
+| ---------------------------------------------------------------- | ------ | -------------------------------------------------------------- |
+| a secret or a pinned version that is not there, a deleted secret | 404    | `SecretNotFound`                                               |
+| the version read is disabled                                     | 403    | `Forbidden` (`SecretDisabled` in its `details`)                |
+| an identity without the role or the permission                   | 403    | `Forbidden` (`ForbiddenByRbac` in its `details`)               |
+| the vault cannot be reached                                      | none   | the code of Node (`ECONNREFUSED`, ...), after the retries      |
+| the vault takes the connection and never answers                 | none   | `SecretTimeoutError` of `@leyyo/app-config`, after `timeoutMs` |
 
 Every error of the SDK is named `RestError`, so in a log line its message tells the cases apart.
 The client tries a failed call three more times by default (about 5 s for a refused connection;
 `retryOptions`).
+
+**The time limit.** The client has no time limit of its own: the request timeout of its pipeline
+is off by default, so a vault that takes the connection and never answers would hold the start
+for good. The store therefore ends a read as a whole (every retry and wait) at `timeoutMs`, 10 s
+by default (decided by the user, 2026-12-23; the same default in the three cloud stores), with
+`SecretTimeoutError` (504) as the cause of the `SecretReadError`, and aborts the call
+(`abortSignal`), so the SDK gives its connection up (app-t285). The default leaves room for the
+client's three retries of a refused connection. `timeoutMs: 0` sets no limit of the store; a
+value that is no whole number from 0 is the developer error
+`leyyo.config.secrets.invalid-timeout`.
 
 Not tried against a real account yet (acc, app-13): these answers are what the REST reference of
 Key Vault ("Get Secret") says, not what a run showed. The tests run the real SDK client
 (`@azure/keyvault-secrets` 4.12) on a Key Vault in memory behind its `httpClient`, which also
 asks for the token with a `WWW-Authenticate` challenge as the vault does, so the SDK makes the
 errors itself (app-t245, app-t280); the unreachable vault is a closed port of the machine
-(app-t281).
+(app-t281), the one that never answers a TCP server of the test, both with the SDK's own network
+stack (app-t285).

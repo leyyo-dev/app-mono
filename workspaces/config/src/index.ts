@@ -26,6 +26,8 @@ export { configChanges } from './config-changes.ts';
 export { SecretSourcesConfig } from './config/secrets.config.ts';
 export { SecretFormatError } from './secret-format.error.ts';
 export { SecretReadError } from './secret-read.error.ts';
+export { DEFAULT_SECRET_READ_TIMEOUT_MS, SecretReadLimit } from './secret-read-limit.ts';
+export { SecretTimeoutError } from './secret-timeout.error.ts';
 export {
   secretSources,
   type SecretRefs,

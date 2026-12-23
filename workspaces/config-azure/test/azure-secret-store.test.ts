@@ -1,9 +1,14 @@
-import { afterEach, describe, test } from 'vitest';
+import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { createServer } from 'node:net';
+import { createServer, type Server, type Socket } from 'node:net';
 import { Config, config, ConfigKey, Field, logger, type LogRecord, Secret } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { configChanges, SecretReadError, secretSources } from '@leyyo/app-config';
+import {
+  configChanges,
+  SecretReadError,
+  secretSources,
+  SecretTimeoutError,
+} from '@leyyo/app-config';
 import type { SecretClientOptions } from '@azure/keyvault-secrets';
 import { AzureSecretStore, SecretClient } from '@leyyo/app-config-azure';
 
@@ -228,6 +233,45 @@ class KeyVaultMemory {
   }
 }
 
+/**
+ * A server of this machine that takes every connection and never answers it; `closed` counts the
+ * connections its clients gave up.
+ */
+class SilentServer {
+  closed = 0;
+  private readonly _sockets = new Set<Socket>();
+  private readonly _server: Server = createServer((socket) => {
+    this._sockets.add(socket);
+    // Read and dropped: a socket that is not read never tells that its client left.
+    socket.resume();
+    socket.on('error', () => undefined);
+    socket.on('close', () => {
+      this.closed += 1;
+      this._sockets.delete(socket);
+    });
+  });
+
+  /** Listens on a free port and gives it. */
+  listen(): Promise<number> {
+    return new Promise((resolve) => {
+      this._server.listen(0, '127.0.0.1', () => {
+        const address = this._server.address();
+        resolve(typeof address === 'object' && address !== null ? address.port : 0);
+      });
+    });
+  }
+
+  /** Drops the connections and stops listening. */
+  stop(): Promise<void> {
+    this._sockets.forEach((s) => s.destroy());
+    return new Promise((resolve) => {
+      this._server.close(() => {
+        resolve();
+      });
+    });
+  }
+}
+
 /** A port of this machine that nothing listens on. */
 function closedPort(): Promise<number> {
   return new Promise((resolve) => {
@@ -380,5 +424,43 @@ describe('AzureSecretStore', () => {
     client = vault.client();
     testMatch.like(await secretSources.refresh(), [{ outcome: 'applied' }]);
     assert.equal(config.get(DbConfig).password, 'p-2');
+  });
+
+  test('[app-t285] a vault that takes the connection and never answers ends the read at timeoutMs with SecretTimeoutError and its call aborted, a SecretReadError at the start; a wrong timeoutMs is a developer error', async () => {
+    const silent = new SilentServer();
+    const port = await silent.listen();
+    onTestFinished(() => silent.stop());
+    const credential = {
+      getToken: (): Promise<{ token: string; expiresOnTimestamp: number }> =>
+        Promise.resolve({ token: TOKEN, expiresOnTimestamp: Date.now() + 3_600_000 }),
+    };
+    // The client as an application makes it, with its retries: no request timeout of its own.
+    const client = new SecretClient(`https://127.0.0.1:${String(port)}`, credential, {
+      disableChallengeResourceVerification: true,
+    });
+    const startedAt = Date.now();
+    const late = await testTool.rejectionOf(
+      new AzureSecretStore({ client, timeoutMs: 300 }).read('db-password/7'),
+    );
+    assert.ok(late instanceof SecretTimeoutError);
+    testMatch.like(late.params, {
+      store: 'azure-key-vault',
+      secret: 'db-password/7',
+      timeoutMs: 300,
+    });
+    assert.ok(Date.now() - startedAt < 3000);
+    // The SDK was told: it gave its connection up instead of waiting on.
+    await vi.waitFor(() => {
+      assert.ok(silent.closed >= 1);
+    });
+    use(new AzureSecretStore({ client, timeoutMs: 300 }), 'db-password');
+    const error = JSON.stringify(await testTool.rejectionOf(configChanges.loadRemote()));
+    assert.match(error, new RegExp(SecretReadError.name));
+    assert.match(error, new RegExp(SecretTimeoutError.name));
+    assert.equal(config.get(DbConfig).password, 'none');
+    assert.throws(
+      () => new AzureSecretStore({ client, timeoutMs: 1.5 }),
+      testMatch.error({ code: 'leyyo.config.secrets.invalid-timeout' }),
+    );
   });
 });

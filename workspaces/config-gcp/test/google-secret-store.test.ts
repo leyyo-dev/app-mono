@@ -4,7 +4,12 @@ import { createRequire } from 'node:module';
 import { createServer } from 'node:net';
 import { Config, config, ConfigKey, Field, logger, type LogRecord, Secret } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { configChanges, SecretReadError, secretSources } from '@leyyo/app-config';
+import {
+  configChanges,
+  SecretReadError,
+  secretSources,
+  SecretTimeoutError,
+} from '@leyyo/app-config';
 import {
   credentials,
   type handleUnaryCall,
@@ -375,5 +380,43 @@ describe('GoogleSecretStore', () => {
     client = near;
     testMatch.like(await secretSources.refresh(), [{ outcome: 'applied' }]);
     assert.equal(config.get(DbConfig).password, 'p-2');
+  });
+
+  test('[app-t283] timeoutMs ends the read of a service that cannot be reached, which the SDK would retry for 60 s, with SecretTimeoutError and its call cancelled; a shorter time limit of the clientConfig keeps DEADLINE_EXCEEDED, with timeoutMs 0 it rules alone; a wrong timeoutMs is a developer error', async () => {
+    gcp = await new SecretManagerMemory().start();
+    gcp.put(PROJECT, 'db', 'p-1');
+    const port = await closedPort();
+    // The client as an application makes it: the call settings of the SDK, 60 s of retries.
+    const away = gcp.client(port);
+    const startedAt = Date.now();
+    const late = await testTool.rejectionOf(
+      new GoogleSecretStore({ client: away, project: PROJECT, timeoutMs: 300 }).read('db'),
+    );
+    assert.ok(late instanceof SecretTimeoutError);
+    testMatch.like(late.params, { store: 'gcp-secret-manager', secret: 'db', timeoutMs: 300 });
+    assert.ok(Date.now() - startedAt < 3000);
+    use(new GoogleSecretStore({ client: away, project: PROJECT, timeoutMs: 300 }), 'db');
+    const error = JSON.stringify(await testTool.rejectionOf(configChanges.loadRemote()));
+    assert.match(error, new RegExp(SecretReadError.name));
+    assert.match(error, new RegExp(SecretTimeoutError.name));
+    assert.equal(config.get(DbConfig).password, 'none');
+    // The clientConfig of the application is not replaced: its shorter limit ends the read with
+    // the error of the SDK, within the store's limit and without one.
+    const quick = gcp.client(port, 200);
+    for (const timeoutMs of [5000, 0]) {
+      const own = await testTool.rejectionOf(
+        new GoogleSecretStore({ client: quick, project: PROJECT, timeoutMs }).read('db'),
+      );
+      testMatch.like(own, { code: status.DEADLINE_EXCEEDED }, String(timeoutMs));
+    }
+    // A service that answers is read as before, within the default limit.
+    testMatch.like(
+      await new GoogleSecretStore({ client: gcp.client(), project: PROJECT }).read('db'),
+      { value: 'p-1' },
+    );
+    assert.throws(
+      () => new GoogleSecretStore({ client: away, project: PROJECT, timeoutMs: Number.NaN }),
+      testMatch.error({ code: 'leyyo.config.secrets.invalid-timeout' }),
+    );
   });
 });

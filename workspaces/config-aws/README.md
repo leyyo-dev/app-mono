@@ -74,6 +74,7 @@ rotations and `CONFIG_SECRETS_REFRESH_MS`.
 | `client`       | (required)            | the SDK client, with the region and credentials of the application          |
 | `name`         | `aws-secrets-manager` | the name among the sources: the actor of rotations, the layer in the report |
 | `versionStage` | `AWSCURRENT`          | the staging label read                                                      |
+| `timeoutMs`    | 10000                 | the time a read may take as a whole, the SDK's attempts included; `0`: none |
 
 - A secret is named by its name or ARN; its `SecretString` is read, else `SecretBinary` as UTF-8.
   An answer with neither is a `SecretReadError`.
@@ -97,14 +98,25 @@ credential or a value.
 | a caller without `secretsmanager:GetSecretValue`              | `SecretsManagerServiceException` named `AccessDeniedException`       |
 | an access key the account does not know                       | `SecretsManagerServiceException` named `UnrecognizedClientException` |
 | the endpoint cannot be reached                                | the error of Node (`ECONNREFUSED`, ...), after the client's attempts |
+| the endpoint takes the connection and never answers           | `SecretTimeoutError` of `@leyyo/app-config`, after `timeoutMs`       |
 
-The client tries a failed connection three times by default (`maxAttempts`); give it a
-`requestHandler` with `connectionTimeout` and `requestTimeout` so an endpoint that never answers
-does not hold the start.
+**The time limit.** The client tries a failed connection three times by default (`maxAttempts`)
+and has no time limit of its own: in its default mode (`defaultsMode: 'legacy'`) the handler sets
+neither a connection nor a request timeout, so an endpoint that takes the connection and never
+answers would hold the start for good. The store therefore ends a read as a whole (every attempt
+and wait) at `timeoutMs`, 10 s by default (decided by the user, 2026-12-23; the same default in
+the three cloud stores), with `SecretTimeoutError` (504) as the cause of the `SecretReadError`,
+and aborts the call (`abortSignal`), so the SDK gives its connection up (app-t284). The client's
+own limits still apply within it: a `requestHandler` with `connectionTimeout`, or with
+`requestTimeout` and `throwOnRequestTimeout: true` (without it the SDK only logs a warning when
+`requestTimeout` passes and waits on), ends an attempt sooner with the SDK's `TimeoutError`.
+`timeoutMs: 0` sets no limit of the store. A value that is no whole number from 0 is the
+developer error `leyyo.config.secrets.invalid-timeout`.
 
 Not tried against a real account yet (acc, app-13): these answers are what the API reference of
 Secrets Manager (`GetSecretValue`, its errors) and the error classes of the SDK say, not what a
 run showed. The tests run the real SDK client (`@aws-sdk/client-secrets-manager` 3.1193) on a
 Secrets Manager in memory behind its `requestHandler`, which answers over the AWS JSON 1.1
 protocol, so the SDK makes the errors itself (app-t243, app-t276); the unreachable endpoint is a
-closed port of the machine (app-t277).
+closed port of the machine (app-t277), the one that never answers a TCP server of the test, both
+with the SDK's own network stack (app-t284).
