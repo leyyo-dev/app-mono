@@ -488,6 +488,10 @@ secretSources.use({
   every error; the sources keep only versions.
 - Tests use `SecretStoreMemory` of `@leyyo/app-config/testing` (`set` raises the version, `isDown`
   fails reads).
+- When a secret cannot be read the cause says why: on Vault a secret that is not there or was
+  deleted is `NotFoundError`, a refused token or a path outside its policy
+  `HttpClientUpstreamError` (403), a server that is away `HttpClientNetworkError`; seen on a real
+  Vault 2.2 (2026-12-23). A deleted secret keeps its last value in the running service.
 
 **Why it is shaped this way.** A config server never stores secrets; the store that rotates them
 stays their only owner, and the service reads them from there.

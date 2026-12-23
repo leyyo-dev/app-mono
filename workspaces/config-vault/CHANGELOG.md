@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.2 (2026-12-23)
+
+config-vault: verified on a real Vault; an answer without the KV v2 version is refused; the fake answers as the server does (app-13)
+
 ## 2.0.1 (2026-12-18)
 
 app-config-*: peer @leyyo/app-config ^2.0.24

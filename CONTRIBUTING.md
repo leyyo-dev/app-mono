@@ -38,6 +38,19 @@ entry point imports before any other code (`src/guard.ts`).
   `settle`, a recording hook transport, a lifecycle of its own); never copy them into a test file.
 - Test runs are quiet: console output shows only for failing tests, and test workers write
   nothing to stdout (`vitest.setup.ts`).
+- Tests on real servers run only when their keys are set (`testTool.envOf`) and are skipped
+  otherwise: `@leyyo/app-config-vault` on the `ly-vault` container of leyyo/docker-compose
+  (`APP_VAULT_URL`, `APP_VAULT_TOKEN`: the address and its root token; app-t270 … app-t274). They
+  write under a path of their own and delete what they made; the container is never stopped (a
+  server that is away is a closed port). The other secret stores wait for an account.
+- A suite gated on a server's keys names what it runs against with `vitestKit.useRealRun(...)` of
+  `@leyyo/test`. A full run with the server keys and `LEYYO_REAL_RUNS=1`
+  (`LEYYO_REAL_RUNS=1 npm test`) records it in `docs/real-runs.json`; never record with a filter
+  (`-t`, one file), and never write a line by hand.
+- A fake of a server answers as the server does: what a real run shows (a status, a body, an
+  error) goes into the fake in the same round (`KvMemory` of `@leyyo/app-config-vault`).
+- `@leyyo/http-fetch` is a dev dependency of `@leyyo/app-config-vault`, for its tests on a real
+  server only.
 
 ## Before committing
 

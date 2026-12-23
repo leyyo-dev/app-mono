@@ -39,7 +39,9 @@ export class VaultSecretStore implements SecretStore {
   }
 
   /**
-   *
+   * @throws {SecretReadError} for an answer that is not one of a KV version 2 engine; an error
+   * answer of the server (404 for a secret, a version or a mount that is not there, 403 for a
+   * refused token) and a server that cannot be reached are thrown as the HTTP client gives them.
    */
   async read(secret: string): Promise<SecretValue> {
     const [path = '', query] = secret.split('?', 2);
@@ -52,11 +54,17 @@ export class VaultSecretStore implements SecretStore {
     const body = reply.body as KvAnswer | null | undefined;
     const data = body?.data?.data;
     const number = body?.data?.metadata?.version;
-    if (typeof data !== 'object' || data === null || Array.isArray(data)) {
+    // A KV version 2 answer always has the fields and the number of the version; anything else
+    // (a version 1 mount that happens to have a secret named `data/...`) is not read as one.
+    if (
+      typeof data !== 'object' ||
+      data === null ||
+      Array.isArray(data) ||
+      typeof number !== 'number'
+    ) {
       throw new SecretReadError({ store: this.name, secret });
     }
-    const value = JSON.stringify(data);
-    return typeof number === 'number' ? { value, version: String(number) } : { value };
+    return { value: JSON.stringify(data), version: String(number) };
   }
 
   /** A path with each segment encoded; empty segments dropped. */

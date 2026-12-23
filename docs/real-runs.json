@@ -1,0 +1,12 @@
+{
+  "runs": [
+    {
+      "package": "@leyyo/app-config-vault",
+      "target": "HashiCorp Vault 2.2 (hashicorp/vault:2.2)",
+      "kind": "container",
+      "date": "2026-12-23",
+      "result": "pass",
+      "tests": 5
+    }
+  ]
+}

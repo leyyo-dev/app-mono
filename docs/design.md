@@ -80,6 +80,18 @@ of `@leyyo/app-config` names a secret per secret field, by section path and key
   secret without the field fails with `SecretFormatError` without the parse error (it quotes the
   text).
 - An isolated worker reads no store; the main thread forwards its changes.
+- On a real server (2026-12-23): the Vault store ran against HashiCorp Vault 2.2.3 (`ly-vault` of
+  leyyo/docker-compose; app-t270 … app-t274, recorded in `docs/real-runs.json`). What it showed:
+  the server answers 404 for a secret, a version or a mount that is not there and for a deleted
+  version, 403 for every token it refuses and for a path outside a policy (also when the secret is
+  not there), 400 for a version that is no number; the store passes the HTTP client's error on
+  and `secretSources` wraps it in `SecretReadError` with it as the cause, so one class stays the
+  answer of the sources and the cause tells the case. Decisions of the agent that ran it: the
+  store takes an answer only with the version number of KV version 2 (a version 1 mount with a
+  secret named `data/...` answers 200 in almost the same shape, and was read before); the fake KV
+  engine of the tests answers as the server does (it gave 404 for an unknown token and 200 without
+  fields for a version that is not there). AWS, GCP and Azure have not run on a real account;
+  their fakes still answer a missing secret with an empty answer where the SDKs throw.
 
 ### 1.5 The server
 
