@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.2 (2026-12-23)
+
+cloud secret store fakes sit below the real SDK clients; the hook server lets the hosts open its stores (app-275, record-39)
+
 ## 2.0.1 (2026-12-18)
 
 app-config-*: peer @leyyo/app-config ^2.0.24

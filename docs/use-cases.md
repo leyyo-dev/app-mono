@@ -492,6 +492,11 @@ secretSources.use({
   deleted is `NotFoundError`, a refused token or a path outside its policy
   `HttpClientUpstreamError` (403), a server that is away `HttpClientNetworkError`; seen on a real
   Vault 2.2 (2026-12-23). A deleted secret keeps its last value in the running service.
+- On the clouds the cause is the error of the SDK (2026-12-23, on fakes behind the real SDK
+  clients; no account yet): `ResourceNotFoundException` or `AccessDeniedException` of AWS, the
+  gRPC code of GCP (`NOT_FOUND`, `FAILED_PRECONDITION` for a disabled version,
+  `PERMISSION_DENIED`), a `RestError` of Azure (404 `SecretNotFound`, 403 `Forbidden`). The README
+  of each store has its table, and how to bound a store that cannot be reached.
 
 **Why it is shaped this way.** A config server never stores secrets; the store that rotates them
 stays their only owner, and the service reads them from there.

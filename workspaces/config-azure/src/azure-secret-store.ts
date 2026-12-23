@@ -24,7 +24,10 @@ export class AzureSecretStore implements SecretStore {
   }
 
   /**
-   *
+   * @throws {SecretReadError} for an answer without a value. What the SDK throws is thrown as it
+   * is, a `RestError`: 404 `SecretNotFound` for a secret or a version that is not there or was
+   * deleted, 403 `Forbidden` for a disabled version or an identity without the role, the code of
+   * Node (`ECONNREFUSED`, ...) after the retries of the client for a vault that cannot be reached.
    */
   async read(secret: string): Promise<SecretValue> {
     const at = secret.indexOf('/');

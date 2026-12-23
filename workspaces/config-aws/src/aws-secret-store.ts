@@ -23,7 +23,11 @@ export class AwsSecretStore implements SecretStore {
   }
 
   /**
-   *
+   * @throws {SecretReadError} for an answer with neither `SecretString` nor `SecretBinary`. What
+   * the SDK throws is thrown as it is: `ResourceNotFoundException` for a secret or a staging label
+   * that is not there, `InvalidRequestException` for a secret marked for deletion, an
+   * `AccessDeniedException` by name for a refused caller, the error of Node (`ECONNREFUSED`, ...)
+   * after the attempts of the client for an endpoint that cannot be reached.
    */
   async read(secret: string): Promise<SecretValue> {
     const stage = this._options.versionStage;

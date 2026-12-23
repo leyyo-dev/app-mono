@@ -90,8 +90,35 @@ of `@leyyo/app-config` names a secret per secret field, by section path and key
   store takes an answer only with the version number of KV version 2 (a version 1 mount with a
   secret named `data/...` answers 200 in almost the same shape, and was read before); the fake KV
   engine of the tests answers as the server does (it gave 404 for an unknown token and 200 without
-  fields for a version that is not there). AWS, GCP and Azure have not run on a real account;
-  their fakes still answer a missing secret with an empty answer where the SDKs throw.
+  fields for a version that is not there). AWS, GCP and Azure have not run on a real account.
+- The fakes of the three clouds (app-275, 2026-12-23; decisions of the agent that wrote them):
+  they answered a missing secret with an empty success, which no real service does, so not-found,
+  denied and unreachable were untested. Each fake now sits below the real SDK client instead of
+  replacing it: Secrets Manager and Key Vault in memory behind the client's HTTP handler
+  (`requestHandler`, `httpClient`; AWS JSON 1.1 and the Key Vault REST bodies, with its token
+  challenge), Secret Manager as a gRPC server of the test made from the SDK's protos. The SDK
+  makes the errors itself, so the tests see what an application sees: `ResourceNotFoundException`,
+  `InvalidRequestException` (marked for deletion) and an `AccessDeniedException` by name; gRPC
+  `NOT_FOUND`, `FAILED_PRECONDITION` (disabled, destroyed) and `PERMISSION_DENIED`; `RestError`
+  404 `SecretNotFound` and 403 `Forbidden`. Unreachable is a closed port of the machine, with
+  the real network stack of each SDK. No driver changed: each already passed the SDK's error on
+  and `secretSources` wraps it; their check for an answer without a value stays for what the
+  SDK's types allow. What the run showed and is documented, not changed: an unreachable GCP
+  service is retried by google-gax for 60 s and ends as `DEADLINE_EXCEEDED`, so it holds a start
+  that long unless the application's client has a shorter `timeout_millis`; Azure retries three
+  times (about 5 s), AWS makes three attempts at once; and the cause of an Azure failure is
+  always named `RestError` in a log line, so only its message tells not-found from denied. The
+  answers of the fakes come from the API references and the SDKs' types, not from a run: they
+  stay fake-only until an account is at hand (app-13).
+- A test run the machine sleeps through (app-275, 2026-12-23): app-t165 (otel, 186 s) and
+  app-t92 (hub) failed together in the recording runs, in a clean environment (`env -i`). No
+  variable makes the difference: the suite passes in the same clean environment in 4 s, and with
+  `OTEL_*`, proxy and DNS-order variables set against it. Both runs started inside a dark wake of
+  the machine (on battery, lid closed) and it went back to maintenance sleep seconds later (`pmset
+-g log`: 15 s and 105 s, the durations of the two runs); the two tests were the ones waiting on
+  a timer. The product does not hang on a collector that is away: the export and the stop are
+  bound by `OTEL_EXPORTER_OTLP_TIMEOUT` (app-t166). Nothing changed in code; recording runs keep
+  the machine awake.
 
 ### 1.5 The server
 

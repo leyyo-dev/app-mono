@@ -49,6 +49,16 @@ entry point imports before any other code (`src/guard.ts`).
   (`-t`, one file), and never write a line by hand.
 - A fake of a server answers as the server does: what a real run shows (a status, a body, an
   error) goes into the fake in the same round (`KvMemory` of `@leyyo/app-config-vault`).
+- A fake of a cloud service sits below the real SDK client, never in its place, so the SDK makes
+  the errors an application sees (2026-12-23): an HTTP handler of the client
+  (`SecretsManagerMemory` of `@leyyo/app-config-aws`, `KeyVaultMemory` of
+  `@leyyo/app-config-azure`) or a gRPC server of the test (`SecretManagerMemory` of
+  `@leyyo/app-config-gcp`; `@grpc/grpc-js` and `@grpc/proto-loader` are its dev dependencies for
+  that). Until an account is at hand its answers come from the provider's API reference; the fake
+  says so.
+- A run that the machine sleeps through fails the tests in flight (a test timeout, a time limit
+  met too early), whatever the environment: a recording run keeps the machine awake
+  (`caffeinate -i npm test`). Seen 2026-12-23 on app-t92 and app-t165.
 - `@leyyo/http-fetch` is a dev dependency of `@leyyo/app-config-vault`, for its tests on a real
   server only.
 

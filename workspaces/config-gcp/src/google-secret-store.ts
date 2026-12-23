@@ -24,7 +24,11 @@ export class GoogleSecretStore implements SecretStore {
   }
 
   /**
-   *
+   * @throws {SecretReadError} for an answer without a payload. What the SDK throws is thrown as it
+   * is, told by its gRPC `code`: `NOT_FOUND` (5) for a secret or a version that is not there,
+   * `FAILED_PRECONDITION` (9) for a disabled or a destroyed version, `PERMISSION_DENIED` (7) for a
+   * refused account, `DEADLINE_EXCEEDED` (4) after the retries of the client for a service that
+   * cannot be reached (60 s by default).
    */
   async read(secret: string): Promise<SecretValue> {
     const [answer] = await this._options.client.accessSecretVersion({ name: this._pathOf(secret) });
