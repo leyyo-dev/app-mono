@@ -38,6 +38,13 @@ entry point imports before any other code (`src/guard.ts`).
   `settle`, a recording hook transport, a lifecycle of its own); never copy them into a test file.
 - Test runs are quiet: console output shows only for failing tests, and test workers write
   nothing to stdout (`vitest.setup.ts`).
+- `npm run test:dist` runs the tests on the built packages (after `npm run build`);
+  `LEYYO_TEST_MODE` is `dist` then, `source` otherwise (`vitest.shared.ts`). What a package exports
+  is imported by its name, never from `../src/...`. A test of an internal module is a test of the
+  sources only: it is skipped under `dist` (`test.skipIf(IS_DIST)` / `describe.skipIf(IS_DIST)`)
+  and loads the module with `await import(...)` in a `beforeAll` or in the test, never with a
+  static import, which would register the package's classes a second time beside the built copy
+  (`FQN "…" is already used`); see `workspaces/infra/test/core-hooks.test.ts` (2026-12-23).
 - Tests on real servers run only when their keys are set (`testTool.envOf`) and are skipped
   otherwise: `@leyyo/app-config-vault` on the `ly-vault` container of leyyo/docker-compose
   (`APP_VAULT_URL`, `APP_VAULT_TOKEN`: the address and its root token; app-t270 … app-t274). They

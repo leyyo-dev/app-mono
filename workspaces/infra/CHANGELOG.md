@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.38 (2026-12-23)
+
+tests: the suite passes against the built packages (test:dist); internals read from the source only
+
 ## 2.0.37 (2026-12-17)
 
 Probes on an optional internal port (isInternal routes)
