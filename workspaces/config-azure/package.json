@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/app-config-azure",
-  "version": "2.0.3",
+  "version": "2.0.4",
   "description": "Azure Key Vault as a source of the secret fields of config, with rotations, for @leyyo/app-config",
   "keywords": [
     "leyyo",
@@ -63,7 +63,7 @@
   },
   "peerDependencies": {
     "@leyyo/core": "^2.0.168",
-    "@leyyo/app-config": "^2.0.24"
+    "@leyyo/app-config": "^2.0.25"
   },
   "devDependencies": {
     "@leyyo/core": "^2.0.168",
