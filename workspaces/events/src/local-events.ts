@@ -253,7 +253,7 @@ export function defineLocalEvent<D>(name: string): LocalEvent<D> {
 }
 
 const onLocalEventDef = builtin('leyyo.events.OnLocalEvent', () =>
-  registry.define<string>({
+  registry.define<string, 'method'>({
     fqn: 'leyyo.events.OnLocalEvent',
     targets: ['method'],
     requiresClass: [registry.get('leyyo.core.Injectable')],
