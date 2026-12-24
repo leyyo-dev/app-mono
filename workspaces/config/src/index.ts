@@ -6,9 +6,7 @@ import { secretSources } from './secret-sources.ts';
 import { settingsChanges } from './settings-changes.ts';
 
 export {
-  CHANGE_AUDIT_LIMIT,
   type ChangeApplier,
-  type ChangeAuditEntry,
   type ChangeOptions,
   type ChangeResult,
   type ChangeValues,

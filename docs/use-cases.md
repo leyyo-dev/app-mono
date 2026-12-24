@@ -406,7 +406,7 @@ const results = await configChanges.apply(
 - A failing listener, or one slower than `CONFIG_CHANGES_HANDLER_TIMEOUT_MS` (30 s), rolls the
   section back and tells the listeners that had run (`ConfigChangeRolledBackError`).
 - `apply` never throws for the data: each section ends `applied`, `unchanged`, `refused` or
-  `rolled-back`, logged and kept in `audit` with secrets masked.
+  `rolled-back`, logged with secrets masked.
 - The mounted settings files are watched, and `configChanges.schema()` lists the sealed, secret
   and open fields, so a config server offers only what can change.
 
@@ -484,7 +484,7 @@ secretSources.use({
 - Every `CONFIG_SECRETS_REFRESH_MS` (5 minutes) the store is asked again; a new version is applied
   as a rotation, so `@OnConfigChange(DbConfig, 'password')` reconnects the pool, and a failing
   listener rolls it back. `secretSources.refresh()` takes a rotation event at once.
-- The value is masked in the audit and the logs, absent from `configChanges.schema()` and from
+- The value is masked in the logs, absent from `configChanges.schema()` and from
   every error; the sources keep only versions.
 - Tests use `SecretStoreMemory` of `@leyyo/app-config/testing` (`set` raises the version, `isDown`
   fails reads).

@@ -1,6 +1,5 @@
 import type { BaseError } from '@leyyo/core';
 import {
-  callScope,
   config,
   ConfigLoadError,
   container as globalContainer,
@@ -57,17 +56,6 @@ export interface ChangeResult {
   readonly error?: BaseError;
 }
 
-/** One change that reached the values, kept in `audit`. */
-export interface ChangeAuditEntry {
-  readonly at: Date;
-  readonly actor: string;
-  readonly reason: string | undefined;
-  readonly section: string;
-  readonly changes: MaskedChanges;
-  readonly outcome: Extract<ChangeOutcome, 'applied' | 'rolled-back'>;
-  readonly correlationId: string | undefined;
-}
-
 /**
  * A source of values loaded once at the bootstrap stage (a config server, Vault, a settings
  * server): values by section name and key; a config source may also give environment keys
@@ -106,7 +94,7 @@ export interface ChangeApplier {
    * listeners run, then the section's, each awaited; a failing one, or one that takes longer than
    * `CONFIG_CHANGES_HANDLER_TIMEOUT_MS` (30 s by default), puts the section back and the next
    * change of the section goes on. Never throws for the data: each section's end is in the
-   * results, logged and audited. Values with a `version` not above the highest applied are
+   * results and logged. Values with a `version` not above the highest applied are
    * skipped (no results, one `info` line).
    */
   apply(values: ChangeValues, options: ChangeOptions): Promise<readonly ChangeResult[]>;
@@ -114,8 +102,6 @@ export interface ChangeApplier {
   readonly version: number | undefined;
   /** The sections a change may name, with their fields: sealed, secret, open. */
   schema(container?: Container): readonly SchemaSection[];
-  /** The changes that reached the values, oldest first; the newest `CHANGE_AUDIT_LIMIT` of them. */
-  readonly audit: readonly ChangeAuditEntry[];
   /** Adds a remote source, loaded at the bootstrap stage (`loadRemote`). */
   useRemote(source: RemoteValuesSource): void;
   /**
@@ -123,12 +109,9 @@ export interface ChangeApplier {
    * @throws {ConfigLoadError} when a source or a value fails; nothing changed.
    */
   loadRemote(): Promise<void>;
-  /** Forgets the audit, the remote sources and the container. Only for tests. */
+  /** Forgets the remote sources and the container. Only for tests. */
   $testReset(): void;
 }
-
-/** The most entries `audit` keeps; the oldest go first, so a long-running service never grows. */
-export const CHANGE_AUDIT_LIMIT = 1000;
 
 /** The layer a change while running writes into. */
 const CHANGE_LAYER = 'change';
@@ -144,7 +127,6 @@ const same = (a: unknown, b: unknown): boolean =>
  * the access of theirs.
  */
 export class ChangeApplierImpl implements ChangeApplier {
-  private readonly _audit: ChangeAuditEntry[] = [];
   private readonly _queues = new Map<string, Promise<unknown>>();
   private _remotes: readonly RemoteValuesSource[] = [];
   private _container: Container | undefined;
@@ -161,10 +143,6 @@ export class ChangeApplierImpl implements ChangeApplier {
   ) {
     // One logger for both kinds; the kind goes into the fields of every line (y:log.3.4).
     this._log = logger.named('leyyo.config.ChangeApplier').child({ kind });
-  }
-
-  get audit(): readonly ChangeAuditEntry[] {
-    return this._audit;
   }
 
   get version(): number | undefined {
@@ -255,7 +233,6 @@ export class ChangeApplierImpl implements ChangeApplier {
   }
 
   $testReset(): void {
-    this._audit.length = 0;
     this._queues.clear();
     this._remotes = [];
     this._container = undefined;
@@ -373,7 +350,7 @@ export class ChangeApplierImpl implements ChangeApplier {
       for (const handler of ran.reverse()) {
         await this._run(handler, reversed, name, timeoutMs).catch(() => undefined);
       }
-      this._record(section, masked, options, 'rolled-back');
+      this._report(section, masked, options, 'rolled-back');
       return {
         section: name,
         outcome: 'rolled-back',
@@ -381,7 +358,7 @@ export class ChangeApplierImpl implements ChangeApplier {
         error: ConfigChangeRolledBackError.from(e, { section: name }),
       };
     }
-    this._record(section, masked, options, 'applied');
+    this._report(section, masked, options, 'applied');
     return { section: name, outcome: 'applied', changes: masked };
   }
 
@@ -431,24 +408,13 @@ export class ChangeApplierImpl implements ChangeApplier {
     );
   }
 
-  private _record(
+  /** Logs who changed what and why; the outcome is in the results, and the hub reports it. */
+  private _report(
     section: ChangeSection,
     changes: MaskedChanges,
     options: ChangeOptions,
-    outcome: ChangeAuditEntry['outcome'],
+    outcome: Extract<ChangeOutcome, 'applied' | 'rolled-back'>,
   ): void {
-    this._audit.push({
-      at: new Date(),
-      actor: options.actor,
-      reason: options.reason,
-      section: section.name,
-      changes,
-      outcome,
-      correlationId: callScope()?.correlationId,
-    });
-    if (this._audit.length > CHANGE_AUDIT_LIMIT) {
-      this._audit.splice(0, this._audit.length - CHANGE_AUDIT_LIMIT);
-    }
     const fields = {
       section: section.name,
       actor: options.actor,

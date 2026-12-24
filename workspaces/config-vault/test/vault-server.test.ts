@@ -355,11 +355,15 @@ describe.skipIf(liveUrl === undefined || liveToken === undefined)(
       assert.equal(config.get(DbConfig).password, 'p-1');
       testMatch.same(await secretSources.refresh(), []);
       // `vault kv put` again: the version number goes up, the field takes the new value.
+      const records = logger.$testCapture();
       await put('live/db', { username: 'shop', password: 'p-2' });
       testMatch.like(await secretSources.refresh(), [{ outcome: 'applied' }]);
       assert.equal(config.get(DbConfig).password, 'p-2');
-      testMatch.like(configChanges.audit.at(-1), { actor: 'vault', reason: 'rotation' });
-      assert.equal(JSON.stringify(configChanges.audit).includes('p-2'), false);
+      testMatch.like(records.findLast((r) => r.message === 'changed while running')?.fields, {
+        actor: 'vault',
+        reason: 'rotation',
+      });
+      assert.equal(JSON.stringify(records).includes('p-2'), false);
       // Deleted on the server, then the server away: the value stays, nothing is applied.
       assert.equal((await vault('DELETE', `secret/data/${db}`)).status, 204);
       testMatch.same(await secretSources.refresh(), []);

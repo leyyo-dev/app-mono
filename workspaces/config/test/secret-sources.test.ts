@@ -157,7 +157,7 @@ describe('the start', () => {
 });
 
 describe('rotation', () => {
-  test('[app-t238] a rotated secret reaches its field; logs, audit and schema never show it', async () => {
+  test('[app-t238] a rotated secret reaches its field; logs and schema never show it', async () => {
     load();
     const records = logger.$testCapture();
     const store = new SecretStoreMemory().set('prod/db', { password: 'old-pass-1' });
@@ -170,12 +170,12 @@ describe('rotation', () => {
       { section: SECTION, outcome: 'applied', changes: { password: { next: '***' } } },
     ]);
     assert.equal(config.get(DbConfig).password, 'new-pass-2');
-    testMatch.like(configChanges.audit.at(-1), {
+    testMatch.like(records.findLast((r) => r.message === 'changed while running')?.fields, {
       actor: 'memory',
       reason: 'rotation',
-      changes: { password: { previous: '***', next: '***' } },
+      changes: { password: '[Redacted]' },
     });
-    const shown = textOf([records, configChanges.audit, configChanges.schema()]);
+    const shown = textOf([records, configChanges.schema()]);
     assert.doesNotMatch(shown, /old-pass-1|new-pass-2/);
     assert.ok(records.some((r) => r.message === 'secrets rotated'));
     testMatch.same(await secretSources.refresh(), []);

@@ -1,6 +1,16 @@
 import { afterEach, describe, onTestFinished, test } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { Config, config, ConfigKey, Field, hub, hubSigning, Sealed, systemInfo } from '@leyyo/core';
+import {
+  Config,
+  config,
+  ConfigKey,
+  Field,
+  hub,
+  hubSigning,
+  Sealed,
+  systemInfo,
+  logger,
+} from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { configChanges } from '@leyyo/app-config';
 import { hubAreas } from '@leyyo/app-hub';
@@ -29,6 +39,7 @@ afterEach(async () => {
 
 describe('the config area of the hub', () => {
   test('[app-t77] declares the schema, takes its state at start, then applies newer changes', async () => {
+    const records = logger.$testCapture();
     config.load({ sources: [testTool.source({ HUB_CONFIG_CAN_CHANGE: 'true' })] });
     config.onChange(OrdersConfig, 'pageSize');
     const transport = testTool.transport();
@@ -64,7 +75,10 @@ describe('the config area of the hub', () => {
       config: { 'test.hub.orders': { pageSize: 40, url: 'http://other' } },
     });
     testMatch.like(config.get(OrdersConfig), { pageSize: 40, url: 'http://orders' });
-    assert.equal(configChanges.audit.at(-1)?.actor, 'hub');
+    assert.equal(
+      records.findLast((r) => r.message === 'changed while running')?.fields?.['actor'],
+      'hub',
+    );
     await changed?.('not values');
     await lifecycle.stop();
     assert.equal(transport.handlers.size, 0);
@@ -91,6 +105,7 @@ describe('the config area of the hub', () => {
   });
 
   test('[app-t79] a change carries who made it; every pod tells the result of every section', async () => {
+    const records = logger.$testCapture();
     config.load({ sources: [testTool.source({ HUB_CONFIG_CAN_CHANGE: 'true' })] });
     config.onChange(OrdersConfig, 'pageSize');
     const transport = testTool.transport();
@@ -105,7 +120,10 @@ describe('the config area of the hub', () => {
       reason: 'more rows',
       config: { 'test.hub.orders': { pageSize: 50 }, 'test.hub.none': { x: 1 } },
     });
-    testMatch.like(configChanges.audit.at(-1), { actor: 'ada', reason: 'more rows' });
+    testMatch.like(records.findLast((r) => r.message === 'changed while running')?.fields, {
+      actor: 'ada',
+      reason: 'more rows',
+    });
     const report = transport.sent.find((s) => s.channel === 'config.results')?.data as
       ConfigResultsReport | undefined;
     testMatch.like(report, { version: 2, pod: systemInfo.instance });

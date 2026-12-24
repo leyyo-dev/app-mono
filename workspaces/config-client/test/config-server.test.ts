@@ -54,6 +54,7 @@ describe('the start', () => {
   });
 
   test('[app-t48] without the server the service starts below it, and takes its values when it is back', async () => {
+    const records = logger.$testCapture();
     vi.useFakeTimers();
     config.load({ sources: [testTool.source({ SRV_TEST_ORDERS_PAGE_SIZE: '30' }, 'env')] });
     config.onChange(OrdersConfig, 'pageSize');
@@ -74,7 +75,7 @@ describe('the start', () => {
     server.isDown = false;
     await vi.advanceTimersByTimeAsync(1000);
     assert.equal(config.get(OrdersConfig).pageSize, 60);
-    testMatch.like(configChanges.audit.at(-1), {
+    testMatch.like(records.findLast((r) => r.message === 'changed while running')?.fields, {
       actor: 'config-server',
       reason: 'the config server is back',
     });

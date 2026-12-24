@@ -219,6 +219,7 @@ describe('VaultSecretStore', () => {
   });
 
   test('[app-t247] fills a secret field at the start and takes a new version as a rotation', async () => {
+    const records = logger.$testCapture();
     const kv = vaultOf().put('secret', 'shop/db', { password: 'p-1' });
     config.load({ sources: [testTool.source({}, 'env')] });
     secretSources.use({
@@ -230,7 +231,10 @@ describe('VaultSecretStore', () => {
     kv.put('secret', 'shop/db', { password: 'p-2' });
     testMatch.like(await secretSources.refresh(), [{ outcome: 'applied' }]);
     assert.equal(config.get(DbConfig).password, 'p-2');
-    testMatch.like(configChanges.audit.at(-1), { actor: 'vault', reason: 'rotation' });
+    testMatch.like(records.findLast((r) => r.message === 'changed while running')?.fields, {
+      actor: 'vault',
+      reason: 'rotation',
+    });
     // A secret deleted on the server keeps its value; written again, it is a rotation.
     kv.delete('secret', 'shop/db');
     testMatch.same(await secretSources.refresh(), []);

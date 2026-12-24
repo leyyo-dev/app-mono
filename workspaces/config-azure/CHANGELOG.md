@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.5 (2026-12-24)
+
+config: the change applier keeps no audit; who changed what is in the log line and the results (common-2069)
+
 ## 2.0.4 (2026-12-23)
 
 ranges raised

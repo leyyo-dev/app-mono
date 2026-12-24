@@ -53,7 +53,7 @@ export interface SecretSourceOptions {
  * Secret stores as config sources, next to the environment and the files: each fills secret fields
  * (`@Secret`, `@ConfigKey`) at the start, above the environment, and gives a rotated secret to its
  * field while running (`configChanges.apply` with `isRotation`). A value is never logged, kept by
- * the sources, put into an error or shown by `configChanges.schema()`; the audit and the logs of a
+ * the sources, put into an error or shown by `configChanges.schema()`; the logs of a
  * rotation mask it.
  */
 export interface SecretSources {

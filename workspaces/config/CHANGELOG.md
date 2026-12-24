@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.26 (2026-12-24)
+
+config: the change applier keeps no audit; who changed what is in the log line and the results (common-2069)
+
 ## 2.0.25 (2026-12-23)
 
 decided items: a clustered broker without Redis is not ready, Sentinel refused; number fields of a secret as text, read limits of the cloud stores; schema registry second round (mqtt-324, app-275, broker-11)

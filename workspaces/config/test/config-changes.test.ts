@@ -12,10 +12,10 @@ import {
   OnConfigChange,
   Sealed,
   Secret,
+  logger,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
-  CHANGE_AUDIT_LIMIT,
   ConfigChangeRefusedError,
   ConfigChangeRolledBackError,
   ConfigChangeTimeoutError,
@@ -63,7 +63,8 @@ afterEach(() => {
 });
 
 describe('applying a change', () => {
-  test('[app-t51] changes the fields someone listens to, field listeners first, and keeps an audit', async () => {
+  test('[app-t51] changes the fields someone listens to, field listeners first, and logs who changed what', async () => {
+    const records = logger.$testCapture();
     load();
     const seen: string[] = [];
     config.onChange(DbConfig, (changes) => {
@@ -79,10 +80,9 @@ describe('applying a change', () => {
     testMatch.like(result, { section: 'config.test.db', outcome: 'applied' });
     testMatch.like(config.get(DbConfig), { poolSize: 20, timeoutMs: 2_000 });
     testMatch.same(seen, ['field 10->20', 'section poolSize,timeoutMs']);
-    testMatch.like(configChanges.audit.at(-1), {
+    testMatch.like(records.findLast((r) => r.message === 'changed while running')?.fields, {
       actor: 'ops',
       reason: 'load',
-      outcome: 'applied',
       changes: { poolSize: { previous: 10, next: 20 } },
     });
     assert.equal(
@@ -116,6 +116,7 @@ describe('applying a change', () => {
   });
 
   test('[app-t53] sealed and secret keys are dropped silently; a rotation changes secrets', async () => {
+    const records = logger.$testCapture();
     load();
     config.onChange(DbConfig);
     const [dropped] = await configChanges.apply(
@@ -130,12 +131,16 @@ describe('applying a change', () => {
     );
     testMatch.same(rotated?.changes, { password: { previous: '***', next: '***' } });
     testMatch.like(config.get(DbConfig), { host: 'db.local', password: 'rotated' });
-    testMatch.same(configChanges.audit.at(-1)?.changes, {
-      password: { previous: '***', next: '***' },
-    });
+    testMatch.same(
+      records.findLast((r) => r.message === 'changed while running')?.fields?.['changes'],
+      {
+        password: '[Redacted]',
+      },
+    );
   });
 
   test('[app-t54] unknown sections and keys, and values that do not fit, refuse the whole change of the section', async () => {
+    const records = logger.$testCapture();
     load();
     config.onChange(DbConfig);
     const results = await configChanges.apply(
@@ -157,10 +162,11 @@ describe('applying a change', () => {
       testMatch.like(result.error.params, { $status: 422, section: 'config.test.db' });
     }
     assert.equal(config.get(DbConfig).poolSize, 10);
-    assert.equal(configChanges.audit.length, 0);
+    assert.equal(records.filter((r) => r.message === 'changed while running').length, 0);
   });
 
   test('[app-t55] a failing listener rolls the section back and tells those that ran', async () => {
+    const records = logger.$testCapture();
     load();
     const calls: number[] = [];
     @Injectable()
@@ -184,7 +190,7 @@ describe('applying a change', () => {
     assert.ok(result.error instanceof ConfigChangeRolledBackError);
     assert.equal(config.get(DbConfig).poolSize, 10);
     testMatch.same(calls, [99, 10]);
-    assert.equal(configChanges.audit.at(-1)?.outcome, 'rolled-back');
+    assert.ok(records.findLast((r) => r.message === 'change rolled back'));
   });
 
   test('[app-t56] async listeners are awaited, one change of a section at a time', async () => {
@@ -214,21 +220,6 @@ describe('applying a change', () => {
     assert.equal(uses.db.poolSize, 10);
     await configChanges.apply({ 'config.test.db': { poolSize: 30 } }, { actor: 'x' });
     assert.equal(uses.db.poolSize, 30);
-  });
-
-  test('[app-t58] the audit keeps only the newest CHANGE_AUDIT_LIMIT changes', async () => {
-    load();
-    config.onChange(DbConfig, 'poolSize');
-    const total = CHANGE_AUDIT_LIMIT + 5;
-    for (let index = 1; index <= total; index++) {
-      await configChanges.apply(
-        { 'config.test.db': { poolSize: 10 + (index % 2) } },
-        { actor: `a${String(index)}` },
-      );
-    }
-    assert.equal(configChanges.audit.length, CHANGE_AUDIT_LIMIT);
-    assert.equal(configChanges.audit[0]?.actor, 'a6');
-    assert.equal(configChanges.audit.at(-1)?.actor, `a${String(total)}`);
   });
 
   test('[app-t59] a listener that never settles is given up: the section is rolled back and the queue goes on', async () => {

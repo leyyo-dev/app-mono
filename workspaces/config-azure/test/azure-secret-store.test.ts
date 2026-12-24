@@ -298,6 +298,7 @@ function warnings(lines: readonly LogRecord[]): number {
 
 describe('AzureSecretStore', () => {
   test('[app-t245] reads the latest or a pinned version of a secret with its version id, fills a secret field and takes a new version as a rotation (acc: no real account yet)', async () => {
+    const records = logger.$testCapture();
     const vault = new KeyVaultMemory().put('db-password', 'p-1').put('db-password', 'p-2');
     const first = '0'.repeat(31) + '1';
     const second = '0'.repeat(31) + '2';
@@ -319,7 +320,10 @@ describe('AzureSecretStore', () => {
     vault.put('db-password', 'p-3');
     testMatch.like(await secretSources.refresh(), [{ outcome: 'applied' }]);
     assert.equal(config.get(DbConfig).password, 'p-3');
-    testMatch.like(configChanges.audit.at(-1), { actor: 'azure-eu', reason: 'rotation' });
+    testMatch.like(records.findLast((r) => r.message === 'changed while running')?.fields, {
+      actor: 'azure-eu',
+      reason: 'rotation',
+    });
     // An answer without a value, which only the types of the SDK allow, is no secret.
     const empty = new AzureSecretStore({
       client: { getSecret: () => Promise.resolve({ name: 'empty', properties: {} }) } as never,

@@ -115,7 +115,7 @@ For each section, one change at a time (a newer one waits):
    goes on.
 
 `apply` never throws for the data: each section's end (a `ChangeOutcome`, the literal
-`leyyo.config.ChangeOutcome`: `applied`, `unchanged`, `refused`, `rolled-back`) is in the results, logged and kept in `audit` (secrets masked; the newest `CHANGE_AUDIT_LIMIT`, 1000, entries; app-t54, app-t55).
+`leyyo.config.ChangeOutcome`: `applied`, `unchanged`, `refused`, `rolled-back`) is in the results and logged with who changed what and why (secrets masked; app-t54, app-t55). Nothing is kept: who wants a history of the changes collects the log lines or the results the hub reports.
 
 ## Start and files
 
@@ -180,7 +180,7 @@ true })`, the store's name as the actor and `rotation` as the reason, so its lis
   failing one rolls it back. `secretSources.refresh()` does it at once (for a rotation event). A
   secret that cannot be read keeps its value and logs `secret refresh failed`; a rotation refused
   or rolled back is tried again at the next refresh.
-- **Never shown.** The sources keep only versions (or digests), never values. The audit and the
+- **Never shown.** The sources keep only versions (or digests), never values. The
   log lines of a rotation mask them, `configChanges.schema()` (and so the hub) has none, and the
   errors carry the store and the secret's name only: the parse error of a JSON secret is dropped,
   since it quotes the text.

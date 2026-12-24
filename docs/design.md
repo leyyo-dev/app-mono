@@ -76,7 +76,7 @@ of `@leyyo/app-config` names a secret per secret field, by section path and key
   once, for a rotation event. A secret that cannot be read keeps its value and is logged; a
   rotation refused or rolled back is tried again at the next refresh.
 - A value never reaches logs, errors or the hub: the sources keep only versions or digests, the
-  audit and the logs of a rotation mask it, `configChanges.schema()` has no values, and a JSON
+  logs of a rotation mask it, `configChanges.schema()` has no values, and a JSON
   secret without the field fails with `SecretFormatError` without the parse error (it quotes the
   text).
 - An isolated worker reads no store; the main thread forwards its changes.

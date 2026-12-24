@@ -74,7 +74,7 @@ secretSources.use({
 ```
 
 The store fills the secret fields named in `secrets` at the start and gives a new version to its
-field while running, as a rotation; logs, errors, the audit and `configChanges.schema()` never
+field while running, as a rotation; logs, errors and `configChanges.schema()` never
 show a value. See "Secret stores" in the README of `@leyyo/app-config` for the start, the
 rotations and `CONFIG_SECRETS_REFRESH_MS`.
 

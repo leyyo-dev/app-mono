@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.21 (2026-12-24)
+
+config: the change applier keeps no audit; who changed what is in the log line and the results (common-2069)
+
 ## 2.0.20 (2026-12-18)
 
 app-config-*: peer @leyyo/app-config ^2.0.24

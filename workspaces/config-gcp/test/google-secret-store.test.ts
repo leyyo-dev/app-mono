@@ -249,6 +249,7 @@ describe('GoogleSecretStore', () => {
   });
 
   test('[app-t244] reads the latest version by id or a pinned one by name, with its version name, fills a secret field and takes a new version as a rotation (acc: no real account yet)', async () => {
+    const records = logger.$testCapture();
     gcp = await new SecretManagerMemory().start();
     gcp.put(PROJECT, 'db', 'p-1').put('other', 'key', 'k-1').put('other', 'key', 'k-2');
     const store = new GoogleSecretStore({ client: gcp.client(), project: PROJECT });
@@ -275,7 +276,10 @@ describe('GoogleSecretStore', () => {
     gcp.put(PROJECT, 'db', 'p-2');
     testMatch.like(await secretSources.refresh(), [{ outcome: 'applied' }]);
     assert.equal(config.get(DbConfig).password, 'p-2');
-    testMatch.like(configChanges.audit.at(-1), { actor: 'gcp-eu', reason: 'rotation' });
+    testMatch.like(records.findLast((r) => r.message === 'changed while running')?.fields, {
+      actor: 'gcp-eu',
+      reason: 'rotation',
+    });
     // An answer without a payload, which only the types of the SDK allow, is no secret.
     const empty = new GoogleSecretStore({
       client: { accessSecretVersion: () => Promise.resolve([{ name: 'n', payload: null }]) },

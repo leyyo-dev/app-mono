@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.27 (2026-12-24)
+
+config: the change applier keeps no audit; who changed what is in the log line and the results (common-2069)
+
 ## 2.0.26 (2026-12-16)
 
 Add the error-reports hub area and use the core name matcher for watched errors

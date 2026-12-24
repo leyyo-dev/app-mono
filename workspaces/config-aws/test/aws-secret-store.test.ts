@@ -258,6 +258,7 @@ function warnings(lines: readonly LogRecord[]): number {
 
 describe('AwsSecretStore', () => {
   test('[app-t243] reads SecretString or SecretBinary with its VersionId, fills a secret field and takes a new version as a rotation (acc: no real account yet)', async () => {
+    const records = logger.$testCapture();
     const aws = new SecretsManagerMemory()
       .put('prod/db', '{"password":"p-1"}')
       .put('prod/db', '{"password":"p-next"}', 'AWSPENDING')
@@ -286,7 +287,10 @@ describe('AwsSecretStore', () => {
     aws.put('prod/db', '{"password":"p-2"}');
     testMatch.like(await secretSources.refresh(), [{ outcome: 'applied' }]);
     assert.equal(config.get(DbConfig).password, 'p-2');
-    testMatch.like(configChanges.audit.at(-1), { actor: 'aws-eu', reason: 'rotation' });
+    testMatch.like(records.findLast((r) => r.message === 'changed while running')?.fields, {
+      actor: 'aws-eu',
+      reason: 'rotation',
+    });
     // An answer with neither field, which only the types of the SDK allow, is no secret.
     const empty = new AwsSecretStore({ client: { send: () => Promise.resolve({}) } });
     const error = await testTool.rejectionOf(empty.read('prod/empty'));

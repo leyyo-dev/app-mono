@@ -13,6 +13,7 @@ import {
   Sealed,
   Settings,
   settings,
+  logger,
 } from '@leyyo/core';
 import { ConfigChangeRefusedError, settingsChanges } from '@leyyo/app-config';
 
@@ -62,6 +63,7 @@ describe('settings while running', () => {
   });
 
   test('[app-t65] a change reaches the fields someone listens to; sealed ones are dropped', async () => {
+    const records = logger.$testCapture();
     settings.load();
     const seen: unknown[] = [];
     settings.onChange(WorkerSettings, (changes) => {
@@ -74,7 +76,10 @@ describe('settings while running', () => {
     assert.equal(result?.outcome, 'applied');
     testMatch.like(settings.get(WorkerSettings), { batchSize: 300, threads: 4 });
     testMatch.same(seen, [{ batchSize: { previous: 500, next: 300 } }]);
-    testMatch.like(settingsChanges.audit.at(-1), { actor: 'ops', reason: 'load test' });
+    testMatch.like(records.findLast((r) => r.message === 'changed while running')?.fields, {
+      actor: 'ops',
+      reason: 'load test',
+    });
   });
 
   test('[app-t66] unknown sections, unknown fields and values that do not fit are refused', async () => {
@@ -97,6 +102,7 @@ describe('settings while running', () => {
   });
 
   test('[app-t67] a failing listener rolls the change back', async () => {
+    const records = logger.$testCapture();
     settings.load();
     settings.onChange(WorkerSettings, 'batchSize', (next) => {
       if (next === 1) {
@@ -109,10 +115,11 @@ describe('settings while running', () => {
     );
     assert.equal(result?.outcome, 'rolled-back');
     assert.equal(settings.get(WorkerSettings).batchSize, 500);
-    assert.equal(settingsChanges.audit.at(-1)?.outcome, 'rolled-back');
+    assert.ok(records.findLast((r) => r.message === 'change rolled back'));
   });
 
   test('[app-t68] a changed file is applied to the fields that listen while watching', async () => {
+    const records = logger.$testCapture();
     write({ 'test.settings.WorkerSettings': { batchSize: 100, pauseMs: 1 } });
     settings.load();
     settings.onChange(WorkerSettings, 'batchSize');
@@ -128,6 +135,9 @@ describe('settings while running', () => {
       { timeout: 3000, interval: 100 },
     );
     testMatch.like(settings.get(WorkerSettings), { batchSize: 70, pauseMs: 1 });
-    assert.equal(settingsChanges.audit.at(-1)?.actor, 'file');
+    assert.equal(
+      records.findLast((r) => r.message === 'changed while running')?.fields?.['actor'],
+      'file',
+    );
   });
 });
