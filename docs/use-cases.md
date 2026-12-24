@@ -24,7 +24,7 @@ notice it, then the lifecycle drains (`@OnDrain`, `@OnShutdown`) and the process
 when a hook failed or the stop took longer than `INFRA_FORCE_EXIT_AFTER_MS`.
 
 ```bash
-INFRA_DRAIN_DELAY_MS=5000        # readiness is DOWN, requests still served
+INFRA_DRAIN_DELAY_MS=5000        # readiness is DOWN, requests still served; 0 on a developer machine
 INFRA_FORCE_EXIT_AFTER_MS=10000  # the drain after it; exit 1 when it takes longer
 ```
 

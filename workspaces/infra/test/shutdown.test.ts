@@ -47,6 +47,26 @@ describe('graceful shutdown', () => {
     testMatch.same(steps, ['stop DOWN']);
   });
 
+  test('[app-t288] without INFRA_DRAIN_DELAY_MS a developer machine stops at once and a pod waits 5 s', () => {
+    // Read from the line of the start; the wait itself is not sat out.
+    const delayOf = (values: Record<string, unknown>): unknown => {
+      shutdown.$testReset();
+      config.$testReset();
+      load(values);
+      const lines = logger.$testCapture();
+      void shutdown.run('test', () => Promise.resolve([]));
+      return lines.find((l) => l.message === 'shutting down')?.fields?.['drainDelayMs'];
+    };
+    const pod = { KUBERNETES_SERVICE_HOST: '10.0.0.1' };
+    assert.equal(delayOf({ IS_LOCAL: 'true', DEPLOY_ENV: 'production' }), 0);
+    assert.equal(delayOf({ DEPLOY_ENV: 'development' }), 0);
+    assert.equal(delayOf({ DEPLOY_ENV: 'development', ...pod }), 5000);
+    assert.equal(delayOf({ DEPLOY_ENV: 'production' }), 5000);
+    // An environment nobody stated is no developer machine.
+    assert.equal(delayOf({}), 5000);
+    assert.equal(delayOf({ IS_LOCAL: 'true', INFRA_DRAIN_DELAY_MS: '20' }), 20);
+  });
+
   test('[app-t129] a failed hook or a failed stop ends with 1', async () => {
     load({ INFRA_DRAIN_DELAY_MS: '0' });
     const failed: HookReport = {

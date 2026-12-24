@@ -211,17 +211,17 @@ edge platform there is one entry point and the routes stay where they are.
 
 ## Config
 
-| Key                             | Default | Meaning                                                                                         |
-| ------------------------------- | ------- | ----------------------------------------------------------------------------------------------- |
-| `INFRA_DRAIN_DELAY_MS`          | 5000    | time between failing readiness and stopping                                                     |
-| `INFRA_FORCE_EXIT_AFTER_MS`     | 10000   | the longest stop, counted after the drain delay                                                 |
-| `INFRA_CHECK_TIMEOUT_MS`        | 2000    | time limit of a check that sets none                                                            |
-| `INFRA_CACHE_TTL_MS`            | 2000    | how long a readiness report is reused                                                           |
-| `INFRA_METRICS_TOKEN`           | —       | bearer token of the metrics endpoint (secret); unset: closed outside `IS_LOCAL` / `development` |
-| `INFRA_COLLECT_DEFAULT_METRICS` | true    | Node.js process metrics                                                                         |
-| `INFRA_CRITICAL_REQUIRED`       | false   | the checks of required connections are critical                                                 |
-| `INFRA_INFO_DEPENDENCIES`       | none    | `none`, `declared` or `resolved`: the dependencies of `/infra/info`                             |
-| `INFRA_PUBLIC_READY_DETAILS`    | false   | the full report of `/infra/ready` for every caller, not only for the metrics credentials        |
+| Key                             | Default | Meaning                                                                                                                                    |
+| ------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `INFRA_DRAIN_DELAY_MS`          | 5000    | time between failing readiness and stopping; none by default on a developer machine (`IS_LOCAL=true`, or `development` outside Kubernetes) |
+| `INFRA_FORCE_EXIT_AFTER_MS`     | 10000   | the longest stop, counted after the drain delay                                                                                            |
+| `INFRA_CHECK_TIMEOUT_MS`        | 2000    | time limit of a check that sets none                                                                                                       |
+| `INFRA_CACHE_TTL_MS`            | 2000    | how long a readiness report is reused                                                                                                      |
+| `INFRA_METRICS_TOKEN`           | —       | bearer token of the metrics endpoint (secret); unset: closed outside `IS_LOCAL` / `development`                                            |
+| `INFRA_COLLECT_DEFAULT_METRICS` | true    | Node.js process metrics                                                                                                                    |
+| `INFRA_CRITICAL_REQUIRED`       | false   | the checks of required connections are critical                                                                                            |
+| `INFRA_INFO_DEPENDENCIES`       | none    | `none`, `declared` or `resolved`: the dependencies of `/infra/info`                                                                        |
+| `INFRA_PUBLIC_READY_DETAILS`    | false   | the full report of `/infra/ready` for every caller, not only for the metrics credentials                                                   |
 
 The Kubernetes `terminationGracePeriodSeconds` must be above `INFRA_DRAIN_DELAY_MS` +
 `INFRA_FORCE_EXIT_AFTER_MS` (with the defaults 15 s, so the Kubernetes default of 30 s fits; a

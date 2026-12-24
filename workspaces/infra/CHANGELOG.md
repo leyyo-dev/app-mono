@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.39 (2026-12-24)
+
+app-infra: no drain delay on a developer machine unless INFRA_DRAIN_DELAY_MS says one (app-t288)
+
 ## 2.0.38 (2026-12-23)
 
 tests: the suite passes against the built packages (test:dist); internals read from the source only

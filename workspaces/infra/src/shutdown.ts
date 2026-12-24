@@ -1,6 +1,8 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import {
+  CommonConfig,
   config,
+  deployment,
   lifecycle,
   logger,
   processHost,
@@ -14,11 +16,13 @@ import { health } from './health/health.service.ts';
 const log = logger.named('leyyo.infra.Shutdown');
 /** The most the stop's time is shorter than the force exit: room for the exit code and the log. */
 const MAX_MARGIN_MS = 500;
+/** How long the load balancer gets to notice the readiness probe when nothing says it. */
+const DRAIN_DELAY_MS = 5000;
 /** The longest delay of a Node.js timer; a longer time limit fires at once. */
 const MAX_TIMER_MS = 2_147_483_647;
 /**
  * The graceful shutdown: the readiness probe fails first, the load balancer gets
- * `INFRA_DRAIN_DELAY_MS` to notice it, then the lifecycle stops (the HTTP server closes when the
+ * `INFRA_DRAIN_DELAY_MS` to notice it (none on a developer machine), then the lifecycle stops (the HTTP server closes when the
  * application drains, the services close their resources in `@OnDrain` / `@OnShutdown`). A stop
  * longer than `INFRA_FORCE_EXIT_AFTER_MS`, counted from the end of the drain delay, ends the
  * process with 1; the whole shutdown takes at most the sum of both.
@@ -77,7 +81,8 @@ class ShutdownImpl implements Shutdown {
   }
 
   check(): void {
-    const { drainDelayMs, forceExitAfterMs } = config.get(InfraConfig);
+    const { forceExitAfterMs } = config.get(InfraConfig);
+    const drainDelayMs = this._drainDelayMs();
     for (const [owner, needMs] of this._needs) {
       if (needMs <= forceExitAfterMs || this._warned.has(owner)) {
         continue;
@@ -118,7 +123,8 @@ class ShutdownImpl implements Shutdown {
   ): Promise<number> {
     let force: NodeJS.Timeout | undefined;
     try {
-      const { drainDelayMs, forceExitAfterMs } = config.get(InfraConfig);
+      const { forceExitAfterMs } = config.get(InfraConfig);
+      const drainDelayMs = this._drainDelayMs();
       health.markShuttingDown(reason);
       log.info('shutting down', { reason, drainDelayMs, forceExitAfterMs });
       await delay(drainDelayMs);
@@ -145,6 +151,18 @@ class ShutdownImpl implements Shutdown {
     } finally {
       clearTimeout(force);
     }
+  }
+
+  /** `INFRA_DRAIN_DELAY_MS`; unset, none on a developer machine, where no load balancer looks. */
+  private _drainDelayMs(): number {
+    const { drainDelayMs } = config.get(InfraConfig);
+    if (drainDelayMs !== undefined) {
+      return drainDelayMs;
+    }
+    const { isLocal, kubernetesServiceHost } = config.get(CommonConfig);
+    const isDeveloper =
+      isLocal || (deployment.environment === 'development' && kubernetesServiceHost === undefined);
+    return isDeveloper ? 0 : DRAIN_DELAY_MS;
   }
 
   /**

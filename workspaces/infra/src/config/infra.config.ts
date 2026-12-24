@@ -7,9 +7,14 @@ import type { InfoDependencies } from '../health/info-dependencies.ts';
  */
 @Config('leyyo.infra.InfraConfig', { prefix: 'INFRA' })
 export class InfraConfig {
-  /** Time between failing the readiness probe and stopping the application (`INFRA_DRAIN_DELAY_MS`). */
-  @Field('leyyo.core.Integer')
-  drainDelayMs = 5000;
+  /**
+   * Time between failing the readiness probe and stopping the application
+   * (`INFRA_DRAIN_DELAY_MS`). Unset, 5000 where a load balancer has to notice the probe, and none
+   * on a developer machine (`IS_LOCAL=true`, or `DEPLOY_ENV=development` outside Kubernetes), so
+   * Ctrl-C and each restart of a watch end at once.
+   */
+  @Field('leyyo.core.Integer | undefined')
+  drainDelayMs: number | undefined;
   /**
    * The process exits with 1 when the stop of the application takes longer
    * (`INFRA_FORCE_EXIT_AFTER_MS`), counted after `drainDelayMs`. It must cover the longest drain
