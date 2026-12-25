@@ -52,17 +52,25 @@ export interface AnalyticsOptions {
   /** The properties of an event; its data by default (an object; anything else gives none). */
   readonly propertiesOf?: (data: unknown, name: string) => unknown;
   /**
-   * Names of properties never sent, at any depth, case ignored (`['email', 'phone']`); on top of
-   * what is left out anyway (see `analytics`).
+   * Names of properties never sent, at any depth, case ignored (`['nickname']`); on top of what is
+   * left out anyway (see `analytics`).
    */
   readonly omit?: readonly string[];
+  /**
+   * Names sent although they are left out by default for what they usually hold (`email`,
+   * `password`, `address`, `card`, ...), for an event where the name means something else
+   * (`['card']` of a card game).
+   */
+  readonly keep?: readonly string[];
 }
 
 /**
  * Product analytics: chosen local events, with the user of the call, sent in batches to a sink.
  * Personal data never leaves: fields marked `@Pii` or `@Secret` (and any field whose value the log
- * form of the data changes), values seen as personal data in the call (`knownPii`) and the names
- * of `omit` are left out, at any depth.
+ * form of the data changes), values seen as personal data in the call (`knownPii`), names that
+ * usually hold personal or secret data (`email`, `password`, `card`; a plain object has no marks)
+ * and the names of `omit` are left out, at any depth. An event whose user is an e-mail address or
+ * known personal data is not sent, unless `userOf` gave it.
  */
 export interface Analytics {
   /**
@@ -88,10 +96,32 @@ interface SinkEntry {
   readonly omit: ReadonlySet<string>;
   readonly queue: AnalyticsEvent[];
   readonly stop: () => void;
+  /** Whether an event with personal data as its user was reported; once per sink. */
+  hasWarnedUser: boolean;
   sending: Promise<void> | undefined;
 }
 
 const log = logger.named('leyyo.analytics.Analytics');
+
+/**
+ * Names that usually hold personal or secret data, in the form of `nameKey`. `name` alone is not
+ * one of them: in an event it is mostly the name of a product or a plan.
+ */
+const SENSITIVE_NAMES = [
+  ...['email', 'emailaddress', 'mail', 'phone', 'phonenumber', 'mobile', 'mobilephone', 'gsm'],
+  ...['firstname', 'lastname', 'fullname', 'surname', 'birthdate', 'dateofbirth', 'birthday'],
+  ...['address', 'addressline', 'street', 'ip', 'ipaddress', 'ssn', 'nationalid', 'identitynumber'],
+  ...['tckn', 'passport', 'passportnumber', 'password', 'passwd', 'pwd', 'passcode', 'pin', 'otp'],
+  ...['secret', 'clientsecret', 'token', 'accesstoken', 'refreshtoken', 'idtoken', 'apikey'],
+  ...['authorization', 'cookie', 'privatekey', 'iban', 'accountnumber', 'card', 'cardnumber'],
+  ...['creditcard', 'creditcardnumber', 'cvv', 'cvc'],
+];
+
+/** An e-mail address, as a user id sometimes is. */
+const EMAIL = /^[^\s@]+@[^\s@]+$/;
+
+/** A property name to compare: `Card_Number`, `card-number` and `cardNumber` are the same. */
+const nameKey = (name: string): string => name.toLowerCase().replaceAll(/[_-]/g, '');
 
 /** A value of the properties that is left out. */
 const LEFT_OUT = Symbol('left-out');
@@ -126,7 +156,8 @@ class AnalyticsImpl implements Analytics {
     const stops: (() => void)[] = [];
     const entry: SinkEntry = {
       options,
-      omit: new Set((options.omit ?? []).map((n) => n.toLowerCase())),
+      omit: this._omitOf(options),
+      hasWarnedUser: false,
       queue: [],
       stop: () => {
         for (const stop of stops) {
@@ -159,9 +190,20 @@ class AnalyticsImpl implements Analytics {
 
   /** Puts an event of the call into the queue of the sink; a full batch is sent at once. */
   private _take(entry: SinkEntry, data: unknown, name: string): void {
-    const userId = entry.options.userOf?.(data, name) ?? this._userOfCall();
+    const given = entry.options.userOf?.(data, name);
+    const userId = given ?? this._userOfCall();
     if (userId === undefined || userId === '') {
       log.debug('analytics event without a user skipped', { sink: entry.options.sink.name, name });
+      return;
+    }
+    if (given === undefined && (EMAIL.test(userId) || knownPii.has(userId))) {
+      if (!entry.hasWarnedUser) {
+        entry.hasWarnedUser = true;
+        log.warn('analytics events whose user is personal data are not sent; give userOf', {
+          sink: entry.options.sink.name,
+          name,
+        });
+      }
       return;
     }
     const raw = entry.options.propertiesOf?.(data, name) ?? data;
@@ -185,6 +227,15 @@ class AnalyticsImpl implements Analytics {
     if (entry.queue.length >= settings.batchSize) {
       void this._flushEntry(entry);
     }
+  }
+
+  /** The names left out for a sink, in the form of `nameKey`. */
+  private _omitOf(options: AnalyticsOptions): ReadonlySet<string> {
+    const kept = new Set((options.keep ?? []).map(nameKey));
+    return new Set([
+      ...SENSITIVE_NAMES.filter((n) => !kept.has(n)),
+      ...(options.omit ?? []).map(nameKey),
+    ]);
   }
 
   /** The `sub` claim of the call, when it is a text. */
@@ -219,7 +270,7 @@ class AnalyticsImpl implements Analytics {
       }
       const result: Record<string, unknown> = {};
       for (const [key, item] of Object.entries(value)) {
-        if (omit.has(key.toLowerCase()) || !Object.hasOwn(logged, key)) {
+        if (omit.has(nameKey(key)) || !Object.hasOwn(logged, key)) {
           continue;
         }
         const cleaned = this._strip(item, (logged as Record<string, unknown>)[key], omit);

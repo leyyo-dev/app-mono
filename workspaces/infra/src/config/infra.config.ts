@@ -21,13 +21,13 @@ export class InfraConfig {
    * of the services (a scheduler warns at start when its drain needs more); the Kubernetes
    * `terminationGracePeriodSeconds` must be above `drainDelayMs + forceExitAfterMs`.
    */
-  @Field('leyyo.core.Integer')
+  @Field('leyyo.core.Integer<{ min: 1, max: 2147483647 }>')
   forceExitAfterMs = 10000;
   /** Time limit of a health check that sets none (`INFRA_CHECK_TIMEOUT_MS`). */
-  @Field('leyyo.core.Integer')
+  @Field('leyyo.core.Integer<{ min: 1, max: 2147483647 }>')
   checkTimeoutMs = 2000;
   /** How long a readiness report is reused; `0` turns the cache off (`INFRA_CACHE_TTL_MS`). */
-  @Field('leyyo.core.Integer')
+  @Field('leyyo.core.Integer<{ min: 0, max: 2147483647 }>')
   cacheTtlMs = 2000;
   /**
    * The metrics endpoint requires `Authorization: Bearer <token>` (`INFRA_METRICS_TOKEN`). Unset,

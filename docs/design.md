@@ -24,7 +24,8 @@ impala-rd, built later (1.6).
 2. The client is a `RemoteValuesSource` given to `configChanges.useRemote(...)` and
    `settingsChanges.useRemote(...)`, loaded at the bootstrap stage: one HTTP call through
    `@leyyo/http`, `GET /services/{basic-name}/values?environment=...`, answered as values by
-   section and key (`{ "leyyo.entity.WorkerSettings": { "batchSize": 200 } }`).
+   section and key (`{ "leyyo.entity.WorkerSettings": { "batchSize": 200 } }`). Secret and sealed
+   fields and environment keys of the answer are left out and logged by name (2026-12-24).
 3. When the server cannot be reached, the pod starts with the layers below it: the mounted
    ConfigMap is the last copy the deploy wrote. The start is logged once as `config server down`
    and the client tries again in the background (the `connections` of `@leyyo/core`, an optional

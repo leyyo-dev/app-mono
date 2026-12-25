@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import type { DeveloperError, Lifecycle } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { config, packageGuard, provider } from '@leyyo/core';
+import { config, packageGuard, provider, ServiceUnavailableError } from '@leyyo/core';
 import { httpServer, HttpServerHost, MemoryHttpProvider } from '@leyyo/server';
 import {
   health,
@@ -152,6 +152,23 @@ describe('infra endpoints', () => {
     }
     // The token check again.
     assert.equal((await get('/metrics', { Authorization: `Bearer ${TOKEN}` })).status, 200);
+  });
+
+  test('[app-t292] a metrics access check that fails or hangs never decides the readiness', async () => {
+    const healthy = await get('/ready', { Authorization: `Bearer ${TOKEN}` });
+    try {
+      for (const check of [
+        () => Promise.reject(new ServiceUnavailableError()),
+        () => new Promise<never>(() => undefined),
+      ]) {
+        metricsAccess.use(check);
+        const ready = await get('/ready');
+        assert.equal(ready.status, healthy.status);
+        testMatch.same(ready.body, { status: (healthy.body as { status: string }).status });
+      }
+    } finally {
+      metricsAccess.$testReset();
+    }
   });
 });
 

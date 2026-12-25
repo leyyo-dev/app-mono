@@ -1,5 +1,5 @@
 import { connections, DeveloperError, logger, systemInfo } from '@leyyo/core';
-import { configChanges, settingsChanges } from '@leyyo/app-config';
+import { configChanges, settingsChanges, type ChangeApplier } from '@leyyo/app-config';
 import type { ConfigServerValues } from '@leyyo/app-types';
 import { httpClients } from '@leyyo/http';
 import { ConfigServerAnswerError } from './config-server-answer.error.ts';
@@ -24,7 +24,8 @@ export interface ConfigServerOptions {
  * takes the values of the service in one call, `GET /services/{service}/values?environment=...`
  * (`ConfigServerValues` of `@leyyo/app-types`), through the HTTP client the application attached,
  * with its authorization. They are a layer of `configChanges` and `settingsChanges`, above the
- * mounted settings file. When the server cannot be reached the service starts on the layers below,
+ * mounted settings file; secret and sealed fields and environment keys (`DB_PASSWORD`) are left
+ * out, as the server never holds them (each logged by name). When the server cannot be reached the service starts on the layers below,
  * logs `config server down` once and tries again in the background (an optional connection of
  * `connections`); once it answers, its values are applied like a change while running. Later
  * changes come on the hub (`hubAreas.config` of `@leyyo/app-hub`).
@@ -76,11 +77,11 @@ class ConfigServerImpl implements ConfigServer {
     if (first) {
       configChanges.useRemote({
         name: AREA,
-        load: async () => (await this._load())?.config ?? {},
+        load: async () => this._allowed(configChanges, (await this._load())?.config ?? {}),
       });
       settingsChanges.useRemote({
         name: AREA,
-        load: async () => (await this._load())?.settings ?? {},
+        load: async () => this._allowed(settingsChanges, (await this._load())?.settings ?? {}),
       });
     }
   }
@@ -89,6 +90,48 @@ class ConfigServerImpl implements ConfigServer {
     this._options = undefined;
     this._loading = undefined;
     this._version = undefined;
+  }
+
+  /**
+   * The values of the start without what the server may not set, as a change while running drops
+   * them: secret and sealed fields, and keys outside a section (environment keys).
+   */
+  private _allowed(
+    changes: ChangeApplier,
+    values: Readonly<Record<string, unknown>>,
+  ): Record<string, unknown> {
+    // By full path: the config joins `{ "a.b": { "c.d": 1 } }` to one key, wherever it is split.
+    const closed = new Set(
+      changes
+        .schema()
+        .flatMap((s) =>
+          s.fields
+            .filter((f) => f.isSecret || f.isSealed)
+            .flatMap((f) => [`${s.name}.${f.key}`, `${s.name}.${f.field}`]),
+        ),
+    );
+    const dropped: string[] = [];
+    const allowed: Record<string, unknown> = {};
+    for (const [name, keys] of Object.entries(values)) {
+      if (typeof keys !== 'object' || keys === null || Array.isArray(keys)) {
+        dropped.push(name);
+        continue;
+      }
+      const kept = Object.entries(keys).filter(([key]) => {
+        const path = `${name}.${key}`;
+        if (closed.has(path)) {
+          dropped.push(path);
+        }
+        return !closed.has(path);
+      });
+      if (kept.length > 0) {
+        allowed[name] = Object.fromEntries(kept);
+      }
+    }
+    if (dropped.length > 0) {
+      log.warn('values the config server may not set are left out', { keys: dropped });
+    }
+    return allowed;
   }
 
   /** The values of the start, asked once for config and settings together. */
@@ -114,8 +157,8 @@ class ConfigServerImpl implements ConfigServer {
       name: NAME,
       // The client only asks the config server (common-1687).
       direction: 'outbound',
-      open: async () => {
-        const values = await this._fetch(options);
+      open: async (signal) => {
+        const values = await this._fetch(options, signal);
         this._version = values.version;
         if (hasStarted) {
           await this._applyLate(values);
@@ -136,11 +179,16 @@ class ConfigServerImpl implements ConfigServer {
    * One call to the server.
    * @throws {ConfigServerAnswerError} for an answer that is not values (`null` too).
    */
-  private async _fetch(options: Required<ConfigServerOptions>): Promise<ConfigServerValues> {
+  private async _fetch(
+    options: Required<ConfigServerOptions>,
+    signal: AbortSignal | undefined,
+  ): Promise<ConfigServerValues> {
     const reply = await httpClients
       .get(options.client)
       .get(`/services/${encodeURIComponent(options.service)}/values`, {
         query: { environment: options.environment },
+        // A server that accepts and never answers must not hold the request past the open.
+        ...(signal === undefined ? {} : { signal }),
       });
     const body = reply.body as Partial<ConfigServerValues> | null | undefined;
     const isSections = (v: unknown): boolean =>

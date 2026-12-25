@@ -3,6 +3,7 @@ import { strict as assert } from 'node:assert';
 import {
   BaseError,
   config,
+  ConfigLoadError,
   Container,
   Injectable,
   Lifecycle,
@@ -15,7 +16,7 @@ import {
   type StopOptions,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { health, shutdown } from '@leyyo/app-infra';
+import { health, InfraConfig, shutdown } from '@leyyo/app-infra';
 
 function load(values: Record<string, unknown> = {}): void {
   config.load({ sources: [testTool.source(values)] });
@@ -102,15 +103,46 @@ describe('graceful shutdown', () => {
     shutdown.check();
     shutdown.need('scheduler', 61_000);
     const warned = lines.filter(
-      (l) => l.message === 'a drain takes longer than the force exit allows',
+      (l) => l.message === 'a drain takes longer than the shutdown allows',
     );
     assert.equal(warned.length, 1);
     testMatch.like(warned[0]?.fields, {
       owner: 'scheduler',
       needMs: 60_000,
       forceExitAfterMs: 10_000,
-      fix: testMatch.text(/INFRA_FORCE_EXIT_AFTER_MS=65000 .* above 70/),
+      fix: testMatch.text(
+        /INFRA_FORCE_EXIT_AFTER_MS=65000, LIFECYCLE_STOP_TIMEOUT_MS=65000 .* above 70/,
+      ),
     });
+  });
+
+  test('[app-t293] a drain need above the stop time of the lifecycle alone is warned about too', () => {
+    load({ INFRA_FORCE_EXIT_AFTER_MS: '65000' });
+    const lines = logger.$testCapture();
+    shutdown.need('scheduler', 60_000);
+    const warned = lines.filter((l) => l.level === 'warn');
+    assert.equal(warned.length, 1);
+    testMatch.like(warned[0]?.fields, {
+      stopTimeoutMs: 30_000,
+      fix: testMatch.text(/^Set LIFECYCLE_STOP_TIMEOUT_MS=65000 and/),
+    });
+    shutdown.$testReset();
+    config.$testReset();
+    load({ INFRA_FORCE_EXIT_AFTER_MS: '65000', LIFECYCLE_STOP_TIMEOUT_MS: '65000' });
+    shutdown.need('scheduler', 60_000);
+    assert.equal(lines.filter((l) => l.level === 'warn').length, 1);
+  });
+
+  test('[app-t294] times that would end a shutdown or fail a check at once are refused at the start', () => {
+    for (const key of ['INFRA_FORCE_EXIT_AFTER_MS', 'INFRA_CHECK_TIMEOUT_MS']) {
+      for (const value of ['0', '2147483648']) {
+        assert.throws(() => {
+          load({ [key]: value });
+          config.get(InfraConfig);
+        }, ConfigLoadError);
+        config.$testReset();
+      }
+    }
   });
 
   test('[app-t132] a shutdown without a loaded config ends with 1, never rejects', async () => {

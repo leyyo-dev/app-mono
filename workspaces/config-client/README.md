@@ -56,6 +56,10 @@ configServer.use({ client: 'config-server', environment: 'prod' });
 - At the start: one call, `GET /services/{service}/values?environment=...`, answered with
   `ConfigServerValues` of `@leyyo/app-types`; its values are a layer of config and settings above
   the mounted settings file. The service is the name of its package.json unless given.
+- The server never sets a secret (`@Secret`) or sealed (`@Sealed`) field or an environment key
+  (`DB_PASSWORD`): such a value of its answer is left out and logged by name (`warn`).
+  **Behaviour change (2026-12-24):** before, the answer at the start set them, though the same
+  values were dropped in a change while running.
 - The call goes through the HTTP client the application attached, with its authorization.
 - When the server cannot be reached the service starts on the layers below, logs
   `config server down` once and tries again in the background (an optional connection); once it

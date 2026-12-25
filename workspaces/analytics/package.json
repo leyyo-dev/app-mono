@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/app-analytics",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Product analytics for the Leyyo platform: events of @leyyo/app-events chosen by name sent to PostHog, Segment, Mixpanel or Amplitude, with the user of the call and personal data left out",
   "keywords": [
     "leyyo",

@@ -4,6 +4,7 @@ import {
   config,
   deployment,
   lifecycle,
+  LifecycleConfig,
   logger,
   processHost,
   testResets,
@@ -82,19 +83,27 @@ class ShutdownImpl implements Shutdown {
 
   check(): void {
     const { forceExitAfterMs } = config.get(InfraConfig);
+    const { stopTimeoutMs } = config.get(LifecycleConfig);
+    // Both end the stop: the lifecycle takes the shorter one.
+    const limitMs = Math.min(forceExitAfterMs, stopTimeoutMs);
     const drainDelayMs = this._drainDelayMs();
     for (const [owner, needMs] of this._needs) {
-      if (needMs <= forceExitAfterMs || this._warned.has(owner)) {
+      if (needMs <= limitMs || this._warned.has(owner)) {
         continue;
       }
       this._warned.add(owner);
       const suggestedMs = Math.ceil(needMs / 1000) * 1000 + 5000;
-      log.warn('a drain takes longer than the force exit allows', {
+      const keys = [
+        ...(needMs > forceExitAfterMs ? ['INFRA_FORCE_EXIT_AFTER_MS'] : []),
+        ...(needMs > stopTimeoutMs ? ['LIFECYCLE_STOP_TIMEOUT_MS'] : []),
+      ];
+      log.warn('a drain takes longer than the shutdown allows', {
         owner,
         needMs,
         forceExitAfterMs,
-        hint: 'A shutdown longer than INFRA_FORCE_EXIT_AFTER_MS (counted after INFRA_DRAIN_DELAY_MS) exits with 1 in the middle of the drain: runs stay running, locks stay held.',
-        fix: `Set INFRA_FORCE_EXIT_AFTER_MS=${String(suggestedMs)} and the Kubernetes terminationGracePeriodSeconds above ${String(Math.ceil((drainDelayMs + suggestedMs) / 1000))}, or shorten the drain of ${owner}.`,
+        stopTimeoutMs,
+        hint: 'The stop ends at the shorter of INFRA_FORCE_EXIT_AFTER_MS (counted after INFRA_DRAIN_DELAY_MS) and LIFECYCLE_STOP_TIMEOUT_MS, in the middle of a longer drain: runs stay running, locks stay held.',
+        fix: `Set ${keys.map((k) => `${k}=${String(suggestedMs)}`).join(', ')} and the Kubernetes terminationGracePeriodSeconds above ${String(Math.ceil((drainDelayMs + suggestedMs) / 1000))}, or shorten the drain of ${owner}.`,
       });
     }
   }

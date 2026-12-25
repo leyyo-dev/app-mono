@@ -179,9 +179,9 @@ process.
 
 A package whose drain takes long tells it with `shutdown.need(owner, ms)`; `@leyyo/scheduler`
 does it with its wait for the running runs and the tries of their final writes (60 s with its
-defaults). A need longer than `INFRA_FORCE_EXIT_AFTER_MS` is warned about once at start
-(`a drain takes longer than the force exit allows`, with the value to set): raise
-`INFRA_FORCE_EXIT_AFTER_MS` above the need, or the process exits with 1 in the middle of the
+defaults). A need longer than `INFRA_FORCE_EXIT_AFTER_MS` or `LIFECYCLE_STOP_TIMEOUT_MS` is warned
+about once at start (`a drain takes longer than the shutdown allows`, with the values to set):
+raise them above the need, or the process exits with 1 in the middle of the
 drain (runs left `running`, locks held). The lifecycle of `@leyyo/core` has a stop limit of its
 own, `LIFECYCLE_STOP_TIMEOUT_MS` (30 s by default); the shorter of it and the deadline holds, so
 raise it with `INFRA_FORCE_EXIT_AFTER_MS` (a scheduler on its defaults: `65000` for both).
@@ -201,7 +201,7 @@ ports:
   - { name: http, containerPort: 8040 }
   - { name: internal, containerPort: 9040 } # SERVER_INTERNAL_PORT=9040, not in the Service
 livenessProbe: { httpGet: { path: /orders-api/infra/live, port: internal } }
-readinessProbe: { httpGet: { path: /orders-api/infra/ready, port: internal } }
+readinessProbe: { httpGet: { path: /orders-api/infra/ready, port: internal }, timeoutSeconds: 3 }
 ```
 
 The context path stays in front of the routes on both ports. During a stop the internal listener
@@ -228,4 +228,10 @@ The Kubernetes `terminationGracePeriodSeconds` must be above `INFRA_DRAIN_DELAY_
 service with a scheduler on its defaults sets `INFRA_FORCE_EXIT_AFTER_MS=65000`,
 `LIFECYCLE_STOP_TIMEOUT_MS=65000` and at least
 `terminationGracePeriodSeconds: 75`), and the readiness probe `timeoutSeconds` above
+`INFRA_CHECK_TIMEOUT_MS`.
+
+**Behaviour change (2026-12-25):** while the checks take longer than half a second (a dependency that
+accepts a connection and never answers), `/infra/ready` answers with the last report, at most a
+minute old, and the running checks fill the next one. A check that goes on after its time limit is
+not started a second time beside it for 30 s. Only the first probe of a pod waits for the whole
 `INFRA_CHECK_TIMEOUT_MS`.

@@ -1,5 +1,12 @@
 import { performance } from 'node:perf_hooks';
-import { config, DeveloperError, logger, testResets, type Connection } from '@leyyo/core';
+import {
+  config,
+  DeveloperError,
+  logger,
+  testResets,
+  timeLimits,
+  type Connection,
+} from '@leyyo/core';
 import { httpServer } from '@leyyo/server';
 import { InfraConfig } from '../config/infra.config.ts';
 import { ComponentStatusItems, type ComponentStatus } from './component-status.ts';
@@ -59,6 +66,16 @@ export interface HealthReport {
 
 const log = logger.named('leyyo.infra.HealthService');
 
+/**
+ * How long a probe waits for the checks before it gets the last report: under the second a
+ * Kubernetes probe waits by default.
+ */
+const STALE_AFTER_MS = 500;
+/** The oldest report a probe may get while the checks run. */
+const MAX_STALE_MS = 60_000;
+/** How long a check that ignores its signal is not started again. */
+const MAX_HUNG_MS = 30_000;
+
 const CHECK_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 /**
  * Runs the registered health checks and keeps the startup and shutdown state of the service.
@@ -86,7 +103,10 @@ export interface HealthService {
    * so a test of a library that registers on the shared `health` leaves nothing behind.
    */
   $testReset(): void;
-  /** Returns the cached report, or runs all checks in parallel; concurrent calls share one run. */
+  /**
+   * Returns the cached report, or runs all checks in parallel; concurrent calls share one run. A run
+   * that takes longer than half a second goes on in the background, and the last report answers.
+   */
   check(): Promise<HealthReport>;
 }
 
@@ -96,6 +116,10 @@ class HealthServiceImpl implements HealthService {
   private _shutdownReason: string | undefined;
   private _cached: { report: HealthReport; expiresAt: number } | undefined;
   private _pending: Promise<HealthReport> | undefined;
+  /** The last finished report, for the probes that come while a check hangs. */
+  private _last: { report: HealthReport; at: number } | undefined;
+  /** The checks past their time limit that still run, with their start. */
+  private readonly _hung = new Map<string, number>();
   /** The checks that failed last time: a failure is logged when a check starts failing, not on every probe. */
   private readonly _failing = new Set<string>();
 
@@ -133,11 +157,13 @@ class HealthServiceImpl implements HealthService {
     }
     this._checks.set(check.name, check);
     this._cached = undefined;
+    this._last = undefined;
   }
 
   markStarted(isComplete: () => boolean = () => true): void {
     this._startupComplete = isComplete;
     this._cached = undefined;
+    this._last = undefined;
   }
 
   markShuttingDown(reason: string): void {
@@ -151,6 +177,8 @@ class HealthServiceImpl implements HealthService {
     this._shutdownReason = undefined;
     this._cached = undefined;
     this._pending = undefined;
+    this._last = undefined;
+    this._hung.clear();
     this._failing.clear();
   }
 
@@ -165,7 +193,22 @@ class HealthServiceImpl implements HealthService {
     this._pending ??= this._runChecks().finally(() => {
       this._pending = undefined;
     });
-    return this._pending;
+    const pending = this._pending;
+    const last = this._last;
+    if (last === undefined || Date.now() - last.at > MAX_STALE_MS) {
+      return pending;
+    }
+    // One dependency that hangs would hold every probe for its whole time limit, and Kubernetes
+    // takes a pod whose probe is slow out of the service, also for a check that is not critical.
+    return (await timeLimits.outlasts(pending, STALE_AFTER_MS))
+      ? this._unlessUnavailable(last.report)
+      : pending;
+  }
+
+  /** The report, or `DOWN` when a shutdown began meanwhile. */
+  private _unlessUnavailable(report: HealthReport): HealthReport {
+    const unavailable = this._unavailableReason();
+    return unavailable === undefined ? report : this._report('DOWN', {}, unavailable);
   }
 
   private _unavailableReason(): string | undefined {
@@ -190,6 +233,7 @@ class HealthServiceImpl implements HealthService {
       return this._report('DOWN', {}, unavailable);
     }
     const report = this._report(this._statusOf(Object.values(components)), components);
+    this._last = { report, at: Date.now() };
     if (cacheTtlMs > 0) {
       this._cached = { report, expiresAt: Date.now() + cacheTtlMs };
     }
@@ -262,10 +306,17 @@ class HealthServiceImpl implements HealthService {
   }
 
   private _withTimeout(check: HealthCheck, timeoutMs: number): Promise<CheckResult | undefined> {
+    const hungSince = this._hung.get(check.name);
+    if (hungSince !== undefined && Date.now() - hungSince < MAX_HUNG_MS) {
+      // Started again on every probe, a check that ignores its signal would pile up connections.
+      return Promise.reject(new HealthCheckTimeoutError({ name: check.name, timeoutMs }));
+    }
     const controller = new AbortController();
+    const startedAt = Date.now();
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         const error = new HealthCheckTimeoutError({ name: check.name, timeoutMs });
+        this._hung.set(check.name, startedAt);
         controller.abort(error);
         reject(error);
       }, timeoutMs);
@@ -277,6 +328,9 @@ class HealthServiceImpl implements HealthService {
         }, reject)
         .finally(() => {
           clearTimeout(timer);
+          if (this._hung.get(check.name) === startedAt) {
+            this._hung.delete(check.name);
+          }
         });
     });
   }

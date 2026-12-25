@@ -109,6 +109,34 @@ describe('health checks', () => {
     );
   });
 
+  test('[app-t295] a dependency that hangs does not hold the probes: the last report answers, its check runs once', async () => {
+    load({ INFRA_CACHE_TTL_MS: '0', INFRA_CHECK_TIMEOUT_MS: '1500' });
+    let isHanging = false;
+    let runs = 0;
+    health.register({
+      name: 'search',
+      critical: false,
+      check: () => {
+        runs += 1;
+        return isHanging ? new Promise<void>(() => undefined) : Promise.resolve();
+      },
+    });
+    assert.equal((await health.check()).status, 'UP');
+    isHanging = true;
+    const startedAt = performance.now();
+    assert.equal((await health.check()).status, 'UP');
+    assert.ok(performance.now() - startedAt < 1000);
+    // The run under way fills the report of the next probe.
+    await vi.waitFor(async () => {
+      assert.equal((await health.check()).status, 'DEGRADED');
+    }, 4000);
+    assert.equal((await health.check()).status, 'DEGRADED');
+    assert.equal(runs, 2);
+    // A shutdown is told at once, whatever hangs.
+    health.markShuttingDown('stopping');
+    assert.equal((await health.check()).status, 'DOWN');
+  });
+
   test('[app-t105] a check that runs out of time is DOWN and its signal is aborted', async () => {
     load({ INFRA_CACHE_TTL_MS: '0' });
     let reason: unknown;

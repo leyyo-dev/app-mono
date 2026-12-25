@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.22 (2026-12-25)
+
+analytics: personal and secret names are left out by default; infra and config client: health, shutdown and refresh hold on failures
+
 ## 2.0.21 (2026-12-24)
 
 config: the change applier keeps no audit; who changed what is in the log line and the results (common-2069)

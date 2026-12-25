@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.40 (2026-12-25)
+
+analytics: personal and secret names are left out by default; infra and config client: health, shutdown and refresh hold on failures
+
 ## 2.0.39 (2026-12-24)
 
 app-infra: no drain delay on a developer machine unless INFRA_DRAIN_DELAY_MS says one (app-t288)

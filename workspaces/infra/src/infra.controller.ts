@@ -1,4 +1,4 @@
-import { config, Fqn, NoInput, RawOutput, type HandlerContext } from '@leyyo/core';
+import { config, Fqn, logger, NoInput, RawOutput, type HandlerContext } from '@leyyo/core';
 import { Get } from '@leyyo/common-http';
 import { Controller, HTTP_REQUEST, HTTP_RESPONSE } from '@leyyo/server';
 import { InfraConfig } from './config/infra.config.ts';
@@ -8,6 +8,11 @@ import { metricsAccess } from './metrics/metrics-access.ts';
 import { MetricsUnauthorizedError } from './metrics/metrics-unauthorized.error.ts';
 import { metrics } from './metrics/metrics.service.ts';
 import { serviceInfoReader, type ServiceInfo } from './health/service-info.ts';
+
+const log = logger.named('leyyo.infra.InfraController');
+
+/** How long readiness waits for the check that decides about its details. */
+const DETAILS_TIMEOUT_MS = 500;
 
 /** The answer of the liveness and startup probes. */
 export interface ProbeAnswer {
@@ -72,7 +77,8 @@ export class InfraController {
    * Readiness: the status of the checks; 503 when `DOWN`. The full report (the components and the
    * `reason`) goes only to a caller that `metricsAccess` lets read the metrics, or to every caller
    * with `INFRA_PUBLIC_READY_DETAILS=true`; anyone else gets only the status, which is all a probe
-   * reads, so the route never tells which databases and services the application uses.
+   * reads, so the route never tells which databases and services the application uses. A check that fails
+   * or takes longer than half a second counts as a no; the status never depends on it.
    */
   @Get('/ready')
   @NoInput()
@@ -87,8 +93,34 @@ export class InfraController {
       return report;
     }
     const headers = ctx?.find(HTTP_REQUEST)?.headers ?? {};
-    const answer = await metricsAccess.check({ headers });
-    return answer.isAllowed ? report : { status: report.status };
+    return (await this._mayReadDetails(headers)) ? report : { status: report.status };
+  }
+
+  /**
+   * Whether `metricsAccess` lets the caller read the report. A check that fails or takes longer
+   * than `DETAILS_TIMEOUT_MS` says no: the probe never depends on what the check asks.
+   */
+  private async _mayReadDetails(
+    headers: Readonly<Record<string, string | undefined>>,
+  ): Promise<boolean> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<false>((resolve) => {
+      timer = setTimeout(() => {
+        resolve(false);
+      }, DETAILS_TIMEOUT_MS);
+    });
+    const allowed = metricsAccess.check({ headers }).then(
+      (answer) => answer.isAllowed,
+      (e: unknown) => {
+        log.debug('the metrics access check failed; readiness shows no details', e);
+        return false;
+      },
+    );
+    try {
+      return await Promise.race([allowed, timeout]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   /** Who the service is and how long it has been up; never cached. */

@@ -302,4 +302,40 @@ describe('hosted sinks (acc: fake transports; no account yet)', () => {
       },
     ]);
   });
+
+  test('[app-t289] a plain object is sent without the names that hold personal or secret data', async () => {
+    const sink = new AnalyticsSinkMemory();
+    analytics.use({ sink, events: [PLACED], keep: ['card'], omit: ['nick_name'] });
+    await emitAs('u-1', PLACED, {
+      total: 5,
+      name: 'Lamp',
+      email: 'ada@example.com',
+      card: 'ace',
+      nickName: 'a',
+      payment: { password: 'hunter2', 'Credit-Card': '4111111111111111', method: 'transfer' },
+    });
+    await analytics.flush();
+    testMatch.same(sink.events[0]?.properties, {
+      total: 5,
+      name: 'Lamp',
+      card: 'ace',
+      payment: { method: 'transfer' },
+    });
+  });
+
+  test('[app-t290] an event whose sub is an e-mail address is not sent, unless userOf gives it', async () => {
+    const records = logger.$testCapture();
+    const sink = new AnalyticsSinkMemory();
+    analytics.use({ sink, events: [PLACED] });
+    await emitAs('grace@example.com', PLACED, { total: 5 });
+    await emitAs('grace@example.com', PLACED, { total: 6 });
+    assert.equal(analytics.pending, 0);
+    const warned = records.filter((r) => r.message.includes('user is personal data'));
+    assert.equal(warned.length, 1);
+    assert.ok(!JSON.stringify(warned).includes('grace'));
+    analytics.$testReset();
+    analytics.use({ sink, events: [PLACED], userOf: () => 'grace@example.com' });
+    await emitAs(undefined, PLACED, { total: 7 });
+    assert.equal(analytics.pending, 1);
+  });
 });
