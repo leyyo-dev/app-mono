@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.41 (2026-12-25)
+
+the reason of the value form of literals (lit.2.3)
+
 ## 2.0.40 (2026-12-25)
 
 analytics: personal and secret names are left out by default; infra and config client: health, shutdown and refresh hold on failures
