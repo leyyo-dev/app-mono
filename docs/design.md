@@ -19,8 +19,9 @@ impala-rd, built later (1.6).
 ### 1.2 At start
 
 1. The values a pod starts with come in this order, a later layer winning over an earlier one:
-   defaults in code < environment variables < config files < the mounted settings file (`k8s.8`)
-   < the server < changes while running.
+   config: defaults in code < config files < environment variables < the server < changes while
+   running; settings, which read no environment variables: defaults in code < the settings file,
+   mounted on a cluster (`k8s.8`) < the server < changes while running.
 2. The client is a `RemoteValuesSource` given to `configChanges.useRemote(...)` and
    `settingsChanges.useRemote(...)`, loaded at the bootstrap stage: one HTTP call through
    `@leyyo/http`, `GET /services/{basic-name}/values?environment=...`, answered as values by
