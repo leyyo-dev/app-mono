@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.42 (2026-12-25)
+
+bulk, infra: the controllers state hasOwnSecurity: they decide themselves who may call them, in a bundle too
+
 ## 2.0.41 (2026-12-25)
 
 the reason of the value form of literals (lit.2.3)

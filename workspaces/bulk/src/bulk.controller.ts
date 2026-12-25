@@ -11,7 +11,7 @@ import { FQN } from './namespace.ts';
  */
 // A route of Leyyo (`leyyo.` FQN): it needs no security of its own, each entry passes the
 // security of the route it names when it is replayed.
-@Controller({ path: BULK_PATH })
+@Controller({ path: BULK_PATH, hasOwnSecurity: true })
 @Fqn(FQN)
 export class BulkController {
   /**

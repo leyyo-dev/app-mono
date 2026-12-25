@@ -49,7 +49,11 @@ const infraRoutes: InfraRoutes = new InfraRoutesImpl();
  * `@leyyo/app-bulk` never reaches it.
  */
 @Fqn('leyyo.infra.InfraController')
-@Controller({ path: () => infraRoutes.pathOf('healthPath'), isInternal: true })
+@Controller({
+  path: () => infraRoutes.pathOf('healthPath'),
+  isInternal: true,
+  hasOwnSecurity: true,
+})
 export class InfraController {
   /** Liveness: independent of every dependency, so an outage elsewhere never restarts the pod. */
   @Get('/live')
@@ -139,7 +143,11 @@ export class InfraController {
  * through the public gateway. Its FQN is Leyyo's, so a bulk request never reaches it.
  */
 @Fqn('leyyo.infra.InfraMetricsController')
-@Controller({ path: () => infraRoutes.pathOf('metricsPath'), isInternal: true })
+@Controller({
+  path: () => infraRoutes.pathOf('metricsPath'),
+  isInternal: true,
+  hasOwnSecurity: true,
+})
 export class InfraMetricsController {
   /**
    * The metrics in the Prometheus text format, when `metricsAccess` allows the call (the bearer
