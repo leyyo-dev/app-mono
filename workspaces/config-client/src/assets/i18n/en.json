@@ -1,5 +1,6 @@
 {
   "leyyo.config.error": {
-    "ConfigServerUnavailableError": "The config server cannot be reached"
+    "ConfigServerUnavailableError": "The config server cannot be reached",
+    "ConfigServerAnswerError": "The config server answered something that is not the values of {{service}}"
   }
 }

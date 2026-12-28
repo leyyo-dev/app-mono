@@ -1,4 +1,8 @@
 {
+  "leyyo.otel.OtelMetricsExporter": {
+    "none": "No export",
+    "otlp": "Sent over OTLP"
+  },
   "leyyo.otel.OtelSampler": {
     "always_on": "Every call",
     "always_off": "No call",

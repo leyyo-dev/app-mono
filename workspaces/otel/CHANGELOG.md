@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.28 (2026-12-28)
+
+texts of the metrics exporter, the local event timeout and the config server's answer
+
 ## 2.0.27 (2026-12-28)
 
 ConfigChangeOutcome names the outcome of a config change (common-2286); leyyo build and leyyo extract in place of the build chain and leyyo gen (cli-1087)
