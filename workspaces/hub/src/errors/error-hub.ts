@@ -18,6 +18,7 @@ import {
 } from '@leyyo/core';
 import { hubData } from '../hub-data.ts';
 import { HubErrorsConfig } from '../config/hub-errors.config.ts';
+import { FQN } from '../leyyo/namespace.ts';
 
 /**
  * The errors the central application watches, sent down on `errors.watch-changed`: names to turn
@@ -75,7 +76,7 @@ export interface ErrorHub {
   $testReset(): void;
 }
 
-const log = logger.named('leyyo.hub.ErrorHub');
+const log = logger.named(FQN.of('ErrorHub'));
 
 /** A watched name: an FQN or a name, `prefix.*`, or `*`. */
 const NAME = /^(\*|[A-Za-z0-9_$-]+(\.[A-Za-z0-9_$-]+)*(\.\*)?)$/;

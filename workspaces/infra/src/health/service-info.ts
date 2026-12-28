@@ -12,6 +12,7 @@ import { InfraConfig } from '../config/infra.config.ts';
 import { health } from './health.service.ts';
 import { serviceDependencies } from './service-dependencies.ts';
 import type { ServiceStage } from './service-stage.ts';
+import { FQN } from '../leyyo/namespace.ts';
 
 /**
  * Who the service is and how long it has been up: the answer of `/infra/info`, from `systemInfo`
@@ -74,7 +75,7 @@ export type ServiceInfoPart = () => Readonly<Record<string, unknown>>;
 
 const PART_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-const log = logger.named('leyyo.infra.ServiceInfo');
+const log = logger.named(FQN.of('ServiceInfo'));
 /** Reads the {@link ServiceInfo} of the running service. */
 export interface ServiceInfoReader {
   /**

@@ -1,5 +1,5 @@
 import { ErrorDef, InsufficientStorageError } from '@leyyo/core';
-import { FQN } from '../namespace.ts';
+import { FQN } from '../leyyo/namespace.ts';
 
 /**
  * A bulk result whose body would take the results past `BULK_MAX_RESPONSE_BYTES`; it is answered

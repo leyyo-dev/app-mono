@@ -1,10 +1,11 @@
 import { Config, Field } from '@leyyo/core';
+import { FQN } from '../leyyo/namespace.ts';
 
 /**
  * Settings of the files at the root of the host (`WEB_*`). Every value has a default; only the
  * security contact is per organization.
  */
-@Config('leyyo.web.WebConfig', { prefix: 'WEB' })
+@Config(FQN, { prefix: 'WEB' })
 export class WebConfig {
   /**
    * `max-age` of the `Cache-Control` of every file, in seconds (`WEB_MAX_AGE_SECONDS`); five

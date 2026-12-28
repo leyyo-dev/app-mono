@@ -1,5 +1,5 @@
 import { ErrorDef, ServiceUnavailableError } from '@leyyo/core';
-import { FQN } from './namespace.ts';
+import { FQN } from './leyyo/namespace.ts';
 
 /** The config server could not be reached; the service runs on the values below it. */
 @ErrorDef(FQN, {

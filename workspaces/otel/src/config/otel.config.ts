@@ -1,6 +1,7 @@
 import { Config, Field, Secret, TransportInsecureConfig } from '@leyyo/core';
 import type { OtelMetricsExporter } from '../otel-metrics-exporter.ts';
 import type { OtelSampler } from '../otel-sampler.ts';
+import { FQN } from '../leyyo/namespace.ts';
 
 /**
  * Settings of the traces and the metrics, under the names of the OpenTelemetry specification (`OTEL_*`), so the
@@ -8,7 +9,7 @@ import type { OtelSampler } from '../otel-sampler.ts';
  * version and its environment come from `systemInfo` and `CommonConfig` of `@leyyo/core`.
  * @see OpenTelemetry Specification
  */
-@Config('leyyo.otel.OtelConfig', { prefix: 'OTEL' })
+@Config(FQN, { prefix: 'OTEL' })
 export class OtelConfig {
   /** Turns the traces off: no span is made or sent (`OTEL_SDK_DISABLED`). */
   @Field('boolean')

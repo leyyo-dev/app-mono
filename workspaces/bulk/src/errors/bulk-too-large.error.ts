@@ -1,5 +1,5 @@
 import { ContentTooLargeError, ErrorDef } from '@leyyo/core';
-import { FQN } from '../namespace.ts';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** A bulk request with more entries than `BULK_MAX_ENTRIES`; params `{ entries, maxEntries }`. */
 @ErrorDef(FQN, {

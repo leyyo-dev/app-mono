@@ -5,8 +5,9 @@ import { ComponentStatusItems } from './health/component-status.ts';
 import { HealthStatusItems } from './health/health-status.ts';
 import { InfoDependenciesItems } from './health/info-dependencies.ts';
 import { ServiceStageItems } from './health/service-stage.ts';
+import { FQN } from './leyyo/namespace.ts';
 
-defineLiteral(ComponentStatusItems, 'leyyo.infra.ComponentStatus');
-defineLiteral(HealthStatusItems, 'leyyo.infra.HealthStatus');
-defineLiteral(InfoDependenciesItems, 'leyyo.infra.InfoDependencies');
-defineLiteral(ServiceStageItems, 'leyyo.infra.ServiceStage');
+defineLiteral(ComponentStatusItems, FQN.of('ComponentStatus'));
+defineLiteral(HealthStatusItems, FQN.of('HealthStatus'));
+defineLiteral(InfoDependenciesItems, FQN.of('InfoDependencies'));
+defineLiteral(ServiceStageItems, FQN.of('ServiceStage'));

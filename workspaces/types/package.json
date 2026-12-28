@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/app-types",
-  "version": "2.0.5",
+  "version": "2.0.6",
   "description": "Types of the Leyyo application packages, shared with front ends: the bulk request and its results",
   "keywords": [
     "leyyo",
@@ -33,7 +33,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "CHANGELOG.md"
   ],
   "engines": {
     "node": ">=24"

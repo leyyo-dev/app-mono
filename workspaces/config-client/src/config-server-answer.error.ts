@@ -1,5 +1,5 @@
 import { BadGatewayError, ErrorDef } from '@leyyo/core';
-import { FQN } from './namespace.ts';
+import { FQN } from './leyyo/namespace.ts';
 
 /**
  * The config server answered something that is not the values of a service

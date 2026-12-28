@@ -1,4 +1,4 @@
-import './guard.ts';
+import './leyyo/guard.ts';
 import './literals.ts';
 import { testResets } from '@leyyo/core';
 import { configChanges } from './config-changes.ts';

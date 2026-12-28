@@ -1,5 +1,5 @@
 import { BaseError, ErrorDef } from '@leyyo/core';
-import { FQN } from '../namespace.ts';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** A health check did not finish within its time limit; its component is `DOWN`. */
 @ErrorDef(FQN, {

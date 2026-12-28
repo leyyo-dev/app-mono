@@ -1,5 +1,5 @@
 import { ErrorDef, UnauthorizedError } from '@leyyo/core';
-import { FQN } from '../namespace.ts';
+import { FQN } from '../leyyo/namespace.ts';
 
 /**
  * The metrics endpoint refused the call: `metricsAccess` said no (without the bearer token of

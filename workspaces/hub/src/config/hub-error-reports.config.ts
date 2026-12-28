@@ -1,7 +1,8 @@
 import { Config, Field, Secret } from '@leyyo/core';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The settings of the error reports area, read from `HUB_ERROR_REPORTS_*`. */
-@Config('leyyo.hub.HubErrorReportsConfig', { prefix: 'HUB_ERROR_REPORTS' })
+@Config(FQN, { prefix: 'HUB_ERROR_REPORTS' })
 export class HubErrorReportsConfig {
   /**
    * `HUB_ERROR_REPORTS_SHOULD_FETCH_ON_START`: take the rules the central application set when the

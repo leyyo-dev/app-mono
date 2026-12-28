@@ -1,7 +1,8 @@
 import { Config, Field, Secret } from '@leyyo/core';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The settings of the errors area, read from `HUB_ERRORS_*`. */
-@Config('leyyo.hub.HubErrorsConfig', { prefix: 'HUB_ERRORS' })
+@Config(FQN, { prefix: 'HUB_ERRORS' })
 export class HubErrorsConfig {
   /**
    * `HUB_ERRORS_SHOULD_FETCH_ON_START`: take the errors the central application watches when the

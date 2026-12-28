@@ -6,8 +6,9 @@ import type {
 } from '@leyyo/app-types';
 import { hubData } from '../hub-data.ts';
 import { HubConfigConfig } from './hub-config.config.ts';
+import { FQN } from '../leyyo/namespace.ts';
 
-const log = logger.named('leyyo.hub.ConfigArea');
+const log = logger.named(FQN.of('ConfigArea'));
 
 /** Values by section name and key: `{ "mrp.work-orders": { "timeout": 40 } }`. */
 type SectionValues = Readonly<Record<string, Readonly<Record<string, unknown>>>>;

@@ -1,8 +1,9 @@
 import { config, logger, type HubArea } from '@leyyo/core';
 import { hubData, type VersionedData } from '../hub-data.ts';
 import { HubErrorReportsConfig } from '../config/hub-error-reports.config.ts';
+import { FQN } from '../leyyo/namespace.ts';
 
-const log = logger.named('leyyo.hub.ErrorReportsArea');
+const log = logger.named(FQN.of('ErrorReportsArea'));
 
 /**
  * The names of the errors reported beside the mandatory ones: an error's FQN (or its class name

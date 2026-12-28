@@ -13,8 +13,9 @@ import {
 } from '@leyyo/core';
 import { InfraConfig } from './config/infra.config.ts';
 import { health } from './health/health.service.ts';
+import { FQN } from './leyyo/namespace.ts';
 
-const log = logger.named('leyyo.infra.Shutdown');
+const log = logger.named(FQN.of('Shutdown'));
 /** The most the stop's time is shorter than the force exit: room for the exit code and the log. */
 const MAX_MARGIN_MS = 500;
 /** How long the load balancer gets to notice the readiness probe when nothing says it. */

@@ -1,5 +1,5 @@
 import { ErrorDef, RequestHeaderFieldsTooLargeError } from '@leyyo/core';
-import { FQN } from '../namespace.ts';
+import { FQN } from '../leyyo/namespace.ts';
 
 /**
  * A bulk entry with more headers than `BULK_ENTRY_MAX_HEADERS`, or more bytes of them than

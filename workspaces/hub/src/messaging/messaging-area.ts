@@ -8,8 +8,9 @@ import {
 } from '@leyyo/core';
 import { hubData } from '../hub-data.ts';
 import { HubMessagingConfig } from '../config/hub-messaging.config.ts';
+import { FQN } from '../leyyo/namespace.ts';
 
-const log = logger.named('leyyo.hub.MessagingArea');
+const log = logger.named(FQN.of('MessagingArea'));
 
 /**
  * The reader commands of the hub for the messaging areas (`docs/hooks.md` of leyyo/common-mono,

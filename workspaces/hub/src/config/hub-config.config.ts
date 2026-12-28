@@ -1,7 +1,8 @@
 import { Config, Field, Secret } from '@leyyo/core';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The settings of the config area, read from `HUB_CONFIG_*`. */
-@Config('leyyo.hub.HubConfigConfig', { prefix: 'HUB_CONFIG' })
+@Config(FQN, { prefix: 'HUB_CONFIG' })
 export class HubConfigConfig {
   /**
    * `HUB_CONFIG_SHOULD_FETCH_ON_START`: take the values the central application set from it when

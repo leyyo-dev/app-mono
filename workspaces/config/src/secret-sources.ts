@@ -5,6 +5,7 @@ import { configChanges } from './config-changes.ts';
 import { DEFAULT_SECRETS_REFRESH_MS, SecretSourcesConfig } from './config/secrets.config.ts';
 import { SecretFormatError } from './secret-format.error.ts';
 import { SecretReadError } from './secret-read.error.ts';
+import { FQN } from './leyyo/namespace.ts';
 
 /** A secret as a store gives it. */
 export interface SecretValue {
@@ -91,7 +92,7 @@ interface SecretSourceEntry {
   readonly versions: Map<string, string>;
 }
 
-const log = logger.named('leyyo.config.SecretSources');
+const log = logger.named(FQN.of('SecretSources'));
 
 /** The longest delay a timer of Node waits; a longer one fires after 1 ms. */
 const MAX_TIMER_MS = 2_147_483_647;

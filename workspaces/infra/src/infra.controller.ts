@@ -8,8 +8,9 @@ import { metricsAccess } from './metrics/metrics-access.ts';
 import { MetricsUnauthorizedError } from './metrics/metrics-unauthorized.error.ts';
 import { metrics } from './metrics/metrics.service.ts';
 import { serviceInfoReader, type ServiceInfo } from './health/service-info.ts';
+import { FQN } from './leyyo/namespace.ts';
 
-const log = logger.named('leyyo.infra.InfraController');
+const log = logger.named(FQN.of('InfraController'));
 
 /** How long readiness waits for the check that decides about its details. */
 const DETAILS_TIMEOUT_MS = 500;
@@ -48,7 +49,7 @@ const infraRoutes: InfraRoutes = new InfraRoutesImpl();
  * default. Its FQN is Leyyo's, so a bulk request of
  * `@leyyo/app-bulk` never reaches it.
  */
-@Fqn('leyyo.infra.InfraController')
+@Fqn(FQN)
 @Controller({
   path: () => infraRoutes.pathOf('healthPath'),
   isInternal: true,
@@ -142,7 +143,7 @@ export class InfraController {
  * below the context path; Prometheus and the OpenTelemetry Collector scrape it. Never expose it
  * through the public gateway. Its FQN is Leyyo's, so a bulk request never reaches it.
  */
-@Fqn('leyyo.infra.InfraMetricsController')
+@Fqn(FQN)
 @Controller({
   path: () => infraRoutes.pathOf('metricsPath'),
   isInternal: true,

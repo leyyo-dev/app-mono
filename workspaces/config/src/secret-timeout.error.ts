@@ -1,5 +1,5 @@
 import { ErrorDef, GatewayTimeoutError } from '@leyyo/core';
-import { FQN } from './namespace.ts';
+import { FQN } from './leyyo/namespace.ts';
 
 /**
  * A secret store did not answer within the `timeoutMs` of the store, the tries of its client

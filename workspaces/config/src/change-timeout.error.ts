@@ -1,5 +1,5 @@
 import { BaseError, ErrorDef } from '@leyyo/core';
-import { FQN } from './namespace.ts';
+import { FQN } from './leyyo/namespace.ts';
 
 /**
  * A listener of a change while running did not settle within `CONFIG_CHANGES_HANDLER_TIMEOUT_MS`:

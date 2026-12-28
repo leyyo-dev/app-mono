@@ -24,7 +24,7 @@ and does not depend on `@leyyo/core`, which is for Node.js only.
 The code rules of leyyo/common-mono's `CONTRIBUTING.md` apply here as they are: English, JSDoc on
 every export, `.ts` extensions in relative imports, `import type`, full strictness, no `any`,
 standard TC39 decorators, `@leyyo/core` imported first. A package guards itself in a module its
-entry point imports before any other code (`src/guard.ts`).
+entry point imports before any other code (`src/leyyo/guard.ts`).
 
 ## Tests
 

@@ -9,6 +9,7 @@ import {
   type AnyClass,
 } from '@leyyo/core';
 import { LocalEventTimeoutError } from './local-event-timeout.error.ts';
+import { FQN } from './leyyo/namespace.ts';
 
 /**
  * How long `emit` waits for one listener by default (app-9): a listener that hangs never holds the
@@ -79,7 +80,7 @@ export interface LocalEvents {
   $testReset(): void;
 }
 
-const log = logger.named('leyyo.events.LocalEvents');
+const log = logger.named(FQN.of('LocalEvents'));
 
 /** A listener of a pattern, with the parts it matches by. */
 interface PatternListener {
@@ -252,14 +253,14 @@ export function defineLocalEvent<D>(name: string): LocalEvent<D> {
   return { name };
 }
 
-const onLocalEventDef = builtin('leyyo.events.OnLocalEvent', () =>
+const onLocalEventDef = builtin(FQN.of('OnLocalEvent'), () =>
   registry.define<string, 'method'>({
-    fqn: 'leyyo.events.OnLocalEvent',
+    fqn: FQN.of('OnLocalEvent'),
     targets: ['method'],
     requiresClass: [registry.get('leyyo.core.Injectable')],
     category: 'lifecycle',
     onDecorate(_name, context) {
-      if (context.kind === 'method' && (context.private || context.static)) {
+      if (context.private || context.static) {
         throw new DeveloperError(
           'leyyo.events.local-event.invalid-listener',
           `@OnLocalEvent must be on a public instance method: ${String(context.name)}`,

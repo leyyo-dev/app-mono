@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.28 (2026-12-28)
+
+the leyyo files stand in src/leyyo/ and names are FQN.of (fil.2); the system files are the ones every repository shares (tol.3.1); every lint rule of leyyo is on
+
 ## 2.0.27 (2026-12-24)
 
 config: the change applier keeps no audit; who changed what is in the log line and the results (common-2069)

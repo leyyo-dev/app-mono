@@ -2,5 +2,6 @@
 // their texts are under these FQNs, and they are `literal` stereotypes.
 import { defineLiteral } from '@leyyo/core';
 import { ChangeOutcomeItems } from './change-outcome.ts';
+import { FQN } from './leyyo/namespace.ts';
 
-defineLiteral(ChangeOutcomeItems, 'leyyo.config.ChangeOutcome');
+defineLiteral(ChangeOutcomeItems, FQN.of('ChangeOutcome'));

@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "package": {
+    "name": "@leyyo/app-bulk"
+  },
+  "packages": {},
+  "versions": {},
+  "types": {
+    "leyyo.bulk.BulkRunner": {
+      "fields": {}
+    }
+  },
+  "handlers": {
+    "leyyo.bulk.BulkController.run": {
+      "input": "undefined"
+    }
+  }
+}

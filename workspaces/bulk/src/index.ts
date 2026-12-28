@@ -1,4 +1,4 @@
-import './guard.ts';
+import './leyyo/guard.ts';
 
 export { BulkController } from './bulk.controller.ts';
 export { BULK_PATH } from './bulk-runner.ts';

@@ -10,6 +10,7 @@ import {
 } from '@leyyo/core';
 import { localEvents, type LocalEvent } from '@leyyo/app-events';
 import { AnalyticsConfig } from './config/analytics.config.ts';
+import { FQN } from './leyyo/namespace.ts';
 
 /** One event as a sink gets it; personal data already left out. */
 export interface AnalyticsEvent {
@@ -101,7 +102,7 @@ interface SinkEntry {
   sending: Promise<void> | undefined;
 }
 
-const log = logger.named('leyyo.analytics.Analytics');
+const log = logger.named(FQN.of('Analytics'));
 
 /**
  * Names that usually hold personal or secret data, in the form of `nameKey`. `name` alone is not

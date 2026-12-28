@@ -35,8 +35,9 @@ import { otelCallTracer } from './call-tracer.ts';
 import { OtelConfig } from './config/otel.config.ts';
 import { otelInstrumentations } from './instrumentations.ts';
 import { otelMetrics } from './otel-metrics.ts';
+import { FQN } from './leyyo/namespace.ts';
 
-const log = logger.named('leyyo.otel.OtelHost');
+const log = logger.named(FQN.of('OtelHost'));
 
 /** Share of the shutdown hook's time the last flush may take, so the hook never runs out. */
 const FLUSH_SHARE_OF_HOOK = 0.9;

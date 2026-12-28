@@ -16,6 +16,7 @@ import { ConfigChangeRolledBackError } from './change-rolled-back.error.ts';
 import type { ChangeOutcome } from './change-outcome.ts';
 import { ConfigChangeTimeoutError } from './change-timeout.error.ts';
 import { ConfigChangesConfig, DEFAULT_HANDLER_TIMEOUT_MS } from './config/changes.config.ts';
+import { FQN } from './leyyo/namespace.ts';
 
 /** Values of a change by section name and key: `{ "mrp.work-orders": { "timeout": 40 } }`. */
 export type ChangeValues = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
@@ -142,7 +143,7 @@ export class ChangeApplierImpl implements ChangeApplier {
     kind: string,
   ) {
     // One logger for both kinds; the kind goes into the fields of every line (y:log.3.4).
-    this._log = logger.named('leyyo.config.ChangeApplier').child({ kind });
+    this._log = logger.named(FQN.of('ChangeApplier')).child({ kind });
   }
 
   get version(): number | undefined {

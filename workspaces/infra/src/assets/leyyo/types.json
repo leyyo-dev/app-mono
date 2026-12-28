@@ -1,0 +1,213 @@
+{
+  "version": 1,
+  "package": {
+    "name": "@leyyo/app-infra"
+  },
+  "packages": {},
+  "versions": {},
+  "types": {
+    "leyyo.infra.CheckResult": {
+      "fields": {
+        "status": {
+          "type": "leyyo.infra.ComponentStatus"
+        },
+        "details": {
+          "type": "Record<string, unknown> | undefined"
+        }
+      }
+    },
+    "leyyo.infra.ComponentReport": {
+      "fields": {
+        "status": {
+          "type": "leyyo.infra.ComponentStatus"
+        },
+        "critical": {
+          "type": "boolean"
+        },
+        "durationMs": {
+          "type": "number"
+        },
+        "details": {
+          "type": "Record<string, unknown> | undefined"
+        },
+        "required": {
+          "type": "boolean | undefined"
+        },
+        "usedBy": {
+          "type": "string[] | undefined"
+        }
+      }
+    },
+    "leyyo.infra.CoreHooks": {
+      "fields": {}
+    },
+    "leyyo.infra.HealthCheck": {
+      "fields": {
+        "name": {
+          "type": "string"
+        },
+        "critical": {
+          "type": "boolean | undefined"
+        },
+        "timeoutMs": {
+          "type": "number | undefined"
+        }
+      }
+    },
+    "leyyo.infra.HealthReport": {
+      "fields": {
+        "status": {
+          "type": "leyyo.infra.HealthStatus"
+        },
+        "timestamp": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string | undefined"
+        },
+        "components": {
+          "type": "Record<string, leyyo.infra.ComponentReport>"
+        }
+      }
+    },
+    "leyyo.infra.HealthService": {
+      "fields": {
+        "isStarted": {
+          "type": "boolean"
+        },
+        "isShuttingDown": {
+          "type": "boolean"
+        }
+      }
+    },
+    "leyyo.infra.MetricsAccess": {
+      "fields": {}
+    },
+    "leyyo.infra.MetricsAccessAnswer": {
+      "alias": "leyyo.infra.MetricsAccessAnswer.true | leyyo.infra.MetricsAccessAnswer.false"
+    },
+    "leyyo.infra.MetricsAccessAnswer.false": {
+      "fields": {
+        "isAllowed": {
+          "type": "false"
+        },
+        "challenge": {
+          "type": "string"
+        }
+      }
+    },
+    "leyyo.infra.MetricsAccessAnswer.true": {
+      "fields": {
+        "isAllowed": {
+          "type": "true"
+        }
+      }
+    },
+    "leyyo.infra.MetricsAccessRequest": {
+      "fields": {
+        "headers": {
+          "type": "Record<string, string | undefined>"
+        }
+      }
+    },
+    "leyyo.infra.MetricsService": {
+      "fields": {
+        "contentType": {
+          "type": "string"
+        }
+      }
+    },
+    "leyyo.infra.ProbeAnswer": {
+      "fields": {
+        "status": {
+          "type": "leyyo.infra.HealthStatus"
+        }
+      }
+    },
+    "leyyo.infra.ServiceDependencies": {
+      "fields": {}
+    },
+    "leyyo.infra.ServiceInfo": {
+      "fields": {
+        "name": {
+          "type": "string | undefined"
+        },
+        "version": {
+          "type": "string | undefined"
+        },
+        "coreVersion": {
+          "type": "string | undefined"
+        },
+        "environment": {
+          "type": "string | undefined"
+        },
+        "region": {
+          "type": "string | undefined"
+        },
+        "gitCommit": {
+          "type": "string | undefined"
+        },
+        "buildTime": {
+          "type": "string | undefined"
+        },
+        "hostname": {
+          "type": "string"
+        },
+        "node": {
+          "type": "string | undefined"
+        },
+        "namespace": {
+          "type": "string | undefined"
+        },
+        "podIp": {
+          "type": "string | undefined"
+        },
+        "startedAt": {
+          "type": "string"
+        },
+        "uptimeSeconds": {
+          "type": "number"
+        },
+        "stage": {
+          "type": "leyyo.infra.ServiceStage"
+        },
+        "backgroundWorkPending": {
+          "type": "number"
+        },
+        "dependencies": {
+          "type": "Record<string, string> | undefined"
+        },
+        "parts": {
+          "type": "Record<string, Record<string, unknown>> | undefined"
+        }
+      }
+    },
+    "leyyo.infra.ServiceInfoReader": {
+      "fields": {}
+    },
+    "leyyo.infra.Shutdown": {
+      "fields": {
+        "isRunning": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  "handlers": {
+    "leyyo.infra.InfraController.info": {
+      "input": "undefined"
+    },
+    "leyyo.infra.InfraController.live": {
+      "input": "undefined"
+    },
+    "leyyo.infra.InfraController.ready": {
+      "input": "undefined"
+    },
+    "leyyo.infra.InfraController.startup": {
+      "input": "undefined"
+    },
+    "leyyo.infra.InfraMetricsController.metrics": {
+      "input": "undefined"
+    }
+  }
+}

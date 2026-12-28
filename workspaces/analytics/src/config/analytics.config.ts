@@ -1,7 +1,8 @@
 import { Config, Field } from '@leyyo/core';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The settings of product analytics, read from `ANALYTICS_*`. */
-@Config('leyyo.analytics.AnalyticsConfig', { prefix: 'ANALYTICS' })
+@Config(FQN, { prefix: 'ANALYTICS' })
 export class AnalyticsConfig {
   /** `ANALYTICS_FLUSH_MS`: how often the waiting events are sent; `0` sends only full batches and at shutdown. */
   @Field('leyyo.core.Integer')

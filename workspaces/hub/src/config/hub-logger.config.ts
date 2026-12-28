@@ -1,7 +1,8 @@
 import { Config, Field, Secret } from '@leyyo/core';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** The settings of the logger area, read from `HUB_LOGGER_*`. */
-@Config('leyyo.hub.HubLoggerConfig', { prefix: 'HUB_LOGGER' })
+@Config(FQN, { prefix: 'HUB_LOGGER' })
 export class HubLoggerConfig {
   /**
    * `HUB_LOGGER_SHOULD_FETCH_ON_START`: take the levels set from the central application when the

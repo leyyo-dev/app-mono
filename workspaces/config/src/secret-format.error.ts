@@ -1,5 +1,5 @@
 import { ErrorDef, InternalServerError } from '@leyyo/core';
-import { FQN } from './namespace.ts';
+import { FQN } from './leyyo/namespace.ts';
 
 /**
  * A field was asked of a secret (`name#field`) that is not a JSON object with that field as a

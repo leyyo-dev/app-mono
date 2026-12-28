@@ -4,6 +4,7 @@ import type { ConfigServerValues } from '@leyyo/app-types';
 import { httpClients } from '@leyyo/http';
 import { ConfigServerAnswerError } from './config-server-answer.error.ts';
 import { ConfigServerUnavailableError } from './config-server-unavailable.error.ts';
+import { FQN } from './leyyo/namespace.ts';
 
 /** The area and the name of the connection to the config server, in `connections`. */
 const AREA = 'config-server';
@@ -42,7 +43,7 @@ export interface ConfigServer {
   $testReset(): void;
 }
 
-const log = logger.named('leyyo.config.ConfigServer');
+const log = logger.named(FQN.of('ConfigServer'));
 
 class ConfigServerImpl implements ConfigServer {
   private _options: Required<ConfigServerOptions> | undefined;

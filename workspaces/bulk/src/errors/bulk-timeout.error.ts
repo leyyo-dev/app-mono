@@ -1,5 +1,5 @@
 import { ErrorDef, GatewayTimeoutError } from '@leyyo/core';
-import { FQN } from '../namespace.ts';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** A bulk entry not answered within `BULK_TIMEOUT_MS` of the bulk request. Params `{ timeoutMs }`. */
 @ErrorDef(FQN, {

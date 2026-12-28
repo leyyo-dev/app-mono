@@ -1,6 +1,7 @@
 import { config, logger, systemInfo, type HubArea, type Logger } from '@leyyo/core';
+import { FQN } from './leyyo/namespace.ts';
 
-const log = logger.named('leyyo.hub.HubData');
+const log = logger.named(FQN.of('HubData'));
 
 /** What a change of the central application names: the service it is for and its version. */
 export interface VersionedData {

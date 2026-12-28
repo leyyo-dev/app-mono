@@ -12,6 +12,7 @@ import { InfraConfig } from '../config/infra.config.ts';
 import { ComponentStatusItems, type ComponentStatus } from './component-status.ts';
 import { HealthCheckTimeoutError } from './health-check-timeout.error.ts';
 import type { HealthStatus } from './health-status.ts';
+import { FQN } from '../leyyo/namespace.ts';
 
 /** What a health check may return; returning nothing means `UP`. */
 export interface CheckResult {
@@ -64,7 +65,7 @@ export interface HealthReport {
   components: Record<string, ComponentReport>;
 }
 
-const log = logger.named('leyyo.infra.HealthService');
+const log = logger.named(FQN.of('HealthService'));
 
 /**
  * How long a probe waits for the checks before it gets the last report: under the second a

@@ -1,8 +1,9 @@
 import { config, logger, systemInfo, type HubArea, type LogLevel } from '@leyyo/core';
 import { hubData, type VersionedData } from '../hub-data.ts';
 import { HubLoggerConfig } from '../config/hub-logger.config.ts';
+import { FQN } from '../leyyo/namespace.ts';
 
-const log = logger.named('leyyo.hub.LoggerArea');
+const log = logger.named(FQN.of('LoggerArea'));
 
 /** A level patch: a level sets a rule, `null` removes it. */
 type LevelPatch = Readonly<Record<string, LogLevel | null>>;

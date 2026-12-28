@@ -1,5 +1,5 @@
 import { BaseError, ErrorDef } from '@leyyo/core';
-import { FQN } from './namespace.ts';
+import { FQN } from './leyyo/namespace.ts';
 
 /**
  * A listener of a local event did not finish within its time (`LOCAL_EVENT_TIMEOUT_MS`, or the

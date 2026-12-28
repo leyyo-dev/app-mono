@@ -1,4 +1,4 @@
-import './guard.ts';
+import './leyyo/guard.ts';
 import { testResets } from '@leyyo/core';
 import { hubAreas } from './hub-areas.ts';
 

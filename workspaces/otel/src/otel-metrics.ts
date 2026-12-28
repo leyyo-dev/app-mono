@@ -9,8 +9,9 @@ import {
   type PushMetricExporter,
   type ResourceMetrics,
 } from '@opentelemetry/sdk-metrics';
+import { FQN } from './leyyo/namespace.ts';
 
-const log = logger.named('leyyo.otel.OtelMetrics');
+const log = logger.named(FQN.of('OtelMetrics'));
 
 /** The labels every metric of `@leyyo/app-infra` carries; on OTLP they are resource attributes. */
 const RESOURCE_LABELS: readonly string[] = Object.freeze(['service', 'env']);

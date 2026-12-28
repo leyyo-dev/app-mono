@@ -8,8 +8,9 @@ import {
   type SettingsValues,
 } from '@leyyo/core';
 import { ChangeApplierImpl, type ChangeApplier } from './change-applier.ts';
+import { FQN } from './leyyo/namespace.ts';
 
-const log = logger.named('leyyo.config.SettingsChanges');
+const log = logger.named(FQN.of('SettingsChanges'));
 
 /** Applies changes of settings while running, and the changes of their files. */
 export interface SettingsChangeApplier extends ChangeApplier {

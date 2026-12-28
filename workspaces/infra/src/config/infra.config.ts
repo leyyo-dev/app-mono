@@ -1,11 +1,12 @@
 import { Config, Field, Secret } from '@leyyo/core';
 import type { InfoDependencies } from '../health/info-dependencies.ts';
+import { FQN } from '../leyyo/namespace.ts';
 
 /**
  * Settings of the health probes, the metrics and the graceful shutdown (`INFRA_*`). Every value
  * has a default; only the metrics token differs per environment.
  */
-@Config('leyyo.infra.InfraConfig', { prefix: 'INFRA' })
+@Config(FQN, { prefix: 'INFRA' })
 export class InfraConfig {
   /**
    * Time between failing the readiness probe and stopping the application

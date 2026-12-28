@@ -3,7 +3,7 @@ import { DeveloperError, Fqn, NoInput, RawOutput, type HandlerContext } from '@l
 import { Post, Status } from '@leyyo/common-http';
 import { Controller, HTTP_REQUEST } from '@leyyo/server';
 import { BULK_PATH, bulkRunner } from './bulk-runner.ts';
-import { FQN } from './namespace.ts';
+import { FQN } from './leyyo/namespace.ts';
 
 /**
  * `POST /{basic-name}/bulk`: several requests of the service in one, entries by key, answered
