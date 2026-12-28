@@ -107,7 +107,9 @@ and the developer errors are reported whatever the rules say.
 
 The logger area carries the call rules of `@leyyo/log-levels` (log-69) next to the name rules:
 a message of `logger.levels-changed` or `logger.levels` has `levels`, `callLevels` or both.
-`callLevels` (`{ when, level, ttlMs, sample? }` each) replaces the call rules of the OTA layer
+A value of `levels` is a level, `null`, or `{ level, expiresAt }` for a rule each pod ends itself at
+that moment (milliseconds since the epoch; `@leyyo/log-levels` 2.0.21 and later, an older one
+rejects it). `callLevels` (`{ when, logger?, level, ttlMs, sample? }` each) replaces the call rules of the OTA layer
 (`logLevels.ota.setCallLevels`, 2.0.14 and later); a change without it keeps them, and the state
 at start replaces both. The audit line counts the call rules; the levels package writes them
 itself, the values of a `pii` field hashed.

@@ -607,7 +607,9 @@ hubAreas.logger(logLevels);
 
 **What it brings.**
 
-- A level set from the center stays until the next command, also across restarts.
+- A level set from the center stays until the next command, also across restarts. With an end
+  (`{ level, expiresAt }`) every pod ends it itself at the same moment, also while the center is away:
+  nobody has to remember to turn `debug` off.
 - Every change is written before it applies, at `warn`, through `leyyo.audit.hub`, and no level
   set over the air reaches the loggers under `leyyo.audit`: a `*: silent` cannot hide itself.
 - Off by default (`HUB_LOGGER_CAN_SET_LEVELS`); a deployment turns it on.

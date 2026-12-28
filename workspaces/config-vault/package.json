@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/app-config-vault",
-  "version": "2.0.7",
+  "version": "2.0.8",
   "description": "HashiCorp Vault and OpenBao (KV version 2, through @leyyo/http) as a source of the secret fields of config, with rotations, for @leyyo/app-config",
   "keywords": [
     "leyyo",
@@ -60,13 +60,13 @@
   },
   "peerDependencies": {
     "@leyyo/app-config": "^2.0.24",
-    "@leyyo/core": "^2.0.322",
-    "@leyyo/http": "^2.0.75"
+    "@leyyo/core": "^2.0.323",
+    "@leyyo/http": "^2.0.76"
   },
   "devDependencies": {
     "@leyyo/app-config": "*",
-    "@leyyo/core": "^2.0.322",
-    "@leyyo/http": "^2.0.75",
-    "@leyyo/http-fetch": "^2.0.31"
+    "@leyyo/core": "^2.0.323",
+    "@leyyo/http": "^2.0.76",
+    "@leyyo/http-fetch": "^2.0.32"
   }
 }

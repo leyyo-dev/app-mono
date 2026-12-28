@@ -239,4 +239,23 @@ describe('the logger area of the hub', () => {
       await lifecycle.stop();
     }
   });
+
+  test('[app-t304] a level with an end and a call rule for some loggers reach the levels package; the state at start brings no ended rule back', async () => {
+    config.load({ sources: [testTool.source({ HUB_LOGGER_CAN_SET_LEVELS: 'true' })] });
+    const area = new LoggerArea(logLevels).area();
+    const now = Date.now();
+    await area.resync?.apply({
+      version: 1,
+      levels: {
+        'test.hub.Ending': { level: 'debug', expiresAt: now + 60_000 },
+        'test.hub.Ended': { level: 'debug', expiresAt: now - 1 },
+      },
+    });
+    assert.equal(logLevels.match('test.hub.Ending').source, 'ota');
+    assert.notEqual(logLevels.match('test.hub.Ended').source, 'ota');
+    testMatch.like(
+      logLevels.levels().find((r) => r.key === 'test.hub.Ending'),
+      { expiresAt: now + 60_000 },
+    );
+  });
 });

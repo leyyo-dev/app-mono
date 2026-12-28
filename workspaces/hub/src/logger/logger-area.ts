@@ -5,15 +5,22 @@ import { FQN } from '../leyyo/namespace.ts';
 
 const log = logger.named(FQN.of('LoggerArea'));
 
-/** A level patch: a level sets a rule, `null` removes it. */
-type LevelPatch = Readonly<Record<string, LogLevel | null>>;
+/**
+ * A level patch: a level sets a rule, `{ level, expiresAt }` one that the pod ends itself at that
+ * moment (milliseconds since the epoch), `null` removes it.
+ */
+type LevelPatch = Readonly<
+  Record<string, LogLevel | { readonly level: LogLevel; readonly expiresAt: number } | null>
+>;
 
 /**
  * A level for the calls whose context matches (`CallLevelRule` of `@leyyo/log-levels`): the
- * fields and their values, the level, how long it holds and the part of the calls it holds for.
+ * fields and their values, the loggers (all when left out), the level, how long it holds and the
+ * part of the calls it holds for.
  */
 export interface CallLevelData {
   readonly when: Readonly<Record<string, string | readonly string[]>>;
+  readonly logger?: string;
   readonly level: LogLevel;
   readonly ttlMs: number;
   readonly sample?: number;

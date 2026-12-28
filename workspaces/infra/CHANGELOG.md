@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.46 (2026-12-28)
+
+hub: levels with an end and call rules for some loggers (log-100, log-101)
+
 ## 2.0.45 (2026-12-28)
 
 texts of the metrics exporter, the local event timeout and the config server's answer
