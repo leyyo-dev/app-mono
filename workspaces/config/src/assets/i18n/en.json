@@ -1,5 +1,5 @@
 {
-  "leyyo.config.ChangeOutcome": {
+  "leyyo.config.ConfigChangeOutcome": {
     "applied": "Applied",
     "unchanged": "Unchanged",
     "refused": "Refused",

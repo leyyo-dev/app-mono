@@ -15,7 +15,7 @@ export {
   type SchemaField,
   type SchemaSection,
 } from './change-applier.ts';
-export { ChangeOutcomeItems, type ChangeOutcome } from './change-outcome.ts';
+export { ConfigChangeOutcomeItems, type ConfigChangeOutcome } from './config-change-outcome.ts';
 export { ConfigChangeRefusedError } from './change-refused.error.ts';
 export { ConfigChangeRolledBackError } from './change-rolled-back.error.ts';
 export { ConfigChangeTimeoutError } from './change-timeout.error.ts';

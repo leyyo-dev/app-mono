@@ -114,8 +114,8 @@ For each section, one change at a time (a newer one waits):
    `ConfigChangeTimeoutError`): it is given up, not stopped, and the next change of the section
    goes on.
 
-`apply` never throws for the data: each section's end (a `ChangeOutcome`, the literal
-`leyyo.config.ChangeOutcome`: `applied`, `unchanged`, `refused`, `rolled-back`) is in the results and logged with who changed what and why (secrets masked; app-t54, app-t55). Nothing is kept: who wants a history of the changes collects the log lines or the results the hub reports.
+`apply` never throws for the data: each section's end (a `ConfigChangeOutcome`, the literal
+`leyyo.config.ConfigChangeOutcome`: `applied`, `unchanged`, `refused`, `rolled-back`) is in the results and logged with who changed what and why (secrets masked; app-t54, app-t55). Nothing is kept: who wants a history of the changes collects the log lines or the results the hub reports.
 
 ## Start and files
 

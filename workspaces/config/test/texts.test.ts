@@ -3,7 +3,7 @@ import { strict as assert } from 'node:assert';
 import { testMatch } from '@leyyo/core/testing';
 import { resolveType } from '@leyyo/core';
 import {
-  ChangeOutcomeItems,
+  ConfigChangeOutcomeItems,
   ConfigChangeRefusedError,
   ConfigChangeRolledBackError,
   ConfigChangeTimeoutError,
@@ -18,10 +18,13 @@ const texts = en as Record<string, Record<string, string> | undefined>;
 
 describe('en texts', () => {
   test('[app-t69] every literal is registered under its FQN and has a text for each value', () => {
-    assert.equal(resolveType('leyyo.config.ChangeOutcome').name, 'leyyo.config.ChangeOutcome');
+    assert.equal(
+      resolveType('leyyo.config.ConfigChangeOutcome').name,
+      'leyyo.config.ConfigChangeOutcome',
+    );
     testMatch.same(
-      Object.keys(texts['leyyo.config.ChangeOutcome'] ?? {}).sort(),
-      [...ChangeOutcomeItems].sort(),
+      Object.keys(texts['leyyo.config.ConfigChangeOutcome'] ?? {}).sort(),
+      [...ConfigChangeOutcomeItems].sort(),
     );
   });
 

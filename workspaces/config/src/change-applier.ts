@@ -13,7 +13,7 @@ import {
 } from '@leyyo/core';
 import { ConfigChangeRefusedError } from './change-refused.error.ts';
 import { ConfigChangeRolledBackError } from './change-rolled-back.error.ts';
-import type { ChangeOutcome } from './change-outcome.ts';
+import type { ConfigChangeOutcome } from './config-change-outcome.ts';
 import { ConfigChangeTimeoutError } from './change-timeout.error.ts';
 import { ConfigChangesConfig, DEFAULT_HANDLER_TIMEOUT_MS } from './config/changes.config.ts';
 import { FQN } from './leyyo/namespace.ts';
@@ -50,7 +50,7 @@ export type MaskedChanges = Readonly<
 export interface ChangeResult {
   /** The name of the section in the change: a config path, a settings FQN. */
   readonly section: string;
-  readonly outcome: ChangeOutcome;
+  readonly outcome: ConfigChangeOutcome;
   /** The fields that changed (or would have); secrets masked. */
   readonly changes: MaskedChanges;
   /** `ConfigChangeRefusedError` or `ConfigChangeRolledBackError` when it was not applied. */
@@ -414,7 +414,7 @@ export class ChangeApplierImpl implements ChangeApplier {
     section: ChangeSection,
     changes: MaskedChanges,
     options: ChangeOptions,
-    outcome: Extract<ChangeOutcome, 'applied' | 'rolled-back'>,
+    outcome: Extract<ConfigChangeOutcome, 'applied' | 'rolled-back'>,
   ): void {
     const fields = {
       section: section.name,
