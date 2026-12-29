@@ -18,6 +18,8 @@
 <!-- banner:end -->
 <!-- prettier-ignore-end -->
 
+_Shared components for building Leyyo applications._
+
 🟩 leyyo
 🟩 monorepo
 
