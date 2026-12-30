@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.32 (2026-12-31)
+
+Need the types and the config package that report a refused start value
+
 ## 2.0.31 (2026-12-31)
 
 Describe config fields, address changes by environment, start past a wrong server value

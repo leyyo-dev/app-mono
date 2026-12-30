@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/app-config-client",
-  "version": "2.0.27",
+  "version": "2.0.28",
   "description": "The client of the config server: the values of the service at start (one HTTP call through @leyyo/http), the start without the server and its return in the background; a memory server for tests",
   "keywords": [
     "leyyo",
@@ -61,8 +61,8 @@
   },
   "peerDependencies": {
     "@leyyo/core": "^2.0.323",
-    "@leyyo/app-config": "^2.0.24",
-    "@leyyo/app-types": "^2.0.0",
+    "@leyyo/app-config": "^2.0.31",
+    "@leyyo/app-types": "^2.0.9",
     "@leyyo/http": "^2.0.76"
   },
   "devDependencies": {
