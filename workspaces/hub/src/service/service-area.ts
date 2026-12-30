@@ -64,6 +64,9 @@ export class ServiceArea {
           : `${systemInfo.instance}:${String(systemInfo.pid)}`,
       startedAt: systemInfo.startedAt.toISOString(),
       ...(name ? { name } : {}),
+      ...(systemInfo.manifestDigest === undefined
+        ? {}
+        : { manifest: { digest: systemInfo.manifestDigest } }),
     };
   }
 

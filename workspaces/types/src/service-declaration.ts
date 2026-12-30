@@ -24,4 +24,10 @@ export interface ServiceDeclaration {
   name?: string;
   /** The version of the service; missing when its package.json has none. */
   serviceVersion?: string;
+  /**
+   * The manifest the service was built with, by its content id (`systemInfo.manifestDigest`): it
+   * names what `leyyo sync manifest` published, package and version included. Missing when the
+   * process does not run from its build.
+   */
+  manifest?: { digest: string };
 }

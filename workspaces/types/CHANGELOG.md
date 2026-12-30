@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.10 (2026-12-31)
+
+The running service names the manifest it was built with
+
 ## 2.0.9 (2026-12-31)
 
 Describe config fields, address changes by environment, start past a wrong server value

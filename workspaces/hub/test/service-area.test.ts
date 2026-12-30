@@ -120,4 +120,25 @@ describe('the service area of the hub', () => {
     testMatch.like(opened, { data: { service: 'billing-api', environment: 'prod-eu' } });
     assert.equal((await hubSigning.openReport('errors.raised', sent)).ok, false);
   });
+
+  test('[app-t321] a service that runs from its build names its manifest', async () => {
+    const digest = `sha256:${'a'.repeat(64)}`;
+    runtimeInfo.use({ manifestDigest: digest });
+    const central = await start(SETTINGS);
+    testMatch.same(announced(central)[0]?.manifest, { digest });
+  });
+
+  test('[app-t322] two versions that run side by side are told apart by it; one without a build names none', async () => {
+    const digests: unknown[] = [];
+    for (const manifestDigest of ['sha256:one', 'sha256:two', undefined]) {
+      runtimeInfo.use({ manifestDigest });
+      const central = await start(SETTINGS);
+      digests.push(announced(central)[0]?.manifest);
+      await hub.stop();
+      hub.$testReset();
+      hubAreas.$testReset();
+      hubAreas.service();
+    }
+    testMatch.same(digests, [{ digest: 'sha256:one' }, { digest: 'sha256:two' }, undefined]);
+  });
 });
