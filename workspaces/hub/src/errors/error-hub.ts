@@ -156,6 +156,15 @@ class ErrorHubImpl implements ErrorHub {
       off: watch.off ?? [],
       ...(watch.service === undefined ? {} : { service: watch.service }),
     });
+    hubData.applying(
+      { action: 'error-watch.change', fields: [...(watch.on ?? []), ...(watch.off ?? [])] },
+      () => {
+        this._watch(watch, isWhole);
+      },
+    );
+  }
+
+  private _watch(watch: ErrorWatch, isWhole: boolean): void {
     if (isWhole) {
       this._names.clear();
     }

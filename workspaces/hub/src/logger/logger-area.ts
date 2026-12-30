@@ -133,6 +133,19 @@ export class LoggerArea {
 
   /** Feeds the name rules and the call rules of the data into the OTA layer. */
   private _apply(levels: LevelsData, change: { actor: string; reason?: string }): void {
+    hubData.applying(
+      {
+        action: 'log-level.change',
+        fields: Object.keys(levels.levels ?? {}),
+        reason: change.reason,
+      },
+      () => {
+        this._setLevels(levels, change);
+      },
+    );
+  }
+
+  private _setLevels(levels: LevelsData, change: { actor: string; reason?: string }): void {
     if (levels.levels !== undefined) {
       this._target.ota.setLevels(levels.levels, change);
     }

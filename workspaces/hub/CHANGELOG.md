@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.32 (2026-12-30)
+
+hub: every setting changed from the hub told to auditSignal, names only (security-395)
+
 ## 2.0.31 (2026-12-28)
 
 hub: levels with an end and call rules for some loggers (log-100, log-101)

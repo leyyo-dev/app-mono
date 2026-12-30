@@ -1,4 +1,4 @@
-import { config, logger, systemInfo, type HubArea, type Logger } from '@leyyo/core';
+import { auditSignal, config, logger, systemInfo, type HubArea, type Logger } from '@leyyo/core';
 import { FQN } from './leyyo/namespace.ts';
 
 const log = logger.named(FQN.of('HubData'));
@@ -12,6 +12,17 @@ export interface VersionedData {
    * `Number.MAX_SAFE_INTEGER`; an older one is skipped.
    */
   readonly version: number;
+}
+
+/** What a change of the hub is, for an audit trail: names only, never a value. */
+interface HubChange {
+  /** `config.change`. */
+  readonly action: string;
+  /** The names of what it changes. */
+  readonly fields: readonly string[];
+  /** Who changed it in the central application, when the message says. */
+  readonly user?: string | undefined;
+  readonly reason?: string | undefined;
 }
 
 /** The fields of an area's config section that hold its own signing keys. */
@@ -50,6 +61,11 @@ export interface HubData {
    */
   readonly audit: Logger;
   /**
+   * Applies a change of the hub with `work` and tells an audit trail (`auditSignal`) that it was
+   * applied, or the error it ended with.
+   */
+  applying<T>(change: HubChange, work: () => T): T;
+  /**
    * `area` with the keys of its own section (`HUB_<AREA>_SIGNING_KEY`), which the hub of
    * `@leyyo/core` checks its messages with instead of `HUB_SIGNING_KEY` (`HubArea.signingKeys`,
    * `docs/hooks.md` of leyyo/common-mono, section 6.12); an older core ignores them.
@@ -59,6 +75,38 @@ export interface HubData {
 
 class HubDataImpl implements HubData {
   readonly audit: Logger = logger.named('leyyo.audit.hub').tagged('audit');
+
+  applying<T>(change: HubChange, work: () => T): T {
+    const { action, fields, user, reason } = change;
+    const tell = (failure?: { readonly error: unknown }): void => {
+      auditSignal.report({
+        action,
+        kind: 'configure',
+        fields,
+        ...(user === undefined ? {} : { user }),
+        ...(reason === undefined ? {} : { reason }),
+        ...failure,
+      });
+    };
+    const fail = (error: unknown): never => {
+      tell({ error });
+      throw error;
+    };
+    let result: T;
+    try {
+      result = work();
+    } catch (e) {
+      return fail(e);
+    }
+    if (result instanceof Promise) {
+      return result.then((value: unknown) => {
+        tell();
+        return value;
+      }, fail) as T;
+    }
+    tell();
+    return result;
+  }
 
   withKeys(area: HubArea, section: new () => AreaSigningKeys): HubArea {
     return Object.assign(area, {

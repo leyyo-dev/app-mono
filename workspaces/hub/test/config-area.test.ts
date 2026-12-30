@@ -1,6 +1,8 @@
 import { afterEach, describe, onTestFinished, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
+  auditSignal,
+  type AuditSignalEvent,
   Config,
   config,
   ConfigKey,
@@ -28,6 +30,7 @@ class OrdersConfig {
 }
 
 hubAreas.config(configChanges);
+hubAreas.errors();
 
 afterEach(async () => {
   await hub.stop();
@@ -208,5 +211,34 @@ describe('the config area of the hub', () => {
     testMatch.like(opened.data, { version: 2 });
     // Opened as another channel, the signature does not hold.
     assert.equal((await hubSigning.openReport('errors.raised', sent)).ok, false);
+  });
+
+  test('[app-t305] an audit trail is told the names of what the hub changed, who and why, never a value', async () => {
+    config.load({
+      sources: [testTool.source({ HUB_CONFIG_CAN_CHANGE: 'true', HUB_ERRORS_CAN_WATCH: 'true' })],
+    });
+    config.onChange(OrdersConfig, 'pageSize');
+    const told: AuditSignalEvent[] = [];
+    onTestFinished(auditSignal.listen({ name: 'test', report: (e) => told.push(e) }));
+    const transport = testTool.transport();
+    hub.use(transport);
+    await testTool.lifecycle().start();
+    await transport.handlers.get('config.values-changed')?.({
+      version: 4,
+      actor: 'selin',
+      reason: 'a slow list',
+      config: { 'test.hub.orders': { pageSize: 73 } },
+    });
+    await transport.handlers.get('errors.watch-changed')?.({ version: 4, on: ['velo.Broken'] });
+    testMatch.same(told, [
+      {
+        action: 'config.change',
+        kind: 'configure',
+        fields: ['test.hub.orders.pageSize'],
+        user: 'selin',
+        reason: 'a slow list',
+      },
+      { action: 'error-watch.change', kind: 'configure', fields: ['velo.Broken'] },
+    ]);
   });
 });

@@ -115,9 +115,18 @@ export class ErrorReportsArea {
         : { include: rules.include ?? [], exclude: rules.exclude ?? [] }),
       ...(rules.service === undefined ? {} : { service: rules.service }),
     });
-    this._target.setRules(
-      isBack ? undefined : { include: rules.include ?? [], exclude: rules.exclude ?? [] },
-      { actor: 'hub', ...(rules.reason === undefined ? {} : { reason: rules.reason }) },
+    hubData.applying(
+      {
+        action: 'error-report.change',
+        fields: [...(rules.include ?? []), ...(rules.exclude ?? [])],
+        reason: rules.reason,
+      },
+      () => {
+        this._target.setRules(
+          isBack ? undefined : { include: rules.include ?? [], exclude: rules.exclude ?? [] },
+          { actor: 'hub', ...(rules.reason === undefined ? {} : { reason: rules.reason }) },
+        );
+      },
     );
     this._applied = rules.version;
   }

@@ -98,6 +98,16 @@ export class ConfigArea {
   }
 
   private async _apply(values: ValuesData): Promise<void> {
+    const fields = Object.entries({ ...values.config, ...values.settings }).flatMap(
+      ([name, keys]) => Object.keys(keys).map((key) => `${name}.${key}`),
+    );
+    await hubData.applying(
+      { action: 'config.change', fields, user: values.actor, reason: values.reason },
+      () => this._write(values),
+    );
+  }
+
+  private async _write(values: ValuesData): Promise<void> {
     // Written before it applies; the section names and keys only, never the values.
     const keysOf = (sections: ValuesData['config']): Record<string, string[]> =>
       Object.fromEntries(
