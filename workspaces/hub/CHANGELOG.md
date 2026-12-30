@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.40 (2026-12-31)
+
+service.declared says which areas and channels of the hub the service uses
+
 ## 2.0.39 (2026-12-31)
 
 Need the app types that carry the manifest

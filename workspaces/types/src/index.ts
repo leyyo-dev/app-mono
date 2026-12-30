@@ -8,4 +8,4 @@ export type {
   ConfigServerValues,
   SectionValues,
 } from './config-server.ts';
-export type { ServiceDeclaration } from './service-declaration.ts';
+export type { ServiceDeclaration, ServiceHubArea } from './service-declaration.ts';

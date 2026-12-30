@@ -67,6 +67,7 @@ export class ServiceArea {
       ...(systemInfo.manifestDigest === undefined
         ? {}
         : { manifest: { digest: systemInfo.manifestDigest } }),
+      hub: hub.areas().map((a) => ({ ...a, channels: [...a.channels] })),
     };
   }
 

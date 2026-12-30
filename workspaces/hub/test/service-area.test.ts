@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
-import type { ServiceDeclaration } from '@leyyo/app-types';
+import type { ServiceDeclaration, ServiceHubArea } from '@leyyo/app-types';
 import { config, hub, hubSigning, logger, runtimeInfo, systemInfo } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import { MemoryHub } from '@leyyo/common-testing';
-import { hubAreas } from '@leyyo/app-hub';
+import { hubAreas, type LoggerLevelsTarget } from '@leyyo/app-hub';
 
 hubAreas.service();
 
@@ -50,7 +50,7 @@ afterEach(async () => {
 describe('the service area of the hub', () => {
   test('[app-t307] the service says who it is at start: its codes, its process and its version', async () => {
     const central = await start({ ...SETTINGS, HUB_SERVICE_NAME: 'Billing API' });
-    testMatch.same(announced(central), [
+    testMatch.like(announced(central), [
       {
         service: 'billing-api',
         application: 'billing',
@@ -140,5 +140,57 @@ describe('the service area of the hub', () => {
       hubAreas.service();
     }
     testMatch.same(digests, [{ digest: 'sha256:one' }, { digest: 'sha256:two' }, undefined]);
+  });
+
+  test('[app-t323] it says which areas and channels of the hub are used: attached or not, on or off', async () => {
+    const levels = { setLevels: () => undefined, resetLevels: () => undefined };
+    hubAreas.logger(levels as unknown as LoggerLevelsTarget);
+    const loggerArea = (isAttached: boolean, isOn: boolean): ServiceHubArea => ({
+      area: 'logger',
+      isAttached,
+      channels: [
+        { channel: 'logger.levels-changed', direction: 'downstream', mode: 'broadcast', isOn },
+        { channel: 'logger.levels', direction: 'request', isOn },
+      ],
+    });
+    const said: unknown[] = [];
+    const on = {
+      ...SETTINGS,
+      HUB_LOGGER_CAN_SET_LEVELS: 'true',
+      HUB_LOGGER_SHOULD_FETCH_ON_START: 'true',
+      HUB_VERIFY_KEY: 'v'.repeat(32),
+    };
+    for (const { env, areas } of [
+      { env: SETTINGS, areas: undefined },
+      { env: on, areas: undefined },
+      { env: on, areas: ['service'] },
+    ]) {
+      config.load({ sources: [testTool.source(env, 'env')] });
+      const central = MemoryHub.create();
+      hub.use(central.transport(), areas === undefined ? {} : { areas });
+      await hub.start();
+      const used = announced(central)[0]?.hub ?? [];
+      said.push(used.find((a) => a.area === 'logger'));
+      testMatch.same(
+        used.find((a) => a.area === 'service'),
+        {
+          area: 'service',
+          isAttached: true,
+          channels: [],
+        },
+      );
+      // An area no code registered is not there: the manifest names it, so it is not used.
+      assert.equal(
+        used.some((a) => a.area === 'config'),
+        false,
+      );
+      await hub.stop();
+      hub.$testReset();
+    }
+    testMatch.same(said, [
+      loggerArea(true, false),
+      loggerArea(true, true),
+      loggerArea(false, false),
+    ]);
   });
 });

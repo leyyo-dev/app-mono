@@ -30,4 +30,24 @@ export interface ServiceDeclaration {
    * process does not run from its build.
    */
   manifest?: { digest: string };
+  /**
+   * What of the hub the process uses, by area (`hub.areas()` of `@leyyo/core`). The manifests of its
+   * packages name every channel there is; one that is not here, or not on, is not used.
+   */
+  hub?: ServiceHubArea[];
+}
+
+/** An area of the hub in a running service. */
+export interface ServiceHubArea {
+  area: string;
+  /** Whether the area has a transport; without one nothing of it goes up or comes down. */
+  isAttached: boolean;
+  /** The channels it listens to and asks; what goes up has no switch of its own. */
+  channels: {
+    channel: string;
+    direction: 'downstream' | 'request';
+    /** Of a downstream one: every pod takes it, or one of them. */
+    mode?: 'broadcast' | 'shared';
+    isOn: boolean;
+  }[];
 }

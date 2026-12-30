@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.11 (2026-12-31)
+
+service.declared says which areas and channels of the hub the service uses
+
 ## 2.0.10 (2026-12-31)
 
 The running service names the manifest it was built with

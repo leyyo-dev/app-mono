@@ -156,6 +156,9 @@ The service sends its `ServiceDeclaration` (`@leyyo/app-types`) on `service.decl
 (app-t309), each wait up to a tenth shorter so pods started together drift apart. An instance not
 heard from for two or three intervals has stopped; the area sends no message when it stops.
 
+- `hub` lists the registered areas with `isAttached` (a transport carries it) and their channels with
+  `isOn` (app-t323). A channel the manifest of a package names (kind `hub-area`) and that is not there,
+  or not on, is not used by this service.
 - `instance` is `{pod}:{pid}`, so two processes of one host differ; the part before the `:` is the
   pod as the other messages of the hub name it. A container restarted in the same pod may get the
   same `instance`; its `startedAt` is new.
