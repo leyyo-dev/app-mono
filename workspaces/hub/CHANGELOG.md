@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.35 (2026-12-31)
+
+Need the app types that carry the service declaration
+
 ## 2.0.34 (2026-12-31)
 
 Announce the running service to the hub
