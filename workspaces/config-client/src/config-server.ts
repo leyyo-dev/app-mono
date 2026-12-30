@@ -26,7 +26,9 @@ export interface ConfigServerOptions {
  * (`ConfigServerValues` of `@leyyo/app-types`), through the HTTP client the application attached,
  * with its authorization. They are a layer of `configChanges` and `settingsChanges`, above the
  * mounted settings file; secret and sealed fields and environment keys (`DB_PASSWORD`) are left
- * out, as the server never holds them (each logged by name). When the server cannot be reached the service starts on the layers below,
+ * out, as the server never holds them (each logged by name). A value that does not fit leaves out
+ * its section, which keeps the layers below; the service starts, and the config area of the hub
+ * tells the server (`config.results`). When the server cannot be reached the service starts on the layers below,
  * logs `config server down` once and tries again in the background (an optional connection of
  * `connections`); once it answers, its values are applied like a change while running. Later
  * changes come on the hub (`hubAreas.config` of `@leyyo/app-hub`).
@@ -78,10 +80,14 @@ class ConfigServerImpl implements ConfigServer {
     if (first) {
       configChanges.useRemote({
         name: AREA,
+        isPerSection: true,
+        version: () => this._version,
         load: async () => this._allowed(configChanges, (await this._load())?.config ?? {}),
       });
       settingsChanges.useRemote({
         name: AREA,
+        isPerSection: true,
+        version: () => this._version,
         load: async () => this._allowed(settingsChanges, (await this._load())?.settings ?? {}),
       });
     }
@@ -218,10 +224,12 @@ class ConfigServerImpl implements ConfigServer {
     };
     log.info('config server back', { version: values.version });
     if (values.config !== undefined) {
-      await configChanges.apply(values.config, options);
+      const results = await configChanges.apply(values.config, options);
+      configChanges.reportSource({ version: values.version, results });
     }
     if (values.settings !== undefined) {
-      await settingsChanges.apply(values.settings, options);
+      const results = await settingsChanges.apply(values.settings, options);
+      settingsChanges.reportSource({ version: values.version, results });
     }
   }
 }

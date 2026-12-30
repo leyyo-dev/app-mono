@@ -31,15 +31,25 @@ impala-rd, built later (1.6).
    ConfigMap is the last copy the deploy wrote. The start is logged once as `config server down`
    and the client tries again in the background (the `connections` of `@leyyo/core`, an optional
    connection); once it answers, its values are applied like a change while running.
+   A value that does not fit is treated the same way, per section: the section keeps the layers
+   below, the pod starts, and the refusal goes up on `config.results` once the hub is up. One wrong
+   value in the center must not keep every new pod from starting (2026-12-31). A secret store stays
+   all or nothing: a missing secret has no layer below that is right.
 4. After the start the client sends the schema of the service (`configChanges.schema()`,
    `settingsChanges.schema()`): every section and field, whether it is sealed, secret or open
-   (someone listens). The server offers only the open fields for change and shows the others
+   (someone listens), its type, its limits as JSON Schema keywords and its default in code (never
+   of a secret). There is no description: the code holds it only as a comment, which is gone at run
+   time. The server offers only the open fields for change and shows the others
    read only.
 
 ### 1.3 Changes while running
 
 1. The server sends a change on the hub channel of the config area, with the service, the
-   environment, a version (rising per service) and who made it (`actor`, `reason`).
+   environment, a version (rising per service) and who made it (`actor`, `reason`). A pod skips a
+   change for another environment than its `HUB_SERVICE_ENVIRONMENT`, and one that names an
+   environment while it has no code of its own (logged at warn): a change meant for a test
+   environment must not reach a production pod over a shared broker. A change without an environment
+   is for all of them.
 2. Every pod of the service applies it with `configChanges.apply(...)` /
    `settingsChanges.apply(...)` (sealed and secret keys dropped, the section checked as a whole,
    listeners run, a failing one or one slower than `CONFIG_CHANGES_HANDLER_TIMEOUT_MS` rolls the

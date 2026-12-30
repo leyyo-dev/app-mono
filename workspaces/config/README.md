@@ -121,10 +121,18 @@ For each section, one change at a time (a newer one waits):
 
 - `configChanges.useRemote(source)` / `settingsChanges.useRemote(source)`: remote sources (a config
   server, Vault, a settings server), loaded at the bootstrap stage; these are start values, so
-  every field takes them.
+  every field takes them. All or nothing: a source or a value that fails stops the start. With
+  `isPerSection` a value that does not fit leaves out only its section, which keeps the layers
+  below: the start goes on, the refusal is logged at `warn` and told to `onSourceReport`
+  (`@leyyo/app-config-client` does it so; app-t314).
 - At start every `@OnConfigChange` is checked; while running the settings files are watched and
   their changed fields applied like a change by `file`.
-- `configChanges.schema()`: the sections with their sealed, secret and open fields. The config area
+- `configChanges.schema()`: the sections with their sealed, secret and open fields, and of each
+  field its `type` (`leyyo.core.Integer`), its `limits` as keywords of JSON Schema
+  (`{ type: 'integer', minimum: 1, maximum: 9 }`, `{ enum: ['fast', 'safe'] }`) and its `default` in
+  code, so a config server checks a value before it sends it. The default of a secret is never in it,
+  nor an object or a URL with a user and a password. A `validate` function cannot be described: the
+  pod has the last word (app-t313). The config area
   of `@leyyo/app-hub` (`hubAreas.config(configChanges, settingsChanges)`) declares it, so the config
   server never offers what cannot change (app-t61, app-t77).
 

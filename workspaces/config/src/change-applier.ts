@@ -1,3 +1,4 @@
+import type { ConfigSchemaField, ConfigSchemaSection } from '@leyyo/app-types';
 import type { BaseError } from '@leyyo/core';
 import {
   config,
@@ -17,6 +18,7 @@ import type { ConfigChangeOutcome } from './config-change-outcome.ts';
 import { ConfigChangeTimeoutError } from './change-timeout.error.ts';
 import { ConfigChangesConfig, DEFAULT_HANDLER_TIMEOUT_MS } from './config/changes.config.ts';
 import { FQN } from './leyyo/namespace.ts';
+import { schemaDescriber } from './schema-describer.ts';
 
 /** Values of a change by section name and key: `{ "mrp.work-orders": { "timeout": 40 } }`. */
 export type ChangeValues = Readonly<Record<string, Readonly<Record<string, unknown>>>>;
@@ -66,24 +68,27 @@ export interface RemoteValuesSource {
   /** Shown in the report and in errors. */
   readonly name: string;
   load(): Promise<Readonly<Record<string, unknown>>>;
+  /**
+   * Whether a value that does not fit leaves out only its section, which keeps the layers below
+   * (a config server: one wrong value there must not stop every pod that starts). Without it the
+   * start fails (a secret store).
+   */
+  readonly isPerSection?: boolean;
+  /** The version of the loaded values, when the source counts them; for the report of a refusal. */
+  readonly version?: () => number | undefined;
+}
+
+/** How the values of a source outside the hub ended, told to the hub (`onSourceReport`). */
+export interface SourceReport {
+  readonly version: number;
+  readonly results: readonly ChangeResult[];
 }
 
 /** A field of the schema the application publishes, so a config server offers only what may change. */
-export interface SchemaField {
-  readonly field: string;
-  readonly key: string;
-  readonly isSealed: boolean;
-  readonly isSecret: boolean;
-  /** Whether someone listens to it, so a change reaches it. */
-  readonly isOpen: boolean;
-}
+export type SchemaField = ConfigSchemaField;
 
 /** A section of the schema. */
-export interface SchemaSection {
-  readonly name: string;
-  readonly fqn: string;
-  readonly fields: readonly SchemaField[];
-}
+export type SchemaSection = ConfigSchemaSection;
 
 /** Applies changes of config sections (`configChanges`) or settings (`settingsChanges`) while running. */
 export interface ChangeApplier {
@@ -101,16 +106,27 @@ export interface ChangeApplier {
   apply(values: ChangeValues, options: ChangeOptions): Promise<readonly ChangeResult[]>;
   /** The highest `version` of the values applied; `undefined` before any with a version. */
   readonly version: number | undefined;
-  /** The sections a change may name, with their fields: sealed, secret, open. */
+  /**
+   * The sections a change may name, with their fields: sealed, secret, open, and the type, the
+   * limits and the default in code of each (never the default of a secret).
+   */
   schema(container?: Container): readonly SchemaSection[];
   /** Adds a remote source, loaded at the bootstrap stage (`loadRemote`). */
   useRemote(source: RemoteValuesSource): void;
   /**
-   * Loads the remote sources in order, all or nothing; called by the lifecycle at bootstrap.
+   * Loads the remote sources in order, all or nothing; called by the lifecycle at bootstrap. A
+   * wrong value of a source with `isPerSection` leaves out only its section, logged and reported.
    * @throws {ConfigLoadError} when a source or a value fails; nothing changed.
    */
   loadRemote(): Promise<void>;
-  /** Forgets the remote sources and the container. Only for tests. */
+  /**
+   * Tells the listeners how the values of a source outside the hub ended; only when a section was
+   * refused or rolled back.
+   */
+  reportSource(report: SourceReport): void;
+  /** Listens to `reportSource`; the config area of the hub does, to tell the config server. */
+  onSourceReport(listener: (report: SourceReport) => void): void;
+  /** Forgets the remote sources and the container; the listeners of reports stay. Only for tests. */
   $testReset(): void;
 }
 
@@ -130,6 +146,7 @@ const same = (a: unknown, b: unknown): boolean =>
 export class ChangeApplierImpl implements ChangeApplier {
   private readonly _queues = new Map<string, Promise<unknown>>();
   private _remotes: readonly RemoteValuesSource[] = [];
+  private readonly _reportListeners: ((report: SourceReport) => void)[] = [];
   private _container: Container | undefined;
   private _version: number | undefined;
   private readonly _log: Logger;
@@ -181,7 +198,7 @@ export class ChangeApplierImpl implements ChangeApplier {
       return {
         name: s.name,
         fqn: s.fqn,
-        fields: s.fields.map((f) => ({ ...f, isOpen: open.has(f.field) })),
+        fields: schemaDescriber.describe(s, open),
       };
     });
   }
@@ -195,7 +212,7 @@ export class ChangeApplierImpl implements ChangeApplier {
       return;
     }
     const results = await Promise.allSettled(
-      this._remotes.map(async (r) => ({ name: r.name, values: await r.load() })),
+      this._remotes.map(async (r) => ({ source: r, values: await r.load() })),
     );
     const failed = results.flatMap((r) => (r.status === 'rejected' ? [r.reason as unknown] : []));
     if (failed.length > 0) {
@@ -203,18 +220,77 @@ export class ChangeApplierImpl implements ChangeApplier {
     }
     const access = this._access();
     const undos: (() => void)[] = [];
+    const reports: SourceReport[] = [];
     try {
       for (const result of results) {
-        if (result.status === 'fulfilled') {
-          const values = result.value.values as ChangeValues;
-          undos.push(access.stage(result.value.name, values).commit());
+        if (result.status !== 'fulfilled') {
+          continue;
         }
+        const { source } = result.value;
+        const values = result.value.values as ChangeValues;
+        if (source.isPerSection !== true) {
+          undos.push(access.stage(source.name, values).commit());
+          continue;
+        }
+        const ends = Object.entries(values).map(([name, keys]) =>
+          this._loadSection(access, source.name, name, keys, undos),
+        );
+        reports.push({ version: source.version?.() ?? 0, results: ends });
       }
     } catch (e) {
       for (const undo of undos.reverse()) {
         undo();
       }
       throw e;
+    }
+    for (const report of reports) {
+      this.reportSource(report);
+    }
+  }
+
+  reportSource(report: SourceReport): void {
+    if (report.results.some((r) => r.outcome === 'refused' || r.outcome === 'rolled-back')) {
+      for (const listener of this._reportListeners) {
+        listener(report);
+      }
+    }
+  }
+
+  onSourceReport(listener: (report: SourceReport) => void): void {
+    this._reportListeners.push(listener);
+  }
+
+  /**
+   * Puts the start values of one section in use; a value that does not fit leaves the section on
+   * the layers below, which the load of the config has checked already.
+   */
+  private _loadSection(
+    access: ChangeAccess,
+    source: string,
+    section: string,
+    keys: Readonly<Record<string, unknown>>,
+    undos: (() => void)[],
+  ): ChangeResult {
+    try {
+      undos.push(access.stage(source, { [section]: keys }).commit());
+      return { section, outcome: 'applied', changes: {} };
+    } catch (e) {
+      if (!(e instanceof ConfigLoadError)) {
+        throw e;
+      }
+      const reason = 'invalid value';
+      this._log.warn('values of the start refused, the section keeps the layers below', {
+        section,
+        source,
+        reason,
+        keys: Object.keys(keys),
+      });
+      return {
+        section,
+        outcome: 'refused',
+        changes: {},
+        error: ConfigChangeRefusedError.from(e, { section, reason }),
+      };
     }
   }
 

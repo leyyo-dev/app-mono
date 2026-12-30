@@ -53,14 +53,14 @@ hubAreas.errorReports(errorReports); // which errors go to the error tracker (@l
 hubAreas.service(); // who the service is: application, component, environment, instance
 ```
 
-| Area              | Folder              | What it does                                                                                                                 |
-| ----------------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `errors`          | `src/errors`        | `errors.watch-changed` names the watched errors; each one created goes up as `errors.raised`                                 |
-| `logger`          | `src/logger`        | declares the loggers; `logger.levels-changed` and `logger.levels` feed the OTA layer of a levels package                     |
-| `{area}-commands` | `src/messaging`     | `{area}.pause-reader` / `resume-reader` pause and resume the readers of a messaging area; `{area}.paused-readers` at start   |
-| `config`          | `src/config`        | declares the schemas (sealed, secret, open fields); `config.values-changed` and `config.values` feed an applier of changes   |
-| `error-reports`   | `src/error-reports` | `error-reports.rules-changed` and `error-reports.rules` set which errors, beside the mandatory ones, go to the error tracker |
-| `service`         | `src/service`       | says who the running service is (`service.declared`), at start and again within every interval; nothing comes down           |
+| Area              | Folder              | What it does                                                                                                                                      |
+| ----------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `errors`          | `src/errors`        | `errors.watch-changed` names the watched errors; each one created goes up as `errors.raised`                                                      |
+| `logger`          | `src/logger`        | declares the loggers; `logger.levels-changed` and `logger.levels` feed the OTA layer of a levels package                                          |
+| `{area}-commands` | `src/messaging`     | `{area}.pause-reader` / `resume-reader` pause and resume the readers of a messaging area; `{area}.paused-readers` at start                        |
+| `config`          | `src/config`        | declares the schemas (sealed, secret, open fields; type, limits, default); `config.values-changed` and `config.values` feed an applier of changes |
+| `error-reports`   | `src/error-reports` | `error-reports.rules-changed` and `error-reports.rules` set which errors, beside the mandatory ones, go to the error tracker                      |
+| `service`         | `src/service`       | says who the running service is (`service.declared`), at start and again within every interval; nothing comes down                                |
 
 An error created while one is being told (by the transport or its library, at once or in the work
 the send starts) is never watched, so a failing transport cannot feed the watcher with itself (app-t86).
@@ -94,7 +94,7 @@ holds when the process exits is not sent.
 | `HUB_ERROR_REPORTS_SHOULD_FETCH_ON_START` | `true`   | take the rules set centrally when the pod starts                                                                          |
 | `HUB_SERVICE_APPLICATION`                 | none     | the code of the application the service belongs to (`billing`)                                                            |
 | `HUB_SERVICE_COMPONENT`                   | none     | the code of its part in the application (`api`)                                                                           |
-| `HUB_SERVICE_ENVIRONMENT`                 | none     | the code of the deployment (`prod-eu`); free, unlike `DEPLOY_ENV`                                                         |
+| `HUB_SERVICE_ENVIRONMENT`                 | none     | the code of the deployment (`prod-eu`); free, unlike `DEPLOY_ENV`; also which changes are for this pod                    |
 | `HUB_SERVICE_NAME`                        | none     | a name to show                                                                                                            |
 | `HUB_SERVICE_INTERVAL_MS`                 | `300000` | the longest time between two announcements; at least one minute                                                           |
 | `HUB_{AREA}_SIGNING_KEY`                  | none     | the area's own signing key (`LOGGER`, `ERRORS`, `CONFIG`, `ERROR_REPORTS`); `HUB_SIGNING_KEY` of `@leyyo/core` without it |
@@ -104,6 +104,17 @@ The broadcast reader of a pod reads only the messages sent after it joined, so a
 the pod starts (a log level, a watched error, a config value) reaches it only through the fetch of
 `*_SHOULD_FETCH_ON_START`, which the central application answers; without an answer such a change
 is lost until it is sent again.
+
+Several environments may share one hub. A message of the areas `config`, `logger`, `errors` and
+`error-reports` may name an `environment`: a pod takes it only when that is its
+`HUB_SERVICE_ENVIRONMENT`, and skips it with a warning while it has no code of its own. A message
+without one is for every environment. What the pod asks at start (`config.values`, `logger.levels`,
+...), `config.declared` and `config.results` carry the pod's environment (app-t316). The commands of
+the messaging areas do not know it yet.
+
+The config area also tells on `config.results` the values the config server's own answer had wrong at
+the start (`@leyyo/app-config-client`), once the hub is up (app-t317); it needs no
+`HUB_CONFIG_CAN_CHANGE`.
 
 The error reports area feeds `errorReports` of `@leyyo/error` (any target with `setRules`):
 a message `{ version, service?, include?, exclude?, reason? }` replaces the configured

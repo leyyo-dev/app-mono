@@ -28,6 +28,8 @@ import { FQN } from '../leyyo/namespace.ts';
 export interface ErrorWatch {
   /** The service it is for; every service without it. */
   readonly service?: string;
+  /** The code of the environment it is for (`HUB_SERVICE_ENVIRONMENT`); every one without it. */
+  readonly environment?: string;
   /** Raised by the central application with every change; an older one is skipped. */
   readonly version?: number;
   /** Names to tell of from now on; empty when it only turns some off. */
@@ -139,7 +141,7 @@ class ErrorHubImpl implements ErrorHub {
       log.warn('errors to watch with a wrong shape are skipped');
       return;
     }
-    if (watch.service !== undefined && watch.service !== systemInfo.serviceName) {
+    if (!hubData.isAddressed(watch, 'errors')) {
       return;
     }
     if (watch.version !== undefined) {
@@ -426,7 +428,7 @@ class ErrorHubImpl implements ErrorHub {
     return value !== undefined &&
       isList(value['on']) &&
       isList(value['off']) &&
-      hubData.hasTexts(value, ['service']) &&
+      hubData.hasTexts(value, ['service', 'environment']) &&
       (value['version'] === undefined || isVersion(value['version']))
       ? value
       : undefined;

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.31 (2026-12-31)
+
+Describe config fields, address changes by environment, start past a wrong server value
+
 ## 2.0.30 (2026-12-28)
 
 hub: levels with an end and call rules for some loggers (log-100, log-101)

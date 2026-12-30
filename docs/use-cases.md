@@ -703,6 +703,54 @@ down never stops the service.
 
 **app-u312** app-t307, app-t308, app-t309, app-t310, app-t311
 
+## A wrong value in the config server does not stop the pods that start
+
+**Situation.** Somebody saves `many` for a page size in the config server at night. The running pods
+refuse it. In the morning a deploy, or a node that is drained, starts new pods, and none of them
+comes up.
+
+**In NestJS.** The config is read once at the start (`ConfigModule`, a `load` function per source) and
+validated as a whole: a wrong value of a remote source ends the start, unless the team writes the
+fallback itself.
+
+**What Leyyo offers.** The section with the wrong value keeps the layers below (the environment, the
+files, the defaults in code), the pod starts, and the server hears which section was refused on
+`config.results`. The declared schema carries the type and the limits of every field, so a server
+can refuse `many` before it is saved.
+
+**What it brings.**
+
+- One mistake in the center cannot stop a deploy, as a config server that is down cannot.
+- The mistake is seen: a `warn` line on the pod and a refused result in the center.
+- The other sections take their values.
+
+**Why it is shaped this way.** The layers below were checked before the server was asked, so there is
+always a valid state to go back to. A secret store has none, so a wrong or missing secret still stops
+the start.
+
+**app-u319** app-t313, app-t314, app-t315, app-t317
+
+## A change for the test environment never reaches production
+
+**Situation.** The test and the production deployments of a service share one broker. An operator
+lowers a timeout for test, and the message reaches every pod of the service.
+
+**In NestJS.** There is no central channel for config, levels or watched errors; a team that builds one
+decides itself how a message is addressed.
+
+**What Leyyo offers.** A message of the hub may name an `environment`; a pod takes only those of its
+`HUB_SERVICE_ENVIRONMENT`. It holds for the config, the log levels, the watched errors and the error
+report rules.
+
+**What it brings.** One broker serves several environments, and the center says for which one a change
+is.
+
+**Why it is shaped this way.** A pod that does not know its environment skips such a change with a
+warning: applying it would be a guess, and the wrong guess lands in production. A message without
+an environment works as before.
+
+**app-u320** app-t316
+
 ## A host root that answers its files (`@leyyo/app-web`)
 
 **Situation.** A service that is the root of its own host (`https://orders.example.com`) is asked

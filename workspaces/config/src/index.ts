@@ -14,6 +14,7 @@ export {
   type RemoteValuesSource,
   type SchemaField,
   type SchemaSection,
+  type SourceReport,
 } from './change-applier.ts';
 export { ConfigChangeOutcomeItems, type ConfigChangeOutcome } from './config-change-outcome.ts';
 export { ConfigChangeRefusedError } from './change-refused.error.ts';

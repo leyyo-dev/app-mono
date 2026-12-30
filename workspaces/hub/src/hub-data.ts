@@ -1,12 +1,19 @@
 import { auditSignal, config, logger, systemInfo, type HubArea, type Logger } from '@leyyo/core';
+import { HubServiceConfig } from './config/hub-service.config.ts';
 import { FQN } from './leyyo/namespace.ts';
 
 const log = logger.named(FQN.of('HubData'));
 
-/** What a change of the central application names: the service it is for and its version. */
-export interface VersionedData {
+/** Whom a change of the central application is for. */
+interface AddressedData {
   /** The service it is for; every service without it. */
   readonly service?: string;
+  /** The code of the environment it is for (`HUB_SERVICE_ENVIRONMENT`); every one without it. */
+  readonly environment?: string;
+}
+
+/** What a change of the central application names: whom it is for and its version. */
+export interface VersionedData extends AddressedData {
   /**
    * Raised by the central application with every change: a whole number from 0 up to
    * `Number.MAX_SAFE_INTEGER`; an older one is skipped.
@@ -36,7 +43,9 @@ interface AreaSigningKeys {
  * field is checked whatever the type says, and a change is for this service or for every service.
  */
 export interface HubData {
-  /** The request of a resync: this service (when it has a name) and `extra`. */
+  /** The code of this deployment (`HUB_SERVICE_ENVIRONMENT`); `undefined` when it is not set. */
+  readonly environment: string | undefined;
+  /** The request of a resync: this service and environment (when they have a name) and `extra`. */
   request(extra?: Readonly<Record<string, unknown>>): Record<string, unknown>;
   /** `data` as a record of fields; `undefined` when it is not an object (an array is not one). */
   recordOf(data: unknown): Readonly<Record<string, unknown>> | undefined;
@@ -44,12 +53,18 @@ export interface HubData {
   hasTexts(value: Readonly<Record<string, unknown>>, fields: readonly string[]): boolean;
   /**
    * Whether `value` has a `version` that is a safe whole number, 0 or more, and, when given, a
-   * text `service`. `Infinity`, `NaN` or `1e308` would stay the version applied last and block
+   * text `service` and `environment`. `Infinity`, `NaN` or `1e308` would stay the version applied last and block
    * every later change of the area until the pod restarts.
    */
   isVersioned(value: Readonly<Record<string, unknown>>): boolean;
   /**
-   * Whether the data is for this service and newer than the version `applied` last. An older one
+   * Whether the data is for this service and this environment. Data that names an environment is
+   * skipped with a warning while `HUB_SERVICE_ENVIRONMENT` is not set: a change meant for a test
+   * environment must not reach a production pod that does not know where it runs.
+   */
+  isAddressed(data: AddressedData, area: string): boolean;
+  /**
+   * Whether the data is addressed to this pod (`isAddressed`) and newer than the version `applied` last. An older one
    * is skipped and logged at warn with the `area`; the same one (delivered again) only skipped.
    */
   isForMe(data: VersionedData, applied: number, area: string): boolean;
@@ -75,6 +90,11 @@ export interface HubData {
 
 class HubDataImpl implements HubData {
   readonly audit: Logger = logger.named('leyyo.audit.hub').tagged('audit');
+
+  get environment(): string | undefined {
+    const code = config.isLoaded ? config.get(HubServiceConfig).environment : undefined;
+    return code === '' ? undefined : code;
+  }
 
   applying<T>(change: HubChange, work: () => T): T {
     const { action, fields, user, reason } = change;
@@ -126,6 +146,7 @@ class HubDataImpl implements HubData {
   request(extra: Readonly<Record<string, unknown>> = {}): Record<string, unknown> {
     return {
       ...(systemInfo.serviceName === undefined ? {} : { service: systemInfo.serviceName }),
+      ...(this.environment === undefined ? {} : { environment: this.environment }),
       ...extra,
     };
   }
@@ -146,12 +167,29 @@ class HubDataImpl implements HubData {
       typeof version === 'number' &&
       Number.isSafeInteger(version) &&
       version >= 0 &&
-      this.hasTexts(value, ['service'])
+      this.hasTexts(value, ['service', 'environment'])
     );
   }
 
-  isForMe(data: VersionedData, applied: number, area: string): boolean {
+  isAddressed(data: AddressedData, area: string): boolean {
     if (data.service !== undefined && data.service !== systemInfo.serviceName) {
+      return false;
+    }
+    if (data.environment !== undefined && this.environment === undefined) {
+      log.warn(
+        'a change of the hub for one environment is skipped: this pod has no code of its own',
+        {
+          area,
+          environment: data.environment,
+          fix: 'Set HUB_SERVICE_ENVIRONMENT in the deployment to the code the central application uses.',
+        },
+      );
+    }
+    return data.environment === undefined || data.environment === this.environment;
+  }
+
+  isForMe(data: VersionedData, applied: number, area: string): boolean {
+    if (!this.isAddressed(data, area)) {
       return false;
     }
     if (data.version < applied) {

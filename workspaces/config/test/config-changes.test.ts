@@ -8,6 +8,7 @@ import {
   Container,
   Field,
   Injectable,
+  Integer,
   InjectConfig,
   OnConfigChange,
   Sealed,
@@ -20,6 +21,7 @@ import {
   ConfigChangeRolledBackError,
   ConfigChangeTimeoutError,
   configChanges,
+  type SourceReport,
 } from '@leyyo/app-config';
 
 @Config('config.test.Db', {
@@ -51,6 +53,35 @@ class CacheConfig {
   @Field('leyyo.core.Integer')
   @ConfigKey()
   ttlMs = 60_000;
+}
+
+class Login {
+  @Field('leyyo.core.PlainText')
+  @Secret()
+  password = 'guest';
+}
+
+@Config('config.test.Kinds', { prefix: 'CHG_KINDS', path: 'config.test.kinds' })
+class KindsConfig {
+  @Field('leyyo.core.Integer<{ min: 1, max: 9 }>')
+  @ConfigKey()
+  retries = 3;
+  @Field("'fast' | 'safe'")
+  @ConfigKey()
+  mode = 'safe';
+  @Field('leyyo.core.Integer | undefined')
+  @Integer({ min: 5 })
+  @ConfigKey()
+  limit: number | undefined;
+  @Field('List<leyyo.core.PlainText>')
+  @ConfigKey()
+  tags = ['a'];
+  @Field('leyyo.core.PlainText')
+  @ConfigKey()
+  broker = 'amqp://guest:guest@localhost:5672';
+  @Field(Login)
+  @ConfigKey()
+  login = new Login();
 }
 
 const load = (): void => {
@@ -305,11 +336,81 @@ describe('schema, remote sources and the lifecycle', () => {
     config.onChange(DbConfig, 'poolSize');
     const db = configChanges.schema().find((s) => s.name === 'config.test.db');
     testMatch.same(db?.fields, [
-      { field: 'host', key: 'host', isSealed: true, isSecret: false, isOpen: false },
-      { field: 'password', key: 'password', isSealed: false, isSecret: true, isOpen: false },
-      { field: 'poolSize', key: 'poolSize', isSealed: false, isSecret: false, isOpen: true },
-      { field: 'timeoutMs', key: 'timeoutMs', isSealed: false, isSecret: false, isOpen: false },
+      {
+        field: 'host',
+        key: 'host',
+        isSealed: true,
+        isSecret: false,
+        isOpen: false,
+        type: 'leyyo.core.PlainText',
+        limits: { type: 'string', minLength: 1 },
+        default: 'db.local',
+      },
+      {
+        field: 'password',
+        key: 'password',
+        isSealed: false,
+        isSecret: true,
+        isOpen: false,
+        type: 'leyyo.core.PlainText',
+        limits: { type: 'string', minLength: 1 },
+      },
+      {
+        field: 'poolSize',
+        key: 'poolSize',
+        isSealed: false,
+        isSecret: false,
+        isOpen: true,
+        type: 'leyyo.core.Integer',
+        limits: { type: 'integer' },
+        default: 10,
+      },
+      {
+        field: 'timeoutMs',
+        key: 'timeoutMs',
+        isSealed: false,
+        isSecret: false,
+        isOpen: false,
+        type: 'leyyo.core.Integer',
+        limits: { type: 'integer' },
+        default: 1_000,
+      },
     ]);
+  });
+
+  test('[app-t313] the schema gives the limits of a field and its default, never one that holds a secret', () => {
+    load();
+    const kinds = configChanges.schema().find((s) => s.name === 'config.test.kinds');
+    const of = (name: string): unknown => {
+      const field = kinds?.fields.find((f) => f.field === name);
+      return [field?.type, field?.limits, field?.default];
+    };
+    testMatch.same(of('retries'), [
+      'leyyo.core.Integer',
+      { type: 'integer', minimum: 1, maximum: 9 },
+      3,
+    ]);
+    testMatch.same(of('mode'), ["'fast' | 'safe'", { enum: ['fast', 'safe'] }, 'safe']);
+    testMatch.same(of('limit'), [
+      'leyyo.core.Integer | undefined',
+      { type: 'integer', minimum: 5 },
+      undefined,
+    ]);
+    testMatch.same(of('tags'), [
+      'List<leyyo.core.PlainText>',
+      { type: 'array', items: { type: 'string', minLength: 1 } },
+      ['a'],
+    ]);
+    // The user and the password of an address in code stay in the process, and so does a nested one.
+    testMatch.same(of('broker'), [
+      'leyyo.core.PlainText',
+      { type: 'string', minLength: 1 },
+      undefined,
+    ]);
+    assert.equal(kinds?.fields.find((f) => f.field === 'login')?.default, undefined);
+    assert.equal(config.get(KindsConfig).login.password, 'guest');
+    assert.ok(!JSON.stringify(kinds).includes('guest'));
+    assert.ok(!JSON.stringify(configChanges.schema()).includes('s3cret'));
   });
 
   test('[app-t62] remote values are start values: every field takes them; a failing source fails the load', async () => {
@@ -325,6 +426,52 @@ describe('schema, remote sources and the lifecycle', () => {
     configChanges.useRemote({ name: 'broken', load: () => Promise.reject(new Error('down')) });
     await assert.rejects(configChanges.loadRemote(), ConfigLoadError);
     assert.equal(config.get(DbConfig).password, 'from-vault');
+  });
+
+  test('[app-t314] a wrong value of a source per section leaves out only its section and is reported', async () => {
+    load();
+    const records = logger.$testCapture();
+    const reports: SourceReport[] = [];
+    configChanges.onSourceReport((r) => reports.push(r));
+    configChanges.useRemote({
+      name: 'server',
+      isPerSection: true,
+      version: () => 8,
+      load: () =>
+        Promise.resolve({
+          'config.test.db': { poolSize: 'many', timeoutMs: 5 },
+          'config.test.cache': { ttlMs: 7 },
+        }),
+    });
+    await configChanges.loadRemote();
+    testMatch.like(config.get(DbConfig), { poolSize: 10, timeoutMs: 1_000 });
+    assert.equal(config.get(CacheConfig).ttlMs, 7);
+    assert.equal(reports.length, 1);
+    testMatch.like(reports[0], {
+      version: 8,
+      results: [
+        { section: 'config.test.db', outcome: 'refused' },
+        { section: 'config.test.cache', outcome: 'applied' },
+      ],
+    });
+    assert.ok(reports[0]?.results[0]?.error instanceof ConfigChangeRefusedError);
+    testMatch.same(records.find((r) => r.message.includes('start refused'))?.fields?.['keys'], [
+      'poolSize',
+      'timeoutMs',
+    ]);
+    // The refused values stay out: a later change of the section is checked without them.
+    config.onChange(DbConfig, 'poolSize');
+    const [later] = await configChanges.apply(
+      { 'config.test.db': { poolSize: 11 } },
+      { actor: 'ops' },
+    );
+    assert.equal(later?.outcome, 'applied');
+    // Nothing is told when every section took its values.
+    configChanges.reportSource({
+      version: 9,
+      results: [{ section: 'config.test.db', outcome: 'applied', changes: {} }],
+    });
+    assert.equal(reports.length, 1);
   });
 
   test('[app-t63] the lifecycle loads remote sources at bootstrap and checks listeners at start', async () => {

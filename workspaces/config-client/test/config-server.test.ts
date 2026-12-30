@@ -12,7 +12,7 @@ import {
   Secret,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
-import { configChanges } from '@leyyo/app-config';
+import { configChanges, type SourceReport } from '@leyyo/app-config';
 import { HttpClient, httpClients } from '@leyyo/http';
 import { MemoryHttpClientProvider } from '@leyyo/http/testing';
 import { configServer } from '@leyyo/app-config-client';
@@ -102,6 +102,25 @@ describe('the start', () => {
     assert.equal(config.get(OrdersConfig).pageSize, 50);
     assert.equal(configServer.version, 4);
     testMatch.same(server.asked, ['orders-service/prod']);
+    await lifecycle.stop();
+  });
+
+  test('[app-t315] a wrong value never stops the start: its section keeps the layers below', async () => {
+    config.load({ sources: [testTool.source({ SRV_TEST_ORDERS_PAGE_SIZE: '30' }, 'env')] });
+    serverOf().set('orders-service', 'prod', {
+      version: 4,
+      config: { 'test.server.orders': { pageSize: 'many' }, 'test.server.db': { poolSize: 9 } },
+    });
+    const reports: SourceReport[] = [];
+    configChanges.onSourceReport((r) => reports.push(r));
+    configServer.use({ client: 'config-server', environment: 'prod', service: 'orders-service' });
+    const lifecycle = testTool.lifecycle();
+    await lifecycle.start();
+    assert.equal(config.get(OrdersConfig).pageSize, 30);
+    assert.equal(config.get(DbConfig).poolSize, 9);
+    testMatch.like(reports, [
+      { version: 4, results: [{ outcome: 'refused' }, { outcome: 'applied' }] },
+    ]);
     await lifecycle.stop();
   });
 

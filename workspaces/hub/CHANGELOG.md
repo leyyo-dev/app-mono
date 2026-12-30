@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.36 (2026-12-31)
+
+Describe config fields, address changes by environment, start past a wrong server value
+
 ## 2.0.35 (2026-12-31)
 
 Need the app types that carry the service declaration

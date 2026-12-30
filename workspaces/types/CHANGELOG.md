@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.9 (2026-12-31)
+
+Describe config fields, address changes by environment, start past a wrong server value
+
 ## 2.0.8 (2026-12-31)
 
 Announce the running service to the hub

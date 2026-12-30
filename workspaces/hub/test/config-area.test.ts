@@ -1,4 +1,4 @@
-import { afterEach, describe, onTestFinished, test } from 'vitest';
+import { afterEach, describe, onTestFinished, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
 import {
   auditSignal,
@@ -226,6 +226,93 @@ describe('the config area of the hub', () => {
     testMatch.like(opened.data, { version: 2 });
     // Opened as another channel, the signature does not hold.
     assert.equal((await hubSigning.openReport('errors.raised', sent)).ok, false);
+  });
+
+  test('[app-t316] a change for another environment is skipped, and one for any while the pod has no code', async () => {
+    const records = logger.$testCapture();
+    const run = async (own: string | undefined): Promise<MemoryHub> => {
+      config.load({
+        sources: [
+          testTool.source({
+            HUB_CONFIG_CAN_CHANGE: 'true',
+            ...(own === undefined ? {} : { HUB_SERVICE_ENVIRONMENT: own }),
+          }),
+        ],
+      });
+      config.onChange(OrdersConfig, 'pageSize');
+      const transport = MemoryHub.create();
+      transport.answer('config.values', () => ({ version: 1 }));
+      hub.use(transport.transport());
+      await testTool.lifecycle().start();
+      await transport.publish('config.values-changed', {
+        version: 2,
+        environment: 'test',
+        config: { 'test.hub.orders': { pageSize: 5 } },
+      });
+      return transport;
+    };
+    const known = await run('prod-eu');
+    assert.equal(config.get(OrdersConfig).pageSize, 20);
+    testMatch.like(known.asked.find((a) => a.channel === 'config.values')?.data, {
+      environment: 'prod-eu',
+    });
+    testMatch.like(known.sent.find((s) => s.channel === 'config.declared')?.data, {
+      environment: 'prod-eu',
+    });
+    // The skipped version does not count: the same number for this environment still applies.
+    await known.publish('config.values-changed', {
+      version: 2,
+      environment: 'prod-eu',
+      config: { 'test.hub.orders': { pageSize: 60 } },
+    });
+    assert.equal(config.get(OrdersConfig).pageSize, 60);
+    testMatch.like(known.sent.find((s) => s.channel === 'config.results')?.data, {
+      environment: 'prod-eu',
+      version: 2,
+    });
+    assert.ok(!records.some((r) => r.message.includes('no code of its own')));
+
+    await hub.stop();
+    hubAreas.$testReset();
+    hub.$testReset();
+    configChanges.$testReset();
+    config.$testReset();
+    await run(undefined);
+    assert.equal(config.get(OrdersConfig).pageSize, 20);
+    assert.ok(records.some((r) => r.message.includes('no code of its own')));
+  });
+
+  test('[app-t317] a value of the config server refused at the start is told once the hub is up', async () => {
+    config.load({ sources: [testTool.source({})] });
+    configChanges.useRemote({
+      name: 'config-server',
+      isPerSection: true,
+      version: () => 7,
+      load: () => Promise.resolve({ 'test.hub.orders': { pageSize: 'many' } }),
+    });
+    const transport = MemoryHub.create();
+    hub.use(transport.transport());
+    const lifecycle = testTool.lifecycle();
+    await lifecycle.start();
+    await vi.waitFor(() => {
+      assert.ok(transport.sent.some((s) => s.channel === 'config.results'));
+    });
+    const reports = transport.sent.filter((s) => s.channel === 'config.results');
+    assert.equal(reports.length, 1);
+    testMatch.like(reports[0]?.data, {
+      version: 7,
+      pod: systemInfo.instance,
+      results: [
+        {
+          kind: 'config',
+          section: 'test.hub.orders',
+          outcome: 'refused',
+          error: 'ConfigChangeRefusedError',
+        },
+      ],
+    });
+    assert.equal(config.get(OrdersConfig).pageSize, 20);
+    await lifecycle.stop();
   });
 
   test('[app-t306] changes that arrive in the opposite order leave the newest value', async () => {
