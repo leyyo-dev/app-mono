@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.41 (2026-12-31)
+
+Need the types of the hub's areas
+
 ## 2.0.40 (2026-12-31)
 
 service.declared says which areas and channels of the hub the service uses
