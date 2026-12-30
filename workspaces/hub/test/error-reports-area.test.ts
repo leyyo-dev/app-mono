@@ -2,6 +2,7 @@ import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { config, hub, logger, systemInfo, testResets } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
+import { MemoryHub } from '@leyyo/common-testing';
 import { hubAreas, type ErrorReportRules } from '@leyyo/app-hub';
 
 /** Stands in for `errorReports` of `@leyyo/error`: it records what the area feeds it. */
@@ -24,23 +25,33 @@ afterEach(async () => {
 describe('the error reports area of the hub', () => {
   test('[app-t216] it takes the rules at start, then the changes for this service, newer ones only, audited before they apply', async () => {
     config.load({ sources: [testTool.source({ HUB_ERROR_REPORTS_CAN_SET_RULES: 'true' })] });
-    const central = testTool.transport();
-    central.answer = { version: 3, include: ['velo.invoice.*'], exclude: [] };
-    hub.use(central);
+    const central = MemoryHub.create();
+    central.answer('error-reports.rules', () => ({
+      version: 3,
+      include: ['velo.invoice.*'],
+      exclude: [],
+    }));
+    hub.use(central.transport());
     const lines = logger.$testCapture();
     await hub.start();
-    assert.equal(central.modes.get('error-reports.rules-changed'), 'broadcast');
-    assert.ok(central.asked.includes('error-reports.rules'));
+    assert.equal(central.consumed.get('error-reports.rules-changed'), 'broadcast');
+    assert.ok(central.asked.some((a) => a.channel === 'error-reports.rules'));
     testMatch.same(fed, [{ rules: { include: ['velo.invoice.*'], exclude: [] }, actor: 'hub' }]);
-    const change = central.handlers.get('error-reports.rules-changed');
     // Older, for another service, a wrong shape: skipped.
-    await change?.({ version: 2, include: ['*'] });
-    await change?.({ version: 4, service: 'other', include: ['*'] });
-    await change?.({ version: 5, include: ['not valid!'] });
-    await change?.({ version: 5, include: 'velo.*' });
-    await change?.({ version: 5, include: Array.from({ length: 1001 }, () => 'a') });
+    await central.publish('error-reports.rules-changed', { version: 2, include: ['*'] });
+    await central.publish('error-reports.rules-changed', {
+      version: 4,
+      service: 'other',
+      include: ['*'],
+    });
+    await central.publish('error-reports.rules-changed', { version: 5, include: ['not valid!'] });
+    await central.publish('error-reports.rules-changed', { version: 5, include: 'velo.*' });
+    await central.publish('error-reports.rules-changed', {
+      version: 5,
+      include: Array.from({ length: 1001 }, () => 'a'),
+    });
     assert.equal(fed.length, 1);
-    await change?.({
+    await central.publish('error-reports.rules-changed', {
       version: 6,
       ...(systemInfo.serviceName === undefined ? {} : { service: systemInfo.serviceName }),
       include: ['*'],
@@ -53,7 +64,7 @@ describe('the error reports area of the hub', () => {
       reason: 'incident 42',
     });
     // Without lists: back to the rules of the configuration.
-    await change?.({ version: 7 });
+    await central.publish('error-reports.rules-changed', { version: 7 });
     testMatch.same(fed[2], { rules: undefined, actor: 'hub' });
     const audit = lines.filter(
       (l) =>
@@ -65,11 +76,14 @@ describe('the error reports area of the hub', () => {
 
   test('[app-t217] off by default: the channel is not listened to and the rules are not asked', async () => {
     config.load({ sources: [testTool.source({})] });
-    const central = testTool.transport();
-    hub.use(central);
+    const central = MemoryHub.create();
+    hub.use(central.transport());
     await hub.start();
-    assert.equal(central.handlers.has('error-reports.rules-changed'), false);
-    assert.equal(central.asked.includes('error-reports.rules'), false);
+    assert.equal(central.consumed.has('error-reports.rules-changed'), false);
+    assert.equal(
+      central.asked.some((a) => a.channel === 'error-reports.rules'),
+      false,
+    );
     assert.equal(fed.length, 0);
   });
 });

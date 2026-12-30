@@ -12,6 +12,7 @@ import {
   testResets,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
+import { MemoryHub } from '@leyyo/common-testing';
 import { errorHub, hubAreas, type ErrorRaised } from '@leyyo/app-hub';
 
 hubAreas.errors();
@@ -31,11 +32,11 @@ class ProductMissingError extends BaseError {}
 describe('watched errors', () => {
   test('[app-t83] the errors named on go up when they are created, off stops them, the start takes the whole list', async () => {
     config.load({ sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true' })] });
-    const central = testTool.transport();
-    central.answer = { on: ['velo.invoice.*'], off: [] };
-    hub.use(central);
+    const central = MemoryHub.create();
+    central.answer('errors.watched', () => ({ on: ['velo.invoice.*'], off: [] }));
+    hub.use(central.transport());
     await hub.start();
-    assert.ok(central.asked.includes('errors.watched'));
+    assert.ok(central.asked.some((a) => a.channel === 'errors.watched'));
     testMatch.same(errorHub.watched, ['velo.invoice.*']);
     const raised = (): string[] =>
       central.sent
@@ -48,8 +49,7 @@ describe('watched errors', () => {
       message: '',
       params: { invoiceId: 7 },
     });
-    const change = central.handlers.get('errors.watch-changed');
-    await change?.({
+    await central.publish('errors.watch-changed', {
       on: ['velo.product.ProductMissingError', 'not valid!'],
       off: ['velo.invoice.*'],
     });
@@ -60,17 +60,17 @@ describe('watched errors', () => {
       'velo.invoice.InvoiceLockedError',
       'velo.product.ProductMissingError',
     ]);
-    await change?.({ service: 'another-service', on: ['*'] });
-    await change?.({ off: ['velo.product.ProductMissingError'] });
+    await central.publish('errors.watch-changed', { service: 'another-service', on: ['*'] });
+    await central.publish('errors.watch-changed', { off: ['velo.product.ProductMissingError'] });
     testMatch.same(errorHub.watched, []);
     assert.equal([_first, _other, _again, _wrapped].length, 4);
   });
 
   test('[app-t84] an error made from one told of already is not told again, however deep', async () => {
     config.load({ sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true' })] });
-    const central = testTool.transport();
-    central.answer = { on: ['velo.*'], off: [] };
-    hub.use(central);
+    const central = MemoryHub.create();
+    central.answer('errors.watched', () => ({ on: ['velo.*'], off: [] }));
+    hub.use(central.transport());
     await hub.start();
     const first = new InvoiceLockedError({ invoiceId: 7 });
     const again = ProductMissingError.from(first);
@@ -86,9 +86,9 @@ describe('watched errors', () => {
 
   test('[app-t85] an error goes up as it leaves the service, with the items of a multiple error', async () => {
     config.load({ sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true' })] });
-    const central = testTool.transport();
-    central.answer = { on: ['*'], off: [] };
-    hub.use(central);
+    const central = MemoryHub.create();
+    central.answer('errors.watched', () => ({ on: ['*'], off: [] }));
+    hub.use(central.transport());
     await hub.start();
     const multiple = MultipleError.of([
       new InvoiceLockedError({ invoiceId: 1 }),
@@ -147,23 +147,23 @@ describe('watched errors', () => {
 
   test('[app-t87] off by default: the watch channel is not listened to and nothing is asked', async () => {
     config.load({ sources: [testTool.source()] });
-    const central = testTool.transport();
-    central.answer = { on: ['*'], off: [] };
-    hub.use(central);
+    const central = MemoryHub.create();
+    central.answer('errors.watched', () => ({ on: ['*'], off: [] }));
+    hub.use(central.transport());
     await hub.start();
-    assert.equal(central.handlers.has('errors.watch-changed'), false);
-    assert.ok(!central.asked.includes('errors.watched'));
+    assert.equal(central.consumed.has('errors.watch-changed'), false);
+    assert.ok(!central.asked.some((a) => a.channel === 'errors.watched'));
     testMatch.same(errorHub.watched, []);
   });
 
   test('[app-t88] a change of the watched errors is audited before it applies', async () => {
     config.load({ sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true' })] });
-    const central = testTool.transport();
-    central.answer = { on: [], off: [] };
-    hub.use(central);
+    const central = MemoryHub.create();
+    central.answer('errors.watched', () => ({ on: [], off: [] }));
+    hub.use(central.transport());
     await hub.start();
     const lines = logger.$testCapture();
-    await central.handlers.get('errors.watch-changed')?.({ version: 4, on: ['*'] });
+    await central.publish('errors.watch-changed', { version: 4, on: ['*'] });
     const audited = lines.find((l) => l.message === 'error watch change from the hub');
     testMatch.like(audited, { logger: 'leyyo.audit.hub', level: 'warn', tags: ['audit'] });
     testMatch.like(audited?.fields, { version: 4, on: ['*'], isWhole: false });
@@ -173,14 +173,13 @@ describe('watched errors', () => {
     config.load({
       sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true', HUB_ERRORS_MAX_WATCHED: '2' })],
     });
-    const central = testTool.transport();
-    central.answer = { on: [], off: [] };
-    hub.use(central);
+    const central = MemoryHub.create();
+    central.answer('errors.watched', () => ({ on: [], off: [] }));
+    hub.use(central.transport());
     await hub.start();
     const lines = logger.$testCapture();
-    const change = central.handlers.get('errors.watch-changed');
-    await change?.({ on: ['com.a.*', 'com.b.*', 'com.c.*'] });
-    await change?.({ on: ['com.d.*', 'com.a.*'] });
+    await central.publish('errors.watch-changed', { on: ['com.a.*', 'com.b.*', 'com.c.*'] });
+    await central.publish('errors.watch-changed', { on: ['com.d.*', 'com.a.*'] });
     testMatch.same(errorHub.watched, ['com.a.*', 'com.b.*']);
     const skipped = lines.filter(
       (l) => l.message === 'the errors to watch are at their limit; names are skipped',
@@ -193,7 +192,7 @@ describe('watched errors', () => {
       ],
     );
     // Room again after an off.
-    await change?.({ off: ['com.b.*'], on: ['com.d.*'] });
+    await central.publish('errors.watch-changed', { off: ['com.b.*'], on: ['com.d.*'] });
     testMatch.same(errorHub.watched, ['com.a.*', 'com.d.*']);
   });
 
@@ -201,14 +200,15 @@ describe('watched errors', () => {
     config.load({
       sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true', HUB_REPORT_KEY: 'r'.repeat(32) })],
     });
-    const central = testTool.transport();
-    central.answer = { on: ['velo.invoice.*'], off: [] };
-    hub.use(central);
+    const central = MemoryHub.create();
+    central.answer('errors.watched', () => ({ on: ['velo.invoice.*'], off: [] }));
+    hub.use(central.transport());
     await hub.start();
     const _error = new InvoiceLockedError({ invoiceId: 8 });
     // Signing is async (WebCrypto), so the report goes up once it is signed.
     await testTool.until(() => central.sent.some((s) => s.channel === 'errors.raised'));
-    const sent = central.sent.find((s) => s.channel === 'errors.raised')?.data;
+    const sent = central.sent.find((s) => s.channel === 'errors.raised')?.data as
+      object | undefined;
     assert.ok(sent !== undefined && '$signature' in sent);
     const opened = await hubSigning.openReport('errors.raised', sent);
     assert.equal(opened.ok, true);
@@ -243,9 +243,9 @@ describe('watched errors', () => {
     config.load({
       sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true', HUB_ERRORS_WINDOW_MS: '37' })],
     });
-    const central = testTool.transport();
-    central.answer = { on: ['velo.invoice.*'], off: [] };
-    hub.use(central);
+    const central = MemoryHub.create();
+    central.answer('errors.watched', () => ({ on: ['velo.invoice.*'], off: [] }));
+    hub.use(central.transport());
     const timers = vi.spyOn(globalThis, 'setInterval');
     await hub.start();
     const made = [new InvoiceLockedError({ invoiceId: 1 }), new InvoiceLockedError()];
@@ -260,9 +260,9 @@ describe('watched errors', () => {
     config.load({
       sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true', HUB_ERRORS_WINDOW_MS: '40' })],
     });
-    const central = testTool.transport();
-    central.answer = { on: ['velo.invoice.*'], off: [] };
-    hub.use(central);
+    const central = MemoryHub.create();
+    central.answer('errors.watched', () => ({ on: ['velo.invoice.*'], off: [] }));
+    hub.use(central.transport());
     await hub.start();
     const raised = (): ErrorRaised[] =>
       central.sent.filter((s) => s.channel === 'errors.raised').map((s) => s.data as ErrorRaised);
@@ -296,9 +296,9 @@ describe('watched errors', () => {
         }),
       ],
     });
-    const central = testTool.transport();
-    central.answer = { on: ['velo.*'], off: [] };
-    hub.use(central);
+    const central = MemoryHub.create();
+    central.answer('errors.watched', () => ({ on: ['velo.*'], off: [] }));
+    hub.use(central.transport());
     await hub.start();
     const names = (): string[] =>
       central.sent
@@ -318,9 +318,9 @@ describe('watched errors', () => {
 
   test('[app-t93] a watcher that fails never replaces the error being made; it is warned about once', async () => {
     config.load({ sources: [testTool.source({ HUB_ERRORS_CAN_WATCH: 'true' })] });
-    const central = testTool.transport();
-    central.answer = { on: ['velo.*'], off: [] };
-    hub.use(central);
+    const central = MemoryHub.create();
+    central.answer('errors.watched', () => ({ on: ['velo.*'], off: [] }));
+    hub.use(central.transport());
     await hub.start();
     const lines = logger.$testCapture();
     vi.spyOn(hub, 'transportOf').mockImplementation(() => {

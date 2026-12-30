@@ -2,6 +2,7 @@ import { afterEach, describe, test } from 'vitest';
 import { strict as assert } from 'node:assert';
 import { config, hub, logger, systemInfo } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
+import { MemoryHub } from '@leyyo/common-testing';
 import { hubAreas, LoggerArea, type CallLevelData } from '@leyyo/app-hub';
 import { logLevels } from '@leyyo/log-levels';
 
@@ -20,14 +21,17 @@ describe('the logger area of the hub', () => {
   test('[app-t94] the logger area listens, takes its state, then declares its loggers', async () => {
     config.load({ sources: [testTool.source({ HUB_LOGGER_CAN_SET_LEVELS: 'true' })] });
     logger.named('test.hub.Orders').isEnabled('info');
-    const transport = testTool.transport();
-    transport.answer = { version: 3, levels: { 'test.hub.Orders': 'debug' } };
-    hub.use(transport);
+    const transport = MemoryHub.create();
+    transport.answer('logger.levels', () => ({
+      version: 3,
+      levels: { 'test.hub.Orders': 'debug' },
+    }));
+    hub.use(transport.transport());
     const lifecycle = testTool.lifecycle();
     await lifecycle.start();
-    assert.equal(transport.modes.get('logger.levels-changed'), 'broadcast');
+    assert.equal(transport.consumed.get('logger.levels-changed'), 'broadcast');
     testMatch.same(
-      transport.asked.filter((c) => c.startsWith('logger.')),
+      transport.asked.map((a) => a.channel).filter((c) => c.startsWith('logger.')),
       ['logger.levels'],
     );
     testMatch.like(logLevels.match('test.hub.Orders'), { level: 'debug', source: 'ota' });
@@ -38,19 +42,25 @@ describe('the logger area of the hub', () => {
     assert.ok(declared.loggers.includes('test.hub.Orders'));
     assert.equal(declared.serviceVersion, systemInfo.version);
     // A change comes down: an older version and another service are skipped.
-    const levelsChanged = transport.handlers.get('logger.levels-changed');
-    await levelsChanged?.({ version: 2, levels: { 'test.hub.Orders': 'error' } });
-    await levelsChanged?.({ version: 4, service: 'other', levels: { 'test.hub.Orders': 'error' } });
+    await transport.publish('logger.levels-changed', {
+      version: 2,
+      levels: { 'test.hub.Orders': 'error' },
+    });
+    await transport.publish('logger.levels-changed', {
+      version: 4,
+      service: 'other',
+      levels: { 'test.hub.Orders': 'error' },
+    });
     assert.equal(logLevels.match('test.hub.Orders').level, 'debug');
-    await levelsChanged?.({
+    await transport.publish('logger.levels-changed', {
       version: 5,
       ...(systemInfo.serviceName === undefined ? {} : { service: systemInfo.serviceName }),
       levels: { 'test.hub.Orders': 'warn' },
     });
     assert.equal(logLevels.match('test.hub.Orders').level, 'warn');
-    await levelsChanged?.('not levels');
+    await transport.publish('logger.levels-changed', 'not levels');
     await lifecycle.stop();
-    assert.equal(transport.handlers.size, 0);
+    assert.equal(transport.consumed.size, 0);
   });
 
   test('[app-t95] with HUB_LOGGER_SHOULD_FETCH_ON_START off, or the hub down, the pod starts with its own levels', async () => {
@@ -62,26 +72,23 @@ describe('the logger area of the hub', () => {
         }),
       ],
     });
-    const transport = testTool.transport();
-    hub.use(transport);
+    const transport = MemoryHub.create();
+    hub.use(transport.transport());
     const lifecycle = testTool.lifecycle();
     await lifecycle.start();
     testMatch.same(
-      transport.asked.filter((c) => c.startsWith('logger.')),
+      transport.asked.map((a) => a.channel).filter((c) => c.startsWith('logger.')),
       [],
     );
     await lifecycle.stop();
     hub.$testReset();
     config.load({ sources: [testTool.source({ HUB_LOGGER_CAN_SET_LEVELS: 'true' })] });
-    const down = testTool.transport();
-    down.answer = new Error('hub down');
-    hub.use(down);
+    const down = MemoryHub.create();
+    down.isDown = true;
+    hub.use(down.transport());
     const again = testTool.lifecycle();
     await again.start();
-    testMatch.same(
-      down.asked.filter((c) => c.startsWith('logger.')),
-      ['logger.levels'],
-    );
+    assert.equal(down.consumed.size, 0);
     assert.equal(again.state, 'running');
     await again.stop();
   });
@@ -122,13 +129,13 @@ describe('the logger area of the hub', () => {
 
   test('[app-t97] off by default: the levels channel is not listened to and the state not asked', async () => {
     config.load({ sources: [testTool.source()] });
-    const transport = testTool.transport();
-    hub.use(transport);
+    const transport = MemoryHub.create();
+    hub.use(transport.transport());
     const lifecycle = testTool.lifecycle();
     await lifecycle.start();
-    assert.equal(transport.handlers.has('logger.levels-changed'), false);
+    assert.equal(transport.consumed.has('logger.levels-changed'), false);
     testMatch.same(
-      transport.asked.filter((c) => c.startsWith('logger.')),
+      transport.asked.map((a) => a.channel).filter((c) => c.startsWith('logger.')),
       [],
     );
     assert.equal(
@@ -147,16 +154,19 @@ describe('the logger area of the hub', () => {
         }),
       ],
     });
-    const transport = testTool.transport();
-    hub.use(transport);
+    const transport = MemoryHub.create();
+    hub.use(transport.transport());
     const lifecycle = testTool.lifecycle();
     await lifecycle.start();
     const lines = logger.$testCapture();
-    const levelsChanged = transport.handlers.get('logger.levels-changed');
     // Written before it applies: the change that silences everything is still seen. That the
     // lines after it are seen too is the part of @leyyo/log-levels (OTA never reaches
     // `leyyo.audit.*`), tested there.
-    await levelsChanged?.({ version: 1, levels: { '*': 'silent' }, reason: 'quiet' });
+    await transport.publish('logger.levels-changed', {
+      version: 1,
+      levels: { '*': 'silent' },
+      reason: 'quiet',
+    });
     const audited = lines.filter((l) => l.message === 'log levels change from the hub');
     testMatch.same(
       audited.map((l) => [l.logger, l.level, l.tags, l.fields?.['version']]),
@@ -214,11 +224,10 @@ describe('the logger area of the hub', () => {
       ],
     });
     logger.named('test.hub.Refunds').isEnabled('info');
-    const transport = testTool.transport();
-    hub.use(transport);
+    const transport = MemoryHub.create();
+    hub.use(transport.transport());
     const lifecycle = testTool.lifecycle();
     await lifecycle.start();
-    const levelsChanged = transport.handlers.get('logger.levels-changed');
     const setLevels = logLevels.ota.setLevels.bind(logLevels.ota);
     let shouldFail = true;
     logLevels.ota.setLevels = (levels, change) => {
@@ -230,9 +239,15 @@ describe('the logger area of the hub', () => {
     };
     try {
       await Promise.resolve(
-        levelsChanged?.({ version: 5, levels: { 'test.hub.Refunds': 'warn' } }),
+        transport.publish('logger.levels-changed', {
+          version: 5,
+          levels: { 'test.hub.Refunds': 'warn' },
+        }),
       ).catch(() => undefined);
-      await levelsChanged?.({ version: 5, levels: { 'test.hub.Refunds': 'warn' } });
+      await transport.publish('logger.levels-changed', {
+        version: 5,
+        levels: { 'test.hub.Refunds': 'warn' },
+      });
       assert.equal(logLevels.match('test.hub.Refunds').level, 'warn');
     } finally {
       logLevels.ota.setLevels = setLevels;

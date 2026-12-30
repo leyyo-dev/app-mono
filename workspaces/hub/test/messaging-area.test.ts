@@ -9,6 +9,7 @@ import {
   type MessagingReaderCommand,
 } from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
+import { MemoryHub } from '@leyyo/common-testing';
 import { hubAreas } from '@leyyo/app-hub';
 
 afterEach(async () => {
@@ -27,28 +28,33 @@ describe('reader commands', () => {
     hubAreas.messaging();
     messagingCommandTool.register('testoff', control);
     config.load({ sources: [testTool.source({ HUB_MESSAGING_COMMANDS: 'testq' })] });
-    const central = testTool.transport();
-    central.answer = { readers: [{ source: 'main', target: 'jobs.a' }] };
-    hub.use(central);
+    const central = MemoryHub.create();
+    central.answer('testq.paused-readers', () => ({
+      readers: [{ source: 'main', target: 'jobs.a' }],
+    }));
+    hub.use(central.transport());
     await hub.start();
     testMatch.same(
-      [...central.handlers.keys()].filter((c) => c.startsWith('test')),
+      [...central.consumed.keys()].filter((c) => c.startsWith('test')),
       ['testq.pause-reader', 'testq.resume-reader'],
     );
-    assert.ok(central.asked.includes('testq.paused-readers'));
-    assert.ok(!central.asked.includes('testoff.paused-readers'));
-    const pause = central.handlers.get('testq.pause-reader');
-    const resume = central.handlers.get('testq.resume-reader');
-    await pause?.({ source: 'main', target: 'jobs.b', reason: 'downstream is down', by: 'ops' });
-    await pause?.({ service: 'another-service', target: 'jobs.c' });
-    await pause?.({ target: 7 });
+    assert.ok(central.asked.some((a) => a.channel === 'testq.paused-readers'));
+    assert.ok(!central.asked.some((a) => a.channel === 'testoff.paused-readers'));
+    await central.publish('testq.pause-reader', {
+      source: 'main',
+      target: 'jobs.b',
+      reason: 'downstream is down',
+      by: 'ops',
+    });
+    await central.publish('testq.pause-reader', { service: 'another-service', target: 'jobs.c' });
+    await central.publish('testq.pause-reader', { target: 7 });
     const reader = { source: 'main', target: 'jobs.b' };
     assert.equal(messagingCommandTool.pauseOf('testq', reader)?.reason, 'downstream is down');
     assert.equal(
       messagingCommandTool.matches({ service: systemInfo.serviceName ?? 'unknown' }, reader),
       true,
     );
-    await resume?.({ target: 'jobs.b' });
+    await central.publish('testq.resume-reader', { target: 'jobs.b' });
     assert.equal(messagingCommandTool.pauseOf('testq', reader), undefined);
     assert.notEqual(
       messagingCommandTool.pauseOf('testq', { source: 'main', target: 'jobs.a' }),

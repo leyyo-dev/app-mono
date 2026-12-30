@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.33 (2026-12-30)
+
+hub: the tests run against MemoryHub of @leyyo/common-testing
+
 ## 2.0.32 (2026-12-30)
 
 hub: every setting changed from the hub told to auditSignal, names only (security-395)
