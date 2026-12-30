@@ -7,6 +7,7 @@ import {
 } from './error-reports/error-reports-area.ts';
 import { LoggerArea, type LoggerLevelsTarget } from './logger/logger-area.ts';
 import { MessagingArea } from './messaging/messaging-area.ts';
+import { ServiceArea } from './service/service-area.ts';
 
 /**
  * The areas of the hub this package brings, registered by the application at startup, each
@@ -47,7 +48,15 @@ export interface HubAreas {
    * @throws {DeveloperError} `leyyo.core.hub.area-taken` when another package has the area.
    */
   errorReports(target: ErrorReportRulesTarget): void;
-  /** Forgets the versions the areas applied; the areas stay registered. Only for tests. */
+  /**
+   * Registers the service area: the service says who it is (`service.declared`: its application,
+   * component, environment, instance and version), at start and again within every
+   * `HUB_SERVICE_INTERVAL_MS`. It needs `HUB_SERVICE_APPLICATION`, `HUB_SERVICE_COMPONENT` and
+   * `HUB_SERVICE_ENVIRONMENT`; without them it warns and announces nothing.
+   * @throws {DeveloperError} `leyyo.core.hub.area-taken` when another package has the area.
+   */
+  service(): void;
+  /** Forgets the versions the areas applied and what they planned; the areas stay registered. Only for tests. */
   $testReset(): void;
 }
 
@@ -57,6 +66,7 @@ class HubAreasImpl implements HubAreas {
   private _config: ConfigArea | undefined;
   private _isMessaging = false;
   private _errorReports: ErrorReportsArea | undefined;
+  private _service: ServiceArea | undefined;
 
   errors(): void {
     if (!this._isErrors) {
@@ -93,7 +103,15 @@ class HubAreasImpl implements HubAreas {
     }
   }
 
+  service(): void {
+    if (this._service === undefined) {
+      this._service = new ServiceArea();
+      hub.area(this._service.area());
+    }
+  }
+
   $testReset(): void {
+    this._service?.$testReset();
     this._errorReports?.$testReset();
     this._logger?.$testReset();
     this._config?.$testReset();

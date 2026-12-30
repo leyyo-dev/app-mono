@@ -676,6 +676,33 @@ on the published core, where the opt-in and the audit lines work but the signatu
 
 **app-u33**
 
+## Which services run, where and in which version (`hubAreas.service()`)
+
+**Situation.** Forty services run in three environments. Somebody asks which version of billing runs
+in the European production, and whether every pod has it. The answer is spread over the cluster,
+the pipelines and a wiki page.
+
+**In NestJS.** Nothing in the framework tells it; teams ask Kubernetes, or each writes a heartbeat
+to a table or a registry of its own.
+
+**What Leyyo offers.** One line, `hubAreas.service()`, and three settings
+(`HUB_SERVICE_APPLICATION`, `HUB_SERVICE_COMPONENT`, `HUB_SERVICE_ENVIRONMENT`). Every process says who
+it is on `service.declared`, with its version and start time, at start and again within five
+minutes.
+
+**What it brings.**
+
+- A central registry fills itself, also for services outside the cluster.
+- A stopped instance is known by its silence; a crash needs no goodbye message.
+- The message is signed with `HUB_REPORT_KEY`, so nobody else announces a service.
+
+**Why it is shaped this way.** The codes are set, never split out of the service's name: a wrong guess
+would file a service under another application. The environment is a free code because
+`DEPLOY_ENV` has four values and cannot tell `prod-eu` from `prod-us`. A missing code or a hub that is
+down never stops the service.
+
+**app-u312** app-t307, app-t308, app-t309, app-t310, app-t311
+
 ## A host root that answers its files (`@leyyo/app-web`)
 
 **Situation.** A service that is the root of its own host (`https://orders.example.com`) is asked

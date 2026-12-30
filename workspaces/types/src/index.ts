@@ -5,3 +5,4 @@ export type {
   ConfigServerValues,
   SectionValues,
 } from './config-server.ts';
+export type { ServiceDeclaration } from './service-declaration.ts';

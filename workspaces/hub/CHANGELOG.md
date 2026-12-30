@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.34 (2026-12-31)
+
+Announce the running service to the hub
+
 ## 2.0.33 (2026-12-30)
 
 hub: the tests run against MemoryHub of @leyyo/common-testing

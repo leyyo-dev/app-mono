@@ -23,5 +23,11 @@
   "leyyo.hub.HubLoggerConfig.shouldFetchOnStart": "2.0.0",
   "leyyo.hub.HubLoggerConfig.signingKey": "2.0.0",
   "leyyo.hub.HubMessagingConfig": "2.0.0",
-  "leyyo.hub.HubMessagingConfig.commands": "2.0.0"
+  "leyyo.hub.HubMessagingConfig.commands": "2.0.0",
+  "leyyo.hub.HubServiceConfig": "2.0.0",
+  "leyyo.hub.HubServiceConfig.application": "2.0.0",
+  "leyyo.hub.HubServiceConfig.component": "2.0.0",
+  "leyyo.hub.HubServiceConfig.environment": "2.0.0",
+  "leyyo.hub.HubServiceConfig.intervalMs": "2.0.0",
+  "leyyo.hub.HubServiceConfig.name": "2.0.0"
 }

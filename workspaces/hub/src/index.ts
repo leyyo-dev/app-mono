@@ -15,6 +15,8 @@ export { errorHub, type ErrorHub, type ErrorRaised, type ErrorWatch } from './er
 export { HubLoggerConfig } from './config/hub-logger.config.ts';
 export { LoggerArea, type CallLevelData, type LoggerLevelsTarget } from './logger/logger-area.ts';
 export { HubMessagingConfig } from './config/hub-messaging.config.ts';
+export { HubServiceConfig } from './config/hub-service.config.ts';
+export { ServiceArea } from './service/service-area.ts';
 export { MessagingArea } from './messaging/messaging-area.ts';
 export { hubAreas, type HubAreas } from './hub-areas.ts';
 

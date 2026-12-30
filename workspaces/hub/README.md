@@ -50,6 +50,7 @@ logLevels.install();
 hubAreas.logger(logLevels); // the levels the central application sets, into the OTA layer
 hubAreas.config(configChanges, settingsChanges); // the values it sets (@leyyo/app-config)
 hubAreas.errorReports(errorReports); // which errors go to the error tracker (@leyyo/error)
+hubAreas.service(); // who the service is: application, component, environment, instance
 ```
 
 | Area              | Folder              | What it does                                                                                                                 |
@@ -59,6 +60,7 @@ hubAreas.errorReports(errorReports); // which errors go to the error tracker (@l
 | `{area}-commands` | `src/messaging`     | `{area}.pause-reader` / `resume-reader` pause and resume the readers of a messaging area; `{area}.paused-readers` at start   |
 | `config`          | `src/config`        | declares the schemas (sealed, secret, open fields); `config.values-changed` and `config.values` feed an applier of changes   |
 | `error-reports`   | `src/error-reports` | `error-reports.rules-changed` and `error-reports.rules` set which errors, beside the mandatory ones, go to the error tracker |
+| `service`         | `src/service`       | says who the running service is (`service.declared`), at start and again within every interval; nothing comes down           |
 
 An error created while one is being told (by the transport or its library, at once or in the work
 the send starts) is never watched, so a failing transport cannot feed the watcher with itself (app-t86).
@@ -76,22 +78,27 @@ second; an error past it waits in its window. At most 1 000 names have an open w
 error goes up on its own within the limit, or is dropped and counted in one warning. What a window
 holds when the process exits is not sent.
 
-| Variable                                  | Default |                                                                                                                           |
-| ----------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `HUB_ERRORS_SHOULD_FETCH_ON_START`        | `true`  | take the watched errors when the pod starts                                                                               |
-| `HUB_LOGGER_SHOULD_FETCH_ON_START`        | `true`  | take the levels set centrally when the pod starts                                                                         |
-| `HUB_MESSAGING_COMMANDS`                  | empty   | the messaging areas whose readers take the commands (`broker;queue`)                                                      |
-| `HUB_CONFIG_SHOULD_FETCH_ON_START`        | `true`  | take the values set centrally when the pod starts                                                                         |
-| `HUB_ERRORS_CAN_WATCH`                    | `false` | let the central application name the errors to watch (off: not listened to)                                               |
-| `HUB_ERRORS_MAX_WATCHED`                  | `1000`  | the names of errors watched at most; a name past it is skipped with a warning                                             |
-| `HUB_ERRORS_WINDOW_MS`                    | `10000` | the errors of one name in a window go up as one message (`count`, `firstAt`); `0` sends each on its own                   |
-| `HUB_ERRORS_MAX_PER_SECOND`               | `20`    | the `errors.raised` messages a pod sends at most per second; past it an error waits in its window                         |
-| `HUB_LOGGER_CAN_SET_LEVELS`               | `false` | let the central application set the levels (off: not listened to)                                                         |
-| `HUB_CONFIG_CAN_CHANGE`                   | `false` | let the central application change config values (off: not listened to)                                                   |
-| `HUB_ERROR_REPORTS_CAN_SET_RULES`         | `false` | let the central application choose the errors reported (off: not listened to)                                             |
-| `HUB_ERROR_REPORTS_SHOULD_FETCH_ON_START` | `true`  | take the rules set centrally when the pod starts                                                                          |
-| `HUB_{AREA}_SIGNING_KEY`                  | none    | the area's own signing key (`LOGGER`, `ERRORS`, `CONFIG`, `ERROR_REPORTS`); `HUB_SIGNING_KEY` of `@leyyo/core` without it |
-| `HUB_{AREA}_PREVIOUS_SIGNING_KEY`         | none    | the key before it, accepted while a rotation runs                                                                         |
+| Variable                                  | Default  |                                                                                                                           |
+| ----------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `HUB_ERRORS_SHOULD_FETCH_ON_START`        | `true`   | take the watched errors when the pod starts                                                                               |
+| `HUB_LOGGER_SHOULD_FETCH_ON_START`        | `true`   | take the levels set centrally when the pod starts                                                                         |
+| `HUB_MESSAGING_COMMANDS`                  | empty    | the messaging areas whose readers take the commands (`broker;queue`)                                                      |
+| `HUB_CONFIG_SHOULD_FETCH_ON_START`        | `true`   | take the values set centrally when the pod starts                                                                         |
+| `HUB_ERRORS_CAN_WATCH`                    | `false`  | let the central application name the errors to watch (off: not listened to)                                               |
+| `HUB_ERRORS_MAX_WATCHED`                  | `1000`   | the names of errors watched at most; a name past it is skipped with a warning                                             |
+| `HUB_ERRORS_WINDOW_MS`                    | `10000`  | the errors of one name in a window go up as one message (`count`, `firstAt`); `0` sends each on its own                   |
+| `HUB_ERRORS_MAX_PER_SECOND`               | `20`     | the `errors.raised` messages a pod sends at most per second; past it an error waits in its window                         |
+| `HUB_LOGGER_CAN_SET_LEVELS`               | `false`  | let the central application set the levels (off: not listened to)                                                         |
+| `HUB_CONFIG_CAN_CHANGE`                   | `false`  | let the central application change config values (off: not listened to)                                                   |
+| `HUB_ERROR_REPORTS_CAN_SET_RULES`         | `false`  | let the central application choose the errors reported (off: not listened to)                                             |
+| `HUB_ERROR_REPORTS_SHOULD_FETCH_ON_START` | `true`   | take the rules set centrally when the pod starts                                                                          |
+| `HUB_SERVICE_APPLICATION`                 | none     | the code of the application the service belongs to (`billing`)                                                            |
+| `HUB_SERVICE_COMPONENT`                   | none     | the code of its part in the application (`api`)                                                                           |
+| `HUB_SERVICE_ENVIRONMENT`                 | none     | the code of the deployment (`prod-eu`); free, unlike `DEPLOY_ENV`                                                         |
+| `HUB_SERVICE_NAME`                        | none     | a name to show                                                                                                            |
+| `HUB_SERVICE_INTERVAL_MS`                 | `300000` | the longest time between two announcements; at least one minute                                                           |
+| `HUB_{AREA}_SIGNING_KEY`                  | none     | the area's own signing key (`LOGGER`, `ERRORS`, `CONFIG`, `ERROR_REPORTS`); `HUB_SIGNING_KEY` of `@leyyo/core` without it |
+| `HUB_{AREA}_PREVIOUS_SIGNING_KEY`         | none     | the key before it, accepted while a rotation runs                                                                         |
 
 The broadcast reader of a pod reads only the messages sent after it joined, so a change sent while
 the pod starts (a log level, a watched error, a config value) reaches it only through the fetch of
@@ -119,3 +126,30 @@ before it applies, at `warn`, through the audit logger `leyyo.audit.hub` (tagged
 messages are signed: see section 2 of `docs/design.md` and section 6.12 of `docs/hooks.md` in
 leyyo/common-mono. What the areas send up (`config.results`, `errors.raised`) is signed with
 `HUB_REPORT_KEY` of `@leyyo/core` when it is set, as everything a service sends up.
+
+## Which services run
+
+```ts
+hubAreas.service();
+```
+
+```dotenv
+HUB_SERVICE_APPLICATION=billing
+HUB_SERVICE_COMPONENT=api
+HUB_SERVICE_ENVIRONMENT=prod-eu
+```
+
+The service sends its `ServiceDeclaration` (`@leyyo/app-types`) on `service.declared`: `service`,
+`application`, `component`, `environment`, `instance`, `startedAt`, `name` when set, and
+`serviceVersion` (app-t307). It goes up at start and again within every `HUB_SERVICE_INTERVAL_MS`
+(app-t309), each wait up to a tenth shorter so pods started together drift apart. An instance not
+heard from for two or three intervals has stopped; the area sends no message when it stops.
+
+- `instance` is `{pod}:{pid}`, so two processes of one host differ; the part before the `:` is the
+  pod as the other messages of the hub name it. A container restarted in the same pod may get the
+  same `instance`; its `startedAt` is new.
+- The codes are never guessed from the name of the service: when one of the first three settings is
+  missing, a warning at start names it, nothing is announced and the service starts (app-t308).
+- While the hub is down the service runs on; when it is back one announcement goes up, not one per
+  interval missed (app-t310).
+- The receiver opens it with `hubSigning.openReport('service.declared', data)` (app-t311).

@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.8 (2026-12-31)
+
+Announce the running service to the hub
+
 ## 2.0.7 (2026-12-28)
 
 ConfigChangeOutcome names the outcome of a config change (common-2286); leyyo build and leyyo extract in place of the build chain and leyyo gen (cli-1087)
