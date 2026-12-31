@@ -1,6 +1,19 @@
 import { afterEach, describe, test, vi } from 'vitest';
 import { strict as assert } from 'node:assert';
-import { Config, config, ConfigKey, Field, logger, Secret } from '@leyyo/core';
+import {
+  Alias,
+  BaseError,
+  Config,
+  config,
+  ConfigKey,
+  ConfigLoadError,
+  Field,
+  lifecycleExtensions,
+  logger,
+  Sealed,
+  Secret,
+  sourceSettings,
+} from '@leyyo/core';
 import { testMatch, testTool } from '@leyyo/core/testing';
 import {
   configChanges,
@@ -339,7 +352,7 @@ describe('the time limit of a read', () => {
       }),
     );
     assert.ok(late instanceof SecretTimeoutError);
-    testMatch.like(late.params, { store: 'cloud', secret: 'prod/db', timeoutMs: 50 });
+    testMatch.like(late.params, { store: 'cloud', secretName: 'prod/db', timeoutMs: 50 });
     assert.equal(given?.aborted, true);
     assert.ok(Date.now() - startedAt < 2000);
     // A read that follows the signal: the error of the limit is the answer, not its own.
@@ -349,7 +362,7 @@ describe('the time limit of a read', () => {
         (signal) =>
           new Promise<string>((_resolve, reject) => {
             signal?.addEventListener('abort', () => {
-              reject(new SecretReadError({ store: 'sdk', secret: 'aborted' }));
+              reject(new SecretReadError({ store: 'sdk', secretName: 'aborted' }));
             });
           }),
       ),
@@ -365,7 +378,7 @@ describe('the time limit of a read', () => {
       'p-1',
     );
     assert.equal(open?.aborted, false);
-    const own = new SecretReadError({ store: 'sdk', secret: 'prod/db' });
+    const own = new SecretReadError({ store: 'sdk', secretName: 'prod/db' });
     assert.equal(await testTool.rejectionOf(limit.run('prod/db', () => Promise.reject(own))), own);
     // No limit: no signal, and the read is left to its client.
     const free = new SecretReadLimit('cloud', 0);
@@ -385,5 +398,220 @@ describe('the time limit of a read', () => {
     assert.match(failed, new RegExp(SecretReadError.name));
     assert.match(failed, new RegExp(SecretTimeoutError.name));
     assert.equal(config.get(DbConfig).password, 'from-env');
+  });
+});
+
+/** The config of a driver, as leyyo's own have it: on demand, no path, sealed, a user with an alias. */
+@Config('config.test.Driver', { prefix: 'SEC_SQL', onDemand: true })
+class DriverConfig {
+  @Field('leyyo.core.PlainText')
+  @Sealed()
+  host!: string;
+  @Field('leyyo.core.PlainText')
+  @Alias('SECUSER')
+  @Sealed()
+  user!: string;
+  @Field('leyyo.core.PlainText')
+  @Secret()
+  @Sealed()
+  password!: string;
+}
+
+/** A section of a package without a path whose secret may change while running (the hub's keys). */
+@Config('config.test.Signer', { prefix: 'SEC_SIGN' })
+class SignerConfig {
+  @Field('leyyo.core.PlainText')
+  owner = 'nobody';
+  @Field('leyyo.core.PlainText | undefined')
+  @Secret()
+  key: string | undefined;
+}
+
+describe('fields by their environment key', () => {
+  const configure = (name = 'main') =>
+    sourceSettings.of<DriverConfig, DriverConfig>(
+      DriverConfig,
+      DriverConfig,
+      { area: 'sql', name },
+      'main',
+    );
+  const source = (env: Record<string, unknown>): void => {
+    config.useSources(testTool.source({ SEC_DB_PASSWORD: 'x', ...env }, 'env'));
+  };
+
+  test('[app-t324] the store fills the user and the password of a driver and of a named connection before the first hook; nothing of them is in the environment', async () => {
+    const main = configure();
+    const reports = configure('reports');
+    source({ SEC_SQL_HOST: 'db', SEC_SQL_REPORTS_HOST: 'db-2' });
+    secretSources.use({
+      store: new SecretStoreMemory()
+        .set('database', { user: 'app-a', password: 'p-a' })
+        .set('reports', { user: 'app-r', password: 'p-r' }),
+      secrets: {
+        SEC_SQL_USER: 'database#user',
+        SEC_SQL_PASSWORD: 'database#password',
+        SEC_SQL_REPORTS_USER: 'reports#user',
+        SEC_SQL_REPORTS_PASSWORD: 'reports#password',
+        SEC_SIGN_KEY: 'database#password',
+      },
+    });
+    let seen: unknown;
+    lifecycleExtensions.add({
+      name: 'config.test.Reader',
+      bootstrap: () => {
+        seen = sourceSettings.read(main, { area: 'sql', name: 'main' });
+        return Promise.resolve();
+      },
+      attach: () => () => undefined,
+    });
+    const lifecycle = testTool.lifecycle();
+    await lifecycle.start();
+    lifecycleExtensions.add({ name: 'config.test.Reader', attach: () => () => undefined });
+    testMatch.like(seen, { config: { host: 'db', user: 'app-a', password: 'p-a' } });
+    testMatch.like(sourceSettings.read(reports, { area: 'sql', name: 'reports' }), {
+      config: { host: 'db-2', user: 'app-r', password: 'p-r' },
+    });
+    assert.equal(config.get(SignerConfig).key, 'p-a');
+    await lifecycle.stop();
+  });
+
+  test('[app-t325] a store that gives nothing fails the start with the key; a missing key nobody fills fails the first load', async () => {
+    configure();
+    source({ SEC_SQL_HOST: 'db' });
+    secretSources.use({
+      store: new SecretStoreMemory().set('database', { user: '', password: 'p' }),
+      secrets: { SEC_SQL_USER: 'database#user', SEC_SQL_PASSWORD: 'database#password' },
+    });
+    const empty = await testTool.rejectionOf(testTool.lifecycle().start());
+    assert.ok(empty instanceof ConfigLoadError);
+    testMatch.same(
+      empty.items.map((i) => BaseError.cast(i).params['key']),
+      ['SEC_SQL_USER'],
+    );
+
+    secretSources.$testReset();
+    configChanges.$testReset();
+    config.$testReset();
+    configure();
+    source({});
+    const store = new SecretStoreMemory().set('database', { user: 'u', password: 'p' });
+    secretSources.use({
+      store,
+      secrets: { SEC_SQL_USER: 'database#user', SEC_SQL_PASSWORD: 'database#password' },
+    });
+    const host = await testTool.rejectionOf(testTool.lifecycle().start());
+    assert.ok(host instanceof ConfigLoadError);
+    testMatch.same(
+      host.items.map((i) => BaseError.cast(i).params['key']),
+      ['SEC_SQL_HOST'],
+    );
+    testMatch.same(store.asked, []);
+  });
+
+  test('[app-t326] two stores may fill one section; the first does not fail for the keys of the second', async () => {
+    configure();
+    source({ SEC_SQL_HOST: 'db', SEC_SQL_USER: 'from-env' });
+    config.load();
+    secretSources.use({
+      store: new SecretStoreMemory('one').set('sign', 'k-1'),
+      secrets: { SEC_SIGN_KEY: 'sign' },
+    });
+    secretSources.use({
+      store: new SecretStoreMemory('two').set('pass', 'p-2'),
+      secrets: { SEC_SQL_PASSWORD: 'pass' },
+    });
+    const lifecycle = testTool.lifecycle();
+    await lifecycle.start();
+    testMatch.like(config.get(DriverConfig), { user: 'from-env', password: 'p-2' });
+    assert.equal(config.get(SignerConfig).key, 'k-1');
+    await lifecycle.stop();
+  });
+
+  test('[app-t327] a field that is no secret is filled only beside a secret one from the same secret; an unknown key, an alias and a field given twice stop the start', async () => {
+    const cases: readonly [Record<string, string | Record<string, string>>, RegExp][] = [
+      [{ SEC_SQL_USER: 'database#user' }, /leyyo\.config\.secrets\.not-secret/],
+      [
+        { SEC_SQL_USER: 'other#user', SEC_SQL_PASSWORD: 'database#password' },
+        /leyyo\.config\.secrets\.not-secret/,
+      ],
+      [
+        { SEC_SIGN_OWNER: 'database#user', SEC_SQL_PASSWORD: 'database#password' },
+        /leyyo\.config\.secrets\.not-secret/,
+      ],
+      [{ SEC_SQL_PASWORD: 'database#password' }, /leyyo\.config\.secrets\.unknown-key/],
+      [
+        { SECUSER: 'database#user', SEC_SQL_PASSWORD: 'database#password' },
+        /leyyo\.config\.secrets\.unknown-key/,
+      ],
+      [
+        { SEC_DB_PASSWORD: 'database#password', [SECTION]: { password: 'database#password' } },
+        /leyyo\.config\.secrets\.duplicate/,
+      ],
+    ];
+    for (const [secrets, expected] of cases) {
+      secretSources.$testReset();
+      configChanges.$testReset();
+      config.$testReset();
+      load();
+      secretSources.use({
+        store: new SecretStoreMemory()
+          .set('database', { user: 'u', password: 'p' })
+          .set('other', { user: 'o' }),
+        secrets,
+      });
+      assert.match(textOf(await testTool.rejectionOf(configChanges.loadRemote())), expected);
+    }
+  });
+
+  test('[app-t328] a rotation changes an open section as a whole and leaves a sealed one, user and password together, to the next start', async () => {
+    configure();
+    source({ SEC_SQL_HOST: 'db' });
+    const records = logger.$testCapture();
+    const store = new SecretStoreMemory()
+      .set('database', { user: 'app-a', password: 'pass-a' })
+      .set('sign', { owner: 'one', key: 'key-1' });
+    secretSources.use({
+      store,
+      secrets: {
+        SEC_SQL_USER: 'database#user',
+        SEC_SQL_PASSWORD: 'database#password',
+        SEC_SIGN_OWNER: 'sign#owner',
+        SEC_SIGN_KEY: 'sign#key',
+      },
+    });
+    const lifecycle = testTool.lifecycle();
+    await lifecycle.start();
+    store
+      .set('database', { user: 'app-b', password: 'pass-b' })
+      .set('sign', { owner: 'two', key: 'key-2' });
+    testMatch.like(await secretSources.refresh(), [
+      {
+        section: 'config.test.Signer',
+        outcome: 'applied',
+        changes: { owner: { previous: 'one', next: 'two' }, key: { next: '***' } },
+      },
+    ]);
+    testMatch.like(config.get(SignerConfig), { owner: 'two', key: 'key-2' });
+    testMatch.like(config.get(DriverConfig), { user: 'app-a', password: 'pass-a' });
+    const sealed = records.filter((r) => r.message.startsWith('a rotated secret is taken'));
+    testMatch.like(sealed, [{ fields: { keys: ['SEC_SQL_USER', 'SEC_SQL_PASSWORD'] } }]);
+    // Said once for a rotation, not at every refresh.
+    testMatch.same(await secretSources.refresh(), []);
+    assert.equal(records.filter((r) => r.message.startsWith('a rotated secret')).length, 1);
+    assert.doesNotMatch(textOf(records), /pass-[ab]|key-[12]/);
+    await lifecycle.stop();
+  });
+
+  test('[app-t329] the log names the secret that cannot be read', async () => {
+    load();
+    const records = logger.$testCapture();
+    const store = new SecretStoreMemory('secret-hub').set('prod/db', { password: 'p-1' });
+    secretSources.use({ store, secrets: { [SECTION]: { password: 'prod/db#password' } } });
+    await configChanges.loadRemote();
+    store.isDown = true;
+    await secretSources.refresh();
+    const line = records.find((r) => r.message === 'secret refresh failed');
+    testMatch.like(line?.fields, { store: 'secret-hub', secretName: 'prod/db' });
+    assert.match(textOf(line), /Secret prod\/db of secret-hub cannot be read/);
   });
 });

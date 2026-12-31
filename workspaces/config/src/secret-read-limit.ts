@@ -68,7 +68,7 @@ export class SecretReadLimit {
       timer = setTimeout(() => {
         // Rejected first: the error of the limit is the answer, not what the client throws for
         // its cancelled call.
-        reject(new SecretTimeoutError({ store: this._store, secret, timeoutMs }));
+        reject(new SecretTimeoutError({ store: this._store, secretName: secret, timeoutMs }));
         controller.abort();
       }, timeoutMs);
     });

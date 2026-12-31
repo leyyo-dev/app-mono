@@ -330,7 +330,7 @@ describe('AzureSecretStore', () => {
     });
     const error = await testTool.rejectionOf(empty.read('empty'));
     assert.ok(error instanceof SecretReadError);
-    testMatch.like(error.params, { store: 'azure-key-vault', secret: 'empty' });
+    testMatch.like(error.params, { store: 'azure-key-vault', secretName: 'empty' });
   });
 
   test('[app-t280] a secret or a version that is not there, a deleted secret, a disabled version and an identity without the role are the RestError of the SDK, never an empty secret', async () => {
@@ -449,7 +449,7 @@ describe('AzureSecretStore', () => {
     assert.ok(late instanceof SecretTimeoutError);
     testMatch.like(late.params, {
       store: 'azure-key-vault',
-      secret: 'db-password/7',
+      secretName: 'db-password/7',
       timeoutMs: 300,
     });
     assert.ok(Date.now() - startedAt < 3000);

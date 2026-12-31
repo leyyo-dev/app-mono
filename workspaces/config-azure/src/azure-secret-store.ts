@@ -55,7 +55,7 @@ export class AzureSecretStore implements SecretStore {
       }),
     );
     if (answer.value === undefined) {
-      throw new SecretReadError({ store: this.name, secret });
+      throw new SecretReadError({ store: this.name, secretName: secret });
     }
     const version = answer.properties.version;
     return version === undefined ? { value: answer.value } : { value: answer.value, version };

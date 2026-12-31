@@ -7,6 +7,6 @@ import { FQN } from './leyyo/namespace.ts';
  * `SecretReadError` of `secretSources`. Values never appear.
  */
 @ErrorDef(FQN, {
-  message: 'Secret {{secret}} of {{store}} was not read within {{timeoutMs}} ms',
+  message: 'Secret {{secretName}} of {{store}} was not read within {{timeoutMs}} ms',
 })
 export class SecretTimeoutError extends GatewayTimeoutError {}

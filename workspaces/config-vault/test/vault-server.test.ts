@@ -277,7 +277,7 @@ describe.skipIf(liveUrl === undefined || liveToken === undefined)(
       assert.equal(shaped.status, 204);
       const refused = await testTool.rejectionOf(first.read('shop/db'));
       assert.ok(refused instanceof SecretReadError);
-      testMatch.like(refused.params, { store: 'kv1', secret: 'shop/db' });
+      testMatch.like(refused.params, { store: 'kv1', secretName: 'shop/db' });
       assert.equal(JSON.stringify(refused.toJSON()).includes('p-1'), false);
     });
 

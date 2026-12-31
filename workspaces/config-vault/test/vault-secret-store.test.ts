@@ -214,7 +214,7 @@ describe('VaultSecretStore', () => {
     const store = new VaultSecretStore({ client: 'vault', mount: 'kv1' });
     const error = await testTool.rejectionOf(store.read('shop/db'));
     assert.ok(error instanceof SecretReadError);
-    testMatch.like(error.params, { store: 'vault', secret: 'shop/db' });
+    testMatch.like(error.params, { store: 'vault', secretName: 'shop/db' });
     assert.equal(JSON.stringify(error.toJSON()).includes('p-1'), false);
   });
 

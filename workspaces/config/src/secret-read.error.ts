@@ -6,6 +6,6 @@ import { FQN } from './leyyo/namespace.ts';
  * secret); its own error is the cause. Values never appear.
  */
 @ErrorDef(FQN, {
-  message: 'Secret {{secret}} of {{store}} cannot be read',
+  message: 'Secret {{secretName}} of {{store}} cannot be read',
 })
 export class SecretReadError extends ServiceUnavailableError {}

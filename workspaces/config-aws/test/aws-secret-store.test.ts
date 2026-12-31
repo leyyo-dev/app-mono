@@ -295,7 +295,7 @@ describe('AwsSecretStore', () => {
     const empty = new AwsSecretStore({ client: { send: () => Promise.resolve({}) } });
     const error = await testTool.rejectionOf(empty.read('prod/empty'));
     assert.ok(error instanceof SecretReadError);
-    testMatch.like(error.params, { store: 'aws-secrets-manager', secret: 'prod/empty' });
+    testMatch.like(error.params, { store: 'aws-secrets-manager', secretName: 'prod/empty' });
   });
 
   test('[app-t276] a secret or a label that is not there, a secret marked for deletion, a refused caller and an unknown access key are the errors of the SDK, never an empty secret', async () => {
@@ -418,7 +418,7 @@ describe('AwsSecretStore', () => {
     assert.ok(late instanceof SecretTimeoutError);
     testMatch.like(late.params, {
       store: 'aws-secrets-manager',
-      secret: 'prod/db',
+      secretName: 'prod/db',
       timeoutMs: 300,
     });
     assert.ok(Date.now() - startedAt < 3000);

@@ -71,7 +71,23 @@ never typed into the server.
 
 A secret store is a source next to them (app-13, 2026-12-18): `secretSources.use({ store, secrets })`
 of `@leyyo/app-config` names a secret per secret field, by section path and key
-(`{ 'shop.db': { password: 'prod/db#password' } }`, `#` a field of a JSON secret).
+(`{ 'shop.db': { password: 'prod/db#password' } }`, `#` a field of a JSON secret), or by the
+environment key of the field (`{ SQL_POSTGRES_PASSWORD: 'prod/db#password' }`).
+
+- By environment key (2026-12-31): no config of leyyo's own drivers has a path, so a store could
+  not fill `SQL_POSTGRES_PASSWORD`, `HUB_REPORT_KEY` or `PROTECT_MASTER_KEYS`. The environment key
+  is the one name every field has, forks of named connections included, so it is what binds.
+  - `secretSources.use` tells the core the keys (`config.$leyyo.expectLate`). A section that misses
+    only such keys waits instead of failing the first load; `endLate`, after the remote sources
+    loaded, builds the waiting sections strictly in one pass.
+  - A field without `@Secret` is taken only beside a secret one of its section from the same secret
+    (the user of a password), so a secret never lands in a field that is shown.
+  - The extension of the config runs before every other bootstrap extension
+    (`LifecycleExtension.isFirst`), whatever the import order.
+  - While running, a section with a `@Sealed` field among the rotated ones keeps all of them until
+    the next start (one `warn`): a new password is never used with the old user.
+  - The param of the secret errors is `secretName`, since the logs mask a param whose name ends
+    with `secret`.
 
 - The contract (`SecretStore`: `name`, `read(secret)` giving the text and a version) is in
   `@leyyo/app-config`; each store is a workspace of its own, so an application installs one SDK:
@@ -80,8 +96,8 @@ of `@leyyo/app-config` names a secret per secret field, by section path and key
   HTTP client of `@leyyo/http`, the version number). The application builds the SDK client with its
   region and credentials; the store never reads credentials itself.
 - The values load at bootstrap as a remote layer (`configChanges.useRemote`), all or nothing; a
-  store fills only fields marked `@Secret` and `@ConfigKey` (`leyyo.config.secrets.not-secret`
-  otherwise), so a secret never lands in a field that is shown.
+  store fills by path only fields marked `@Secret` and `@ConfigKey`
+  (`leyyo.config.secrets.not-secret` otherwise), so a secret never lands in a field that is shown.
 - Rotation: every `CONFIG_SECRETS_REFRESH_MS` (5 minutes; `0` off) each secret is read again and
   one whose version changed (a digest of the value when the store gives no version) is applied with
   `isRotation: true`, its store's name as the actor. `secretSources.refresh()` does the same at

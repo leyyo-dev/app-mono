@@ -30,7 +30,7 @@ export class SecretStoreMemory implements SecretStore {
     this.asked.push(secret);
     const stored = this._secrets.get(secret);
     if (this.isDown || stored === undefined) {
-      return Promise.reject(new SecretReadError({ store: this.name, secret }));
+      return Promise.reject(new SecretReadError({ store: this.name, secretName: secret }));
     }
     return Promise.resolve({ value: stored.value, version: String(stored.version) });
   }

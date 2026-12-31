@@ -139,8 +139,8 @@ For each section, one change at a time (a newer one waits):
 ## Secret stores
 
 `secretSources.use({ store, secrets })` adds a secret store as a source of the secret fields,
-next to the environment and the files. `secrets` names a secret per field, by section path and
-key; `name#field` takes a field of a secret that is a JSON object:
+next to the environment and the files. `secrets` names a secret per field, by its environment key;
+`name#field` takes a field of a secret that is a JSON object:
 
 ```ts
 import { secretSources } from '@leyyo/app-config';
@@ -148,9 +148,24 @@ import { AwsSecretStore, SecretsManagerClient } from '@leyyo/app-config-aws';
 
 secretSources.use({
   store: new AwsSecretStore({ client: new SecretsManagerClient({ region: 'eu-west-1' }) }),
-  secrets: { 'shop.db': { password: 'prod/shop-db#password' } },
+  secrets: {
+    SQL_POSTGRES_USER: 'prod/shop-db#user',
+    SQL_POSTGRES_PASSWORD: 'prod/shop-db#password',
+    SQL_POSTGRES_REPORTS_PASSWORD: 'prod/reports-db#password', // the connection named `reports`
+    HUB_REPORT_KEY: 'prod/hub-report-key',
+  },
 });
 ```
+
+- **By environment key** (`SQL_POSTGRES_PASSWORD: 'name#field'`): any field of any `@Config`
+  section, those of leyyo's drivers and of the hub included, also `@Sealed` ones, on-demand
+  sections and named connections. Nothing has to be set in the environment for it: a section that
+  misses only keys a store fills waits for the store, while every other missing key still fails
+  the first load. A field that is no secret (the user) is filled only beside a secret one of its
+  section from the same secret, so user and password always belong together. An `@Alias`
+  (`PGUSER`) is no key to bind.
+- **By section path and `@ConfigKey`**, for the secret fields of an own section with a path:
+  `{ 'shop.db': { password: 'prod/shop-db#password' } }`. Both forms may stand in one call.
 
 | Store                       | Package                     | Class               | Version that tells a rotation |
 | --------------------------- | --------------------------- | ------------------- | ----------------------------- |
@@ -180,14 +195,21 @@ without a version, a digest of the value is compared.
 - **Start.** The values load at the bootstrap stage with the remote sources, all or nothing: a
   store that fails stops the start (`SecretReadError`, 503, the store's error as its cause), and
   so does a JSON secret without the field (`SecretFormatError`). Each secret is read once, however
-  many fields it fills. A store fills only fields marked `@Secret()` and `@ConfigKey()`; any other
-  target is the developer error `leyyo.config.secrets.not-secret`.
+  many fields it fills. The values are there before any other bootstrap work, so before the first
+  driver opens (app-t324). A key that is still missing after the stores were read fails the start
+  with `ConfigLoadError` (app-t325). A target a store may not fill is the developer error
+  `leyyo.config.secrets.not-secret`, a key of no field `leyyo.config.secrets.unknown-key`.
 - **Rotation.** Every `CONFIG_SECRETS_REFRESH_MS` (5 minutes by default, `0` off) every secret is
   read again; one whose version changed is applied with `configChanges.apply(..., { isRotation:
 true })`, the store's name as the actor and `rotation` as the reason, so its listeners run and a
   failing one rolls it back. `secretSources.refresh()` does it at once (for a rotation event). A
   secret that cannot be read keeps its value and logs `secret refresh failed`; a rotation refused
   or rolled back is tried again at the next refresh.
+- **Rotation of a sealed field.** The user and the password of leyyo's connections are `@Sealed`:
+  they keep the values of the start, both of them, and the rotation is logged once (`a rotated
+secret is taken at the next start`, with the keys). Rotate between two users, so the old one stays
+  valid until every pod was restarted. A key without `@Sealed` (`HUB_REPORT_KEY`) changes while
+  running (app-t328).
 - **Never shown.** The sources keep only versions (or digests), never values. The
   log lines of a rotation mask them, `configChanges.schema()` (and so the hub) has none, and the
   errors carry the store and the secret's name only: the parse error of a JSON secret is dropped,
@@ -196,13 +218,13 @@ true })`, the store's name as the actor and `rotation` as the reason, so its lis
   stores of one cloud take their own names (`new AwsSecretStore({ client, name: 'aws-eu' })`).
 - An isolated worker reads no store; the main thread forwards its changes.
 
-Tests use `SecretStoreMemory` (app-t234 – app-t242, app-t282):
+Tests use `SecretStoreMemory` (app-t234 – app-t242, app-t282, app-t324 – app-t329):
 
 ```ts
 import { SecretStoreMemory } from '@leyyo/app-config/testing';
 
 const store = new SecretStoreMemory().set('prod/db', { password: 'p-1' });
-secretSources.use({ store, secrets: { 'shop.db': { password: 'prod/db#password' } } });
+secretSources.use({ store, secrets: { SQL_POSTGRES_PASSWORD: 'prod/db#password' } });
 store.set('prod/db', { password: 'p-2' }); // a rotation: the version goes up
 await secretSources.refresh();
 ```

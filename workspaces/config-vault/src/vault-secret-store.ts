@@ -62,7 +62,7 @@ export class VaultSecretStore implements SecretStore {
       Array.isArray(data) ||
       typeof number !== 'number'
     ) {
-      throw new SecretReadError({ store: this.name, secret });
+      throw new SecretReadError({ store: this.name, secretName: secret });
     }
     return { value: JSON.stringify(data), version: String(number) };
   }

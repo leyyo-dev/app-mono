@@ -62,7 +62,7 @@ export class AwsSecretStore implements SecretStore {
         ? undefined
         : new TextDecoder().decode(answer.SecretBinary));
     if (value === undefined) {
-      throw new SecretReadError({ store: this.name, secret });
+      throw new SecretReadError({ store: this.name, secretName: secret });
     }
     return answer.VersionId === undefined ? { value } : { value, version: answer.VersionId };
   }

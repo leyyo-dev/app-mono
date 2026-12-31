@@ -1,6 +1,6 @@
 {
   "name": "@leyyo/app-config-vault",
-  "version": "2.0.8",
+  "version": "2.0.9",
   "description": "HashiCorp Vault and OpenBao (KV version 2, through @leyyo/http) as a source of the secret fields of config, with rotations, for @leyyo/app-config",
   "keywords": [
     "leyyo",

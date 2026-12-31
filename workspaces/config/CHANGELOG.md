@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.33 (2026-12-31)
+
+secretSources fills any setting by its environment key, leyyo's own drivers included; secret errors name the secret
+
 ## 2.0.32 (2026-12-31)
 
 Need the types and the config package that report a refused start value

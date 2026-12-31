@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.0.9 (2026-12-31)
+
+secretSources fills any setting by its environment key, leyyo's own drivers included; secret errors name the secret
+
 ## 2.0.8 (2026-12-28)
 
 hub: levels with an end and call rules for some loggers (log-100, log-101)

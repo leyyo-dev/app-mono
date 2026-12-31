@@ -9,6 +9,7 @@ import {
   type ChangeAccess,
   type ChangeSection,
   type ConfigChanges,
+  type ConfigKeyOwner,
   type Container,
   type Logger,
 } from '@leyyo/core';
@@ -47,6 +48,13 @@ export interface ChangeOptions {
 export type MaskedChanges = Readonly<
   Record<string, { readonly previous: unknown; readonly next: unknown }>
 >;
+
+/** A new value of an environment key, with the field it fills (`applyKeys`). */
+export interface KeyChange {
+  readonly key: string;
+  readonly value: string;
+  readonly owner: ConfigKeyOwner;
+}
 
 /** The end of a change of one section. */
 export interface ChangeResult {
@@ -186,6 +194,33 @@ export class ChangeApplierImpl implements ChangeApplier {
       Object.entries(values).map(([name, keys]) =>
         this._enqueue(name, () =>
           runInScope('ota', () => this._applySection(access, sections, name, keys, options)),
+        ),
+      ),
+    );
+  }
+
+  /**
+   * Applies new values by environment key, for fields a section path cannot name (the settings of
+   * leyyo's own packages): the keys of a section together, secret or not, open or not, as the
+   * source that filled them at the start decides over them. The caller leaves out sealed fields.
+   */
+  applyKeys(
+    changes: readonly KeyChange[],
+    options: ChangeOptions,
+  ): Promise<readonly ChangeResult[]> {
+    const access = this._access();
+    const names = [...new Set(changes.map((c) => c.owner.section))];
+    return Promise.all(
+      names.map((name) =>
+        this._enqueue(name, () =>
+          runInScope('ota', () =>
+            this._applyKeysOf(
+              access,
+              name,
+              changes.filter((c) => c.owner.section === name),
+              options,
+            ),
+          ),
         ),
       ),
     );
@@ -343,14 +378,7 @@ export class ChangeApplierImpl implements ChangeApplier {
     keys: Readonly<Record<string, unknown>>,
     options: ChangeOptions,
   ): Promise<ChangeResult> {
-    const refuse = (reason: string, cause?: unknown): ChangeResult => {
-      const error =
-        cause === undefined
-          ? new ConfigChangeRefusedError({ section: name, reason })
-          : ConfigChangeRefusedError.from(cause, { section: name, reason });
-      this._log.warn('change refused', { section: name, actor: options.actor, reason });
-      return { section: name, outcome: 'refused', changes: {}, error };
-    };
+    const refuse = (reason: string): ChangeResult => this._refuse(name, options, reason);
     const section = sections.find((s) => s.name === name);
     if (section === undefined) {
       return refuse('unknown section');
@@ -376,20 +404,80 @@ export class ChangeApplierImpl implements ChangeApplier {
     if (Object.keys(kept).length === 0) {
       return { section: name, outcome: 'unchanged', changes: {} };
     }
+    return this._commit(access, section, { [name]: kept }, Object.keys(kept), options);
+  }
+
+  private _applyKeysOf(
+    access: ChangeAccess,
+    name: string,
+    changes: readonly KeyChange[],
+    options: ChangeOptions,
+  ): Promise<ChangeResult> {
+    const [first] = changes;
+    if (first === undefined) {
+      return Promise.resolve({ section: name, outcome: 'unchanged', changes: {} });
+    }
+    const section: ChangeSection = {
+      cls: first.owner.cls,
+      name,
+      fqn: name,
+      fields: changes.map(({ key, owner }) => ({
+        // A nested field changes the field of the section that holds it.
+        field: owner.field.split('.')[0] ?? owner.field,
+        key,
+        isSealed: owner.isSealed,
+        isSecret: owner.isSecret,
+      })),
+    };
+    const values = Object.fromEntries(changes.map((c) => [c.key, c.value]));
+    // The engine takes environment keys at the top, beside section names (`flattenConfig`).
+    return this._commit(
+      access,
+      section,
+      values as unknown as ChangeValues,
+      Object.keys(values),
+      options,
+    );
+  }
+
+  private _refuse(
+    name: string,
+    options: ChangeOptions,
+    reason: string,
+    cause?: unknown,
+  ): ChangeResult {
+    const error =
+      cause === undefined
+        ? new ConfigChangeRefusedError({ section: name, reason })
+        : ConfigChangeRefusedError.from(cause, { section: name, reason });
+    this._log.warn('change refused', { section: name, actor: options.actor, reason });
+    return { section: name, outcome: 'refused', changes: {}, error };
+  }
+
+  /** Checks the values of one section, puts them in use and runs its listeners; `keys` are theirs. */
+  private async _commit(
+    access: ChangeAccess,
+    section: ChangeSection,
+    values: ChangeValues,
+    keys: readonly string[],
+    options: ChangeOptions,
+  ): Promise<ChangeResult> {
+    const name = section.name;
+    const container = this._containerOf(options);
     let stage;
     try {
-      stage = access.stage(CHANGE_LAYER, { [name]: kept });
+      stage = access.stage(CHANGE_LAYER, values);
     } catch (e) {
       if (!(e instanceof ConfigLoadError)) {
         throw e;
       }
-      return refuse('invalid value', e);
+      return this._refuse(name, options, 'invalid value', e);
     }
     const staged = stage.sections.find((s) => s.cls === section.cls);
     const previous = (staged?.previous ?? {}) as Record<string, unknown>;
     const next = (staged?.next ?? {}) as Record<string, unknown>;
     const changes: Record<string, { previous: unknown; next: unknown }> = {};
-    for (const key of Object.keys(kept)) {
+    for (const key of keys) {
       const field = section.fields.find((f) => f.key === key)?.field ?? key;
       if (!same(previous[field], next[field])) {
         changes[field] = { previous: previous[field], next: next[field] };
@@ -479,7 +567,7 @@ export class ChangeApplierImpl implements ChangeApplier {
   ): MaskedChanges {
     return Object.fromEntries(
       Object.entries(changes).map(([field, change]) => {
-        const isSecret = section.fields.find((f) => f.field === field)?.isSecret === true;
+        const isSecret = section.fields.some((f) => f.field === field && f.isSecret);
         return [field, isSecret ? { previous: '***', next: '***' } : change];
       }),
     );

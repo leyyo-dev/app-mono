@@ -8,6 +8,6 @@ import { FQN } from './leyyo/namespace.ts';
  * text it read.
  */
 @ErrorDef(FQN, {
-  message: 'Secret {{secret}} of {{store}} has no text, number or boolean field {{field}}',
+  message: 'Secret {{secretName}} of {{store}} has no text, number or boolean field {{field}}',
 })
 export class SecretFormatError extends InternalServerError {}

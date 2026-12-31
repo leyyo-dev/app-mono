@@ -473,11 +473,19 @@ import { AwsSecretStore, SecretsManagerClient } from '@leyyo/app-config-aws';
 
 secretSources.use({
   store: new AwsSecretStore({ client: new SecretsManagerClient({ region: 'eu-west-1' }) }),
-  secrets: { 'shop.db': { password: 'prod/shop-db#password' } },
+  // An own section by its path; a driver of leyyo by its environment keys.
+  secrets: {
+    'shop.db': { password: 'prod/shop-db#password' },
+    SQL_POSTGRES_USER: 'prod/orders-db#user',
+    SQL_POSTGRES_PASSWORD: 'prod/orders-db#password',
+  },
 });
 ```
 
 **What it brings.**
+
+- Any setting of leyyo's own drivers comes from the store by its environment key, user and
+  password from one secret, with nothing set in the environment (2026-12-31; app-t324 … app-t328).
 
 - The secrets load at bootstrap above the environment, all or nothing; only `@Secret` fields take
   them.

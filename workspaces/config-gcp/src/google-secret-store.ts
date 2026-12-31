@@ -63,7 +63,7 @@ export class GoogleSecretStore implements SecretStore {
           ? undefined
           : new TextDecoder().decode(data);
     if (value === undefined) {
-      throw new SecretReadError({ store: this.name, secret });
+      throw new SecretReadError({ store: this.name, secretName: secret });
     }
     const version = answer.name;
     return typeof version === 'string' && version !== '' ? { value, version } : { value };

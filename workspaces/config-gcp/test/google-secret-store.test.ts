@@ -287,7 +287,7 @@ describe('GoogleSecretStore', () => {
     } as never);
     const error = await testTool.rejectionOf(empty.read('empty'));
     assert.ok(error instanceof SecretReadError);
-    testMatch.like(error.params, { store: 'gcp-secret-manager', secret: 'empty' });
+    testMatch.like(error.params, { store: 'gcp-secret-manager', secretName: 'empty' });
   });
 
   test('[app-t278] a secret or a version that is not there, a disabled or a destroyed version and a refused account are the gRPC errors of the SDK, never an empty secret', async () => {
@@ -397,7 +397,7 @@ describe('GoogleSecretStore', () => {
       new GoogleSecretStore({ client: away, project: PROJECT, timeoutMs: 300 }).read('db'),
     );
     assert.ok(late instanceof SecretTimeoutError);
-    testMatch.like(late.params, { store: 'gcp-secret-manager', secret: 'db', timeoutMs: 300 });
+    testMatch.like(late.params, { store: 'gcp-secret-manager', secretName: 'db', timeoutMs: 300 });
     assert.ok(Date.now() - startedAt < 3000);
     use(new GoogleSecretStore({ client: away, project: PROJECT, timeoutMs: 300 }), 'db');
     const error = JSON.stringify(await testTool.rejectionOf(configChanges.loadRemote()));
